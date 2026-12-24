@@ -33,7 +33,7 @@ export function ReceivePage() {
         <h1>Receive dollars</h1>
         <p>Anyone with a Lightning wallet on the Mutinynet test network can pay you. You get USDC on Stellar, out of a jar only your secret opens.</p>
       </header>
-      <div className="pay__grid">
+      <div className={`pay__grid${flow.phase === 'invoice' ? ' is-code' : ''}`}>
         <section className="card pay__do" aria-live="polite">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
