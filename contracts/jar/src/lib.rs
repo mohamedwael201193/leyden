@@ -6,12 +6,12 @@
 //! A Lightning invoice carries a hash. Paying the invoice reveals the 32-byte secret behind that
 //! hash, so the secret is the shop's receipt. The same hash locks the dollars here:
 //!
-//! 1. `lock`       the payer puts dollars in the jar under the invoice's hash.
-//! 2. `accept`     the provider promises to pay the shop. Without this promise the payer is free
-//!                 to take the money back after a short wait.
-//! 3. `claim`      whoever shows the secret sends the dollars to the provider, and only there.
-//! 4. `give_back`  the provider returns the dollars at once when the shop could not be paid.
-//! 5. `refund`     anyone can send the dollars back to the payer when time runs out.
+//! 1. `lock`: the payer puts dollars in the jar under the invoice's hash.
+//! 2. `accept`: the provider promises to pay the shop. Without this promise the payer is free to
+//!    take the money back after a short wait.
+//! 3. `claim`: whoever shows the secret sends the dollars to the provider, and only there.
+//! 4. `give_back`: the provider returns the dollars at once when the shop could not be paid.
+//! 5. `refund`: anyone can send the dollars back to the payer when time runs out.
 //!
 //! There is no owner, no fee and no way to change the code.
 
@@ -168,7 +168,7 @@ impl Jar {
         save(&env, &key, &lock);
         token::Client::new(&env, &token).transfer(
             &payer,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &amount,
         );
         Locked { payee, hash, payer, token, amount, accept_by, refund_at }.publish(&env);
