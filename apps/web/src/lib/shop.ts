@@ -1,12 +1,17 @@
+const WALLET = 'cashu.mutinynet.com';
+
 /**
- * Asks the demo shop's own wallet whether a bill is paid.
- * The path is a plain forward to that wallet (see vercel.json). Our provider never sees the question.
+ * Asks the demo shop's own wallet whether a bill is paid. Only that wallet is asked, never our provider:
+ * the path is a plain forward to it (see vercel.json).
  */
 export async function shopSaysPaid(check: string): Promise<boolean> {
   const url = new URL(check);
   const id = url.pathname.split('/').pop() ?? '';
-  const path = url.hostname === 'cashu.mutinynet.com' && /^[\w-]{8,80}$/.test(id) ? `/shop-wallet/${id}` : check;
-  const r = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+  if (url.hostname !== WALLET || !/^[\w-]{8,80}$/.test(id)) throw new Error('This bill comes from an unknown wallet.');
+  const r = await fetch(`/shop-wallet/${id}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error('The shop\u2019s wallet did not answer.');
-  return ((await r.json()) as { state?: string }).state !== 'UNPAID';
+  const { state } = (await r.json()) as { state?: string };
+  if (state === 'PAID' || state === 'ISSUED') return true;
+  if (state === 'UNPAID') return false;
+  throw new Error('The shop\u2019s wallet gave an answer we cannot read.');
 }
