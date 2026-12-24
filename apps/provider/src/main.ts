@@ -1,0 +1,84 @@
+import { Chain } from "./chain.ts";
+import { childEnv, NodeChild } from "./child.ts";
+import { readConfig } from "./config.ts";
+import { postgres, sqlite } from "./databases.ts";
+import { Engine } from "./engine.ts";
+import { HealthDesk } from "./health.ts";
+import { buildHttp } from "./http.ts";
+import { NodeDoor } from "./node.ts";
+import { PriceDesk } from "./price.ts";
+import { Scanner } from "./scanner.ts";
+import { Shop } from "./shop.ts";
+import { SqlStore } from "./store.ts";
+import { consoleLog as log, realClock as clock, reasonOf } from "./tools.ts";
+
+async function main(): Promise<void> {
+  const config = readConfig(process.env);
+  const { stellar, lightning, limits } = config;
+  const database = config.databaseUrl === undefined ? sqlite(config.sqlitePath) : postgres(config.databaseUrl, log);
+  const store = await SqlStore.open(database);
+  const ledger = new Chain(stellar);
+  await ledger.checkNetwork();
+
+  const child = lightning.binary === undefined ? null : new NodeChild(lightning.binary, childEnv(process.env, lightning), log);
+  child?.start();
+
+  const node = new NodeDoor(lightning.url, lightning.token);
+  const prices = new PriceDesk(clock, log);
+  const health = new HealthDesk(node, ledger, stellar.minXlm, clock, log);
+  const engine = new Engine({
+    store,
+    ledger,
+    node,
+    clock,
+    log,
+    config: {
+      provider: stellar.key.publicKey(),
+      token: stellar.token,
+      maxBlocks: lightning.maxBlocks,
+      paymentRoom: lightning.paymentRoom,
+    },
+  });
+  const scanner = new Scanner({ feed: ledger, store, engine, clock, log });
+  const shop = new Shop(config, prices, log);
+  const http = await buildHttp({ config, store, ledger, node, engine, health, prices, shop, clock, log });
+
+  const open = await engine.resume();
+  scanner.start();
+  await http.listen({ host: config.host, port: config.port });
+  log("the provider is running", {
+    port: config.port,
+    network: stellar.network,
+    lightning: lightning.name,
+    account: stellar.key.publicKey(),
+    contract: stellar.contract,
+    feeBps: limits.feeBps,
+    continued: open,
+  });
+
+  let stopping = false;
+  const stop = async (signal: string): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+    log("stopping", { signal });
+    // The node stops after the workers, because their current step may still need its answer.
+    await http.close();
+    await Promise.all([scanner.stop(), engine.stop()]);
+    await child?.stop();
+    await store.close();
+    process.exit(0);
+  };
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => {
+      stop(signal).catch((e: unknown) => {
+        log("the stop was not clean", { reason: reasonOf(e) });
+        process.exit(1);
+      });
+    });
+  }
+}
+
+main().catch((e: unknown) => {
+  log("the provider cannot start", { reason: reasonOf(e) });
+  process.exit(1);
+});
