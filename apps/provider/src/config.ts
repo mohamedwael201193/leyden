@@ -1,0 +1,135 @@
+import { Asset, Keypair, Networks } from "@stellar/stellar-sdk";
+import { z } from "zod";
+
+/** Circle's own USDC on each network. */
+const USDC = {
+  testnet: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  mainnet: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+} as const;
+const PASSPHRASE = { testnet: Networks.TESTNET, mainnet: Networks.PUBLIC } as const;
+const TESTNET_RPC = "https://soroban-testnet.stellar.org";
+
+/** What each Lightning network is called in an invoice, how fast its blocks come and how long we wait. */
+const LIGHTNING = {
+  mainnet: { invoice: "mainnet", node: "bitcoin", blockSeconds: 600, maxBlocks: 144 },
+  mutinynet: { invoice: "signet", node: "signet", blockSeconds: 30, maxBlocks: 1008 },
+  signet: { invoice: "signet", node: "signet", blockSeconds: 600, maxBlocks: 144 },
+  testnet: { invoice: "testnet", node: "testnet", blockSeconds: 600, maxBlocks: 144 },
+  regtest: { invoice: "regtest", node: "regtest", blockSeconds: 600, maxBlocks: 144 },
+} as const;
+
+const whole = (fallback: number): z.ZodDefault<z.ZodCoercedNumber> => z.coerce.number().int().nonnegative().default(fallback);
+const contract = z.string().regex(/^C[A-Z2-7]{55}$/, "must be a contract address (C...)");
+const url = z.url().transform((u) => u.replace(/\/+$/, ""));
+
+const Env = z.object({
+  HOST: z.string().default("0.0.0.0"),
+  PORT: whole(8787),
+  PUBLIC_URL: url.optional(),
+  ALLOWED_ORIGINS: z.string().default(""),
+  TRUST_PROXY: whole(0),
+
+  DATABASE_URL: z.string().optional(),
+  SQLITE_PATH: z.string().default("data/provider.sqlite"),
+
+  STELLAR_NETWORK: z.enum(["testnet", "mainnet"]).default("testnet"),
+  STELLAR_RPC_URL: url.optional(),
+  JAR_CONTRACT: contract,
+  TOKEN_CONTRACT: contract.optional(),
+  PROVIDER_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/, "must be a Stellar secret key"),
+  MIN_XLM: whole(5),
+
+  LIGHTNING: z.enum(["mainnet", "mutinynet", "signet", "testnet", "regtest"]).default("mutinynet"),
+  LN_URL: url.default("http://127.0.0.1:9740"),
+  LN_TOKEN: z.string().min(16, "must have at least 16 characters"),
+  LN_BLOCK_SECONDS: whole(0),
+  LN_MAX_BLOCKS: whole(0),
+  LN_BIN: z.string().optional(),
+
+  FEE_BPS: whole(100).pipe(z.number().max(250)),
+  MIN_STROOPS: whole(1_000_000),
+  MAX_STROOPS: whole(250_000_000),
+  QUOTE_SECONDS: whole(60),
+  ACCEPT_SECONDS: whole(120),
+  REFUND_SECONDS: whole(172_800),
+
+  SHOP_MINT_URL: url.default("https://cashu.mutinynet.com"),
+  SHOP_LN_URL: url.optional(),
+  SHOP_LN_TOKEN: z.string().optional(),
+  SHOP_NOTE: z.string().max(100).default("Two flat whites"),
+});
+
+export type Config = ReturnType<typeof readConfig>;
+
+/** The last moment to start a Lightning payment leaves room for its longest life, half as much again and an hour. */
+export const roomFor = (maxBlocks: number, blockSeconds: number): number =>
+  Math.ceil(maxBlocks * blockSeconds * 1.5) + 3600;
+
+function check(good: boolean, message: string): void {
+  if (!good) throw new Error(`Wrong settings. ${message}`);
+}
+
+export function readConfig(env: Record<string, string | undefined>) {
+  // An empty line in a .env file means "not set".
+  const filled = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v.trim() !== ""));
+  const parsed = Env.safeParse(filled);
+  if (!parsed.success) {
+    // Names and reasons only. The values may be secrets.
+    const list = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+    throw new Error(`Wrong settings. ${list.join("; ")}`);
+  }
+  const e = parsed.data;
+  const stellar = e.STELLAR_NETWORK;
+  const line = LIGHTNING[e.LIGHTNING];
+  const rpcUrl = e.STELLAR_RPC_URL ?? (stellar === "testnet" ? TESTNET_RPC : undefined);
+  if (rpcUrl === undefined) throw new Error("Wrong settings. STELLAR_RPC_URL is needed on mainnet");
+  const blockSeconds = e.LN_BLOCK_SECONDS || line.blockSeconds;
+  const maxBlocks = e.LN_MAX_BLOCKS || line.maxBlocks;
+  const paymentRoom = roomFor(maxBlocks, blockSeconds);
+
+  // Real dollars for worthless test bitcoin, or the reverse, would cheat one side.
+  check((stellar === "mainnet") === (e.LIGHTNING === "mainnet"), "STELLAR_NETWORK and LIGHTNING must both be mainnet or both be test networks");
+  check(paymentRoom < e.REFUND_SECONDS, "REFUND_SECONDS is too short for LN_MAX_BLOCKS");
+  check(e.REFUND_SECONDS <= 7 * 86_400, "REFUND_SECONDS cannot be more than seven days");
+  check(e.ACCEPT_SECONDS >= 60 && e.ACCEPT_SECONDS <= 3600, "ACCEPT_SECONDS must be between 60 and 3600");
+  check(e.MIN_STROOPS > 0 && e.MIN_STROOPS <= e.MAX_STROOPS, "MIN_STROOPS must be above zero and below MAX_STROOPS");
+  check(e.SHOP_LN_URL === undefined || e.SHOP_LN_TOKEN !== undefined, "SHOP_LN_URL needs SHOP_LN_TOKEN");
+
+  return {
+    host: e.HOST,
+    port: e.PORT,
+    publicUrl: e.PUBLIC_URL ?? `http://localhost:${e.PORT}`,
+    origins: e.ALLOWED_ORIGINS.split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean),
+    trustProxy: e.TRUST_PROXY,
+    databaseUrl: e.DATABASE_URL,
+    sqlitePath: e.SQLITE_PATH,
+    stellar: {
+      network: stellar,
+      passphrase: PASSPHRASE[stellar],
+      rpcUrl,
+      contract: e.JAR_CONTRACT,
+      token: e.TOKEN_CONTRACT ?? new Asset("USDC", USDC[stellar]).contractId(PASSPHRASE[stellar]),
+      key: Keypair.fromSecret(e.PROVIDER_SECRET),
+      minXlm: e.MIN_XLM,
+    },
+    lightning: {
+      name: e.LIGHTNING,
+      invoiceNetwork: line.invoice,
+      nodeNetwork: line.node,
+      url: e.LN_URL,
+      token: e.LN_TOKEN,
+      maxBlocks,
+      paymentRoom,
+      binary: e.LN_BIN,
+    },
+    limits: {
+      minStroops: e.MIN_STROOPS,
+      maxStroops: e.MAX_STROOPS,
+      feeBps: e.FEE_BPS,
+      quoteSeconds: e.QUOTE_SECONDS,
+      acceptSeconds: e.ACCEPT_SECONDS,
+      refundSeconds: e.REFUND_SECONDS,
+    },
+    shop: { mintUrl: e.SHOP_MINT_URL, nodeUrl: e.SHOP_LN_URL, nodeToken: e.SHOP_LN_TOKEN, note: e.SHOP_NOTE },
+  };
+}
