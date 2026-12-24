@@ -18,7 +18,8 @@ export type SceneOptions = {
 
 const COINS = 64;
 const COIN = { r: 0.37, h: 0.095 };
-const JAR = { r: 1.17, floor: 0.12 };
+const JAR = { r: 1.17, floor: 0.12, neck: 2.7 };
+const LID_AWAY = 7;
 
 /** The jar, its dollars and the shop's card machine. Plain three.js, so it stays small. */
 export class JarScene {
@@ -43,9 +44,12 @@ export class JarScene {
   private clock = 0;
   private last = 0;
   private boltUntil = -1;
-  private nextBolt = 3.6;
+  private nextBolt = Infinity;
   private paidUntil = -1;
-  private lidY = 1.9;
+  /** The lid waits out of sight until every dollar is inside. */
+  private lidY = LID_AWAY;
+  private closing = false;
+  private owed = 0;
   private visible = true;
   private resizer: ResizeObserver;
   private watcher: IntersectionObserver;
@@ -132,7 +136,7 @@ export class JarScene {
 
   /** Sends one spark from the jar to the shop. The page calls it when somebody presses the button. */
   strike() {
-    if (this.boltUntil > this.clock) return;
+    if (this.boltUntil > this.clock || !this.closing) return;
     this.boltUntil = this.clock + 0.62;
     this.nextBolt = this.clock + 6.5;
   }
@@ -200,11 +204,16 @@ export class JarScene {
     if (this.world) {
       // Gravity follows the jar's tilt, so the dollars slide when the jar leans.
       this.world.gravity = { x: Math.sin(this.tilt.z) * -11 * 3, y: -11, z: Math.sin(this.tilt.x) * 11 * 3 };
-      this.world.step();
+      // Physics follows real time, so slow screens see the same fall.
+      this.owed += dt;
+      for (; this.owed >= 1 / 60; this.owed -= 1 / 60) this.world.step();
       this.placeCoins();
+      if (!this.closing && this.clock > 1.2 && this.bodies.every((b) => b.translation().y < JAR.neck)) {
+        this.closing = true;
+        this.nextBolt = this.clock + 1.3;
+      }
     }
-    const lidGoal = this.clock > 2.5 ? 0 : 1.9;
-    this.lidY += (lidGoal - this.lidY) * (1 - Math.exp(-dt * (lidGoal ? 3 : 9)));
+    if (this.closing) this.lidY += (0 - this.lidY) * (1 - Math.exp(-dt * 7));
     this.lid.position.y = this.lidY;
     if (this.clock > this.nextBolt) this.strike();
     this.updateBolt();

@@ -146,7 +146,7 @@
   pointer-events: auto;
 }
 .hero h1 {
-  font-size: clamp(42px, 4.7vw, 78px);
+  font-size: clamp(42px, 4.05vw, 62px);
   letter-spacing: -0.045em;
   line-height: 0.98;
 }
@@ -165,7 +165,7 @@
 }
 .hero__scene {
   position: absolute;
-  inset: 0 0 0 42%;
+  inset: 0 0 0 max(46%, calc(50% - 60px));
   cursor: pointer;
   touch-action: pan-y;
 }
@@ -749,6 +749,14 @@
   .nav__in {
     margin-top: 12px;
     height: 58px;
+    gap: 6px;
+  }
+  .nav .logo {
+    gap: 6px;
+    font-size: 22px;
+  }
+  .nav .btn {
+    padding: 0 15px;
   }
   .nav.is-pill .nav__in {
     transform: translateY(-4px);
@@ -757,7 +765,8 @@
     padding-left: 16px;
   }
   .nav__end {
-    gap: 6px;
+    gap: 0;
+    padding-right: 5px;
   }
   .how__copy h2 {
     font-size: 32px;
