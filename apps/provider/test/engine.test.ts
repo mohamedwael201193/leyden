@@ -1,0 +1,303 @@
+import { beforeEach, describe, expect, test } from "vitest";
+import { Engine, maxFeeMsat } from "../src/engine.ts";
+import type { PaymentRow, QuoteRow } from "../src/store.ts";
+import { dieAt, makeWorld, PAYER } from "./fakes.ts";
+import type { World } from "./fakes.ts";
+
+const OTHER = `G${"X".repeat(55)}`;
+let w: World;
+beforeEach(async () => {
+  w = await makeWorld();
+});
+
+async function finish(quote: QuoteRow, payer: string | undefined = PAYER): Promise<PaymentRow> {
+  await w.engine.begin(quote, payer);
+  await w.engine.settled(quote.hash);
+  return stored(quote);
+}
+async function stored(quote: QuoteRow): Promise<PaymentRow> {
+  const row = await w.store.payment(quote.hash);
+  if (!row) throw new Error("no payment");
+  return row;
+}
+const steps = (row: PaymentRow): string[] => row.steps.map((s) => s.name);
+const jar = (quote: QuoteRow): string | undefined => w.ledger.locks.get(quote.hash)?.state;
+
+describe("one payment", () => {
+  test("pays the shop and collects", async () => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    const row = await finish(quote);
+    expect(row).toMatchObject({ state: "claimed", error: null, slot: null });
+    expect(steps(row)).toEqual(["locked", "accepted", "shop_paid", "claimed"]);
+    expect(row.steps.every((s) => s.name === "shop_paid" || s.tx !== undefined)).toBe(true);
+    expect(row.steps[2]).toMatchObject({ secret: w.node.secrets.get(quote.hash), routingFeeMsat: 1000 });
+    expect(row.tookMs).toBeGreaterThan(0);
+    expect(w.node.orders).toEqual([{ invoice: quote.invoice, max_fee_msat: 41_310, max_blocks: 1008 }]);
+    expect(jar(quote)).toBe("paid");
+  });
+
+  test("the fee limit is ten sats or half a percent", () => {
+    expect(maxFeeMsat(100_000n)).toBe(10_000);
+    expect(maxFeeMsat(2_000_000n)).toBe(10_000);
+    expect(maxFeeMsat(8_262_000n)).toBe(41_310);
+  });
+
+  test("a failed Lightning payment sends the dollars back", async () => {
+    w.node.result = "failed";
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    const row = await finish(quote);
+    expect(row.state).toBe("returned");
+    expect(row.error).toMatch(/could not be reached/);
+    expect(steps(row)).toEqual(["locked", "accepted", "returned"]);
+    expect(w.ledger.calls).toEqual(["accept", "give_back"]);
+  });
+
+  test("no lock on the ledger, no payment", async () => {
+    const quote = await w.quote();
+    expect(await w.engine.begin(quote, PAYER)).toBeNull();
+    expect(await w.store.payment(quote.hash)).toBeNull();
+    expect(w.node.orders).toEqual([]);
+  });
+
+  test("calling again and again changes nothing", async () => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    await Promise.all([1, 2, 3, 4, 5].map(() => w.engine.begin(quote, PAYER)));
+    const row = await finish(quote);
+    expect((await finish(quote)).version).toBe(row.version);
+    expect(w.ledger.calls).toEqual(["accept", "claim"]);
+    expect(w.node.sent.get(quote.hash)).toBe(1);
+  });
+
+  test("a request with another payer is refused and does not disturb the real one", async () => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    await expect(w.engine.begin(quote, OTHER)).rejects.toMatchObject({ code: "wrong_payer" });
+    expect(await w.store.payment(quote.hash)).toBeNull();
+    expect((await finish(quote)).state).toBe("claimed");
+    await expect(w.engine.begin(quote, OTHER)).rejects.toMatchObject({ code: "wrong_payer" });
+  });
+});
+
+describe("a lock that does not fit", () => {
+  const cases: [string, object, RegExp][] = [
+    ["too few dollars", { amount: 40_399_999n }, /less than the quote/],
+    ["a refund that opens too early", { refundAt: 1_798_100_000 + 48_000 }, /too early/],
+    ["no time left to accept", { acceptBy: 1_798_100_000 + 14 }, /not enough time/],
+  ];
+  test.each(cases)("%s goes back at once", async (_, change, reason) => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash, change);
+    const row = await finish(quote);
+    expect(row.state).toBe("returned");
+    expect(row.error).toMatch(reason);
+    expect(w.ledger.calls).toEqual(["give_back"]);
+    expect(w.node.orders).toEqual([]);
+  });
+
+  test("more dollars than the quote are fine", async () => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash, { amount: 50_000_000n });
+    expect(await finish(quote)).toMatchObject({ state: "claimed", stroops: "50000000" });
+  });
+
+  test("another provider or an unknown token is never touched", async () => {
+    for (const change of [{ payee: OTHER }, { token: `C${"Z".repeat(55)}` }]) {
+      const quote = await w.quote();
+      w.ledger.lock(quote.hash, change);
+      expect((await finish(quote)).state).toBe("failed");
+    }
+    expect(w.ledger.calls).toEqual([]);
+    expect(w.node.orders).toEqual([]);
+  });
+
+  test("a late lock goes back", async () => {
+    const quote = await w.quote();
+    w.clock.ms += 121_000;
+    w.ledger.lock(quote.hash);
+    const row = await finish(quote);
+    expect(row).toMatchObject({ state: "returned" });
+    expect(row.error).toMatch(/too late for its quote/);
+    expect(w.node.orders).toEqual([]);
+  });
+});
+
+describe("one open payment for each payer", () => {
+  test("the second lock goes back while the first goes on", async () => {
+    w.node.result = "pending";
+    const [first, second] = [await w.quote(), await w.quote()];
+    w.ledger.lock(first.hash);
+    w.ledger.lock(second.hash);
+    await w.engine.begin(first, PAYER);
+    const row = await finish(second);
+    expect(row).toMatchObject({ state: "returned" });
+    expect(row.error).toMatch(/already have an open payment/);
+    while (!w.node.sent.has(first.hash)) await new Promise((done) => setImmediate(done));
+    w.node.finish(first.hash, "succeeded");
+    await w.engine.settled(first.hash);
+    expect((await stored(first)).state).toBe("claimed");
+    expect(w.node.sent.has(second.hash)).toBe(false);
+  });
+
+  test("both at the same moment: exactly one is paid", async () => {
+    const [first, second] = [await w.quote(), await w.quote()];
+    w.ledger.lock(first.hash);
+    w.ledger.lock(second.hash);
+    const rows = await Promise.all([finish(first), finish(second)]);
+    expect(rows.map((r) => r.state).sort()).toEqual(["claimed", "returned"]);
+  });
+
+  test("after a finished payment the payer can go again", async () => {
+    for (let i = 0; i < 2; i++) {
+      const quote = await w.quote();
+      w.ledger.lock(quote.hash);
+      expect((await finish(quote)).state).toBe("claimed");
+    }
+  });
+});
+
+test("a rehearsal is only watched, never accepted and never counted", async () => {
+  const quote = await w.quote({ silent: true });
+  w.ledger.lock(quote.hash);
+  w.ledger.strangerRefunds = true;
+  const row = await finish(quote);
+  expect(row).toMatchObject({ state: "returned", error: null });
+  expect(w.ledger.calls).toEqual([]);
+  expect(w.node.orders).toEqual([]);
+  expect(await w.store.latest(20)).toEqual([]);
+  expect(await w.store.totals()).toEqual({ paid: 0, returned: 0, stroops: "0", medianMs: null });
+});
+
+describe("trouble with the node", () => {
+  test("unreachable before the promise: wait, and give the dollars back when time runs out", async () => {
+    w.node.down = true;
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    const row = await finish(quote);
+    expect(row.state).toBe("returned");
+    expect(w.ledger.calls).toEqual(["give_back"]);
+  });
+
+  test("unreachable for hours after we asked: keep asking, then collect", async () => {
+    w.node.takesMs = 10_000;
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    const goneAt = { ms: 0 };
+    // The node goes away once the payment is on its way and comes back five hours later.
+    function poll(): void {
+      if (w.node.sent.size === 0) return void setImmediate(poll);
+      if (goneAt.ms === 0) {
+        goneAt.ms = w.clock.ms;
+        w.node.down = true;
+      }
+      if (w.clock.ms - goneAt.ms < 5 * 3_600_000) return void setImmediate(poll);
+      w.node.down = false;
+    }
+    poll();
+    const row = await finish(quote);
+    expect(w.clock.ms - goneAt.ms).toBeGreaterThan(5 * 3_600_000);
+    expect(row.state).toBe("claimed");
+    expect(w.node.sent.get(quote.hash)).toBe(1);
+  });
+
+  test("not enough to send: no promise", async () => {
+    w.node.canSendMsat = 8_262_000;
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    expect((await finish(quote)).state).toBe("returned");
+    expect(w.ledger.calls).toEqual(["give_back"]);
+  });
+
+  test("an invoice that the node cannot read goes back", async () => {
+    w.node.refuses = true;
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    const row = await finish(quote);
+    expect(row.state).toBe("returned");
+    expect(row.error).toMatch(/cannot read/);
+  });
+
+  test("a secret that does not fit is never a success", async () => {
+    const quote = await w.quote();
+    const real = w.node.secrets.get(quote.hash) ?? "";
+    w.node.secrets.set(quote.hash, "00".repeat(32));
+    w.ledger.lock(quote.hash);
+    await w.engine.begin(quote, PAYER);
+    while (w.clock.ms < (quote.createdAt + 600) * 1000) await new Promise((done) => setImmediate(done));
+    expect((await stored(quote)).state).toBe("accepted");
+    expect(w.ledger.calls).toEqual(["accept"]);
+    w.node.secrets.set(quote.hash, real);
+    await w.engine.settled(quote.hash);
+    expect((await stored(quote)).state).toBe("claimed");
+  });
+
+  test("an old payment under the same hash means no promise", async () => {
+    const quote = await w.quote();
+    w.node.finish(quote.hash, "failed");
+    w.ledger.lock(quote.hash);
+    expect((await finish(quote)).state).toBe("returned");
+    expect(w.ledger.calls).toEqual(["give_back"]);
+  });
+});
+
+test("two copies of the program work on one payment without paying twice", async () => {
+  const second = new Engine(w.parts);
+  for (const result of ["succeeded", "failed"] as const) {
+    w.node.result = result;
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    await Promise.all([w.engine.begin(quote, PAYER), second.begin(quote)]);
+    await Promise.all([w.engine.settled(quote.hash), second.settled(quote.hash)]);
+    expect((await stored(quote)).state).toBe(result === "succeeded" ? "claimed" : "returned");
+    expect(w.node.sent.get(quote.hash)).toBe(1);
+  }
+});
+
+// The program dies at every single call to the outside world, right before and right after it.
+describe("a crash at any point", () => {
+  const MINUTE = 60_000;
+  const downtimes = [0, 3 * MINUTE, 2 * 60 * MINUTE, 40 * 60 * MINUTE, 72 * 60 * MINUTE];
+  for (const result of ["succeeded", "failed"] as const) {
+    for (const moment of ["before", "after"] as const) {
+      test.each(downtimes)(`${moment} a call, Lightning ${result}, away for %i ms`, async (away) => {
+        const outcomes = new Set<string>();
+        for (let at = 1; ; at++) {
+          w = await makeWorld();
+          w.node.result = result;
+          w.ledger.strangerRefunds = true;
+          const quote = await w.quote();
+          w.ledger.lock(quote.hash);
+
+          const mortal = dieAt(w.parts, at, moment);
+          const first = new Engine(mortal.parts);
+          const whole = first.begin(quote, PAYER).then(() => first.settled(quote.hash));
+          await Promise.race([whole, mortal.died]);
+          const reachedTheEnd = mortal.calls() < at;
+
+          w.clock.ms += away;
+          // After a restart the scanner finds locks that were never saved.
+          await w.engine.resume();
+          const row = await finish(quote, undefined);
+          const [lock, paid] = [jar(quote), w.node.outcome(quote.hash) === "succeeded"];
+          const where = `call ${at}: ${row.state}, jar ${lock}`;
+
+          expect(w.node.sent.get(quote.hash) ?? 0, where).toBeLessThanOrEqual(1);
+          if (paid && away < 48 * 60 * MINUTE) expect(lock, where).toBe("paid");
+          if (lock === "paid") expect([paid, row.state], where).toEqual([true, "claimed"]);
+          if (lock === "returned") expect(row.state, where).toBe(paid ? "failed" : "returned");
+          expect(["paid", "returned"], where).toContain(lock);
+          expect(await w.store.unfinished(), where).toEqual([]);
+          const [last] = row.steps.slice(-1);
+          expect(last?.tx, where).toBeDefined();
+          outcomes.add(row.state);
+          if (reachedTheEnd) break;
+          expect(at).toBeLessThan(200);
+        }
+        if (result === "succeeded" && away === 0) expect([...outcomes]).toEqual(["claimed"]);
+        if (result === "failed") expect([...outcomes]).toEqual(["returned"]);
+      });
+    }
+  }
+});

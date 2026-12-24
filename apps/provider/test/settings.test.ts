@@ -1,0 +1,72 @@
+import { Keypair } from "@stellar/stellar-sdk";
+import { writeFileSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import { childEnv, NodeChild } from "../src/child.ts";
+import { readConfig } from "../src/config.ts";
+
+const secret = Keypair.random().secret();
+const env = {
+  JAR_CONTRACT: "CAOQNMXES6T6AZJ7WZRT3IIPFR7QQDLBL2HRZVK22CKVE77NWKJRLN4E",
+  PROVIDER_SECRET: secret,
+  LN_TOKEN: "a-long-enough-test-token",
+};
+
+test("the defaults are Stellar testnet and Mutinynet", () => {
+  const c = readConfig({ ...env, TOKEN_CONTRACT: "" });
+  expect(c.stellar.token).toBe("CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
+  expect(c.lightning).toMatchObject({ name: "mutinynet", invoiceNetwork: "signet", maxBlocks: 1008, paymentRoom: 48_960 });
+  expect(readConfig({ ...env, LIGHTNING: "regtest" }).lightning.maxBlocks).toBe(144);
+});
+
+test("wrong settings are named without their values", () => {
+  let message = "";
+  try {
+    readConfig({ ...env, PROVIDER_SECRET: `${secret}x`, LN_TOKEN: "short-secret" });
+  } catch (e) {
+    message = String(e);
+  }
+  expect(message).toMatch(/PROVIDER_SECRET.*LN_TOKEN/);
+  expect(message).not.toContain(secret);
+  expect(message).not.toContain("short-secret");
+});
+
+test("real dollars never meet test bitcoin", () => {
+  const rpc = { STELLAR_RPC_URL: "https://rpc.example" };
+  expect(() => readConfig({ ...env, ...rpc, STELLAR_NETWORK: "mainnet" })).toThrow(/both be mainnet/);
+  expect(() => readConfig({ ...env, LIGHTNING: "mainnet" })).toThrow(/both be mainnet/);
+  expect(() => readConfig({ ...env, STELLAR_NETWORK: "mainnet", LIGHTNING: "mainnet" })).toThrow(/STELLAR_RPC_URL/);
+  expect(() => readConfig({ ...env, LN_MAX_BLOCKS: "4000" })).toThrow(/REFUND_SECONDS/);
+});
+
+test("the Lightning node learns only what it needs", () => {
+  const given = { ...env, LN_SEED: "ab", DATABASE_URL: "postgres://x", LN_RGS: "", LN_BIN: "node", SHOP_LN_TOKEN: "s" };
+  expect(childEnv(given, readConfig(given).lightning)).toEqual({
+    LN_NETWORK: "signet", LN_TOKEN: env.LN_TOKEN, LN_HTTP: "127.0.0.1:9740", LN_SEED: "ab",
+  });
+});
+
+test("a node that dies starts again, and a stop is final", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "leyden-"));
+  const file = join(dir, "starts");
+  writeFileSync(file, "");
+  // Any program does. This one notes its start and ends at once.
+  const code = `require("fs").appendFileSync(${JSON.stringify(file)}, "x")`;
+  const child = new NodeChild(process.execPath, { NODE_OPTIONS: `--require=${write(dir, code)}` }, () => undefined, 20);
+  child.start();
+  await expect.poll(async () => (await readFile(file, "utf8")).length, { timeout: 10_000 }).toBeGreaterThan(2);
+  await child.stop();
+  await new Promise((done) => setTimeout(done, 300));
+  const starts = (await readFile(file, "utf8")).length;
+  await new Promise((done) => setTimeout(done, 500));
+  expect((await readFile(file, "utf8")).length).toBe(starts);
+  await rm(dir, { recursive: true, force: true });
+});
+
+function write(dir: string, code: string): string {
+  const path = join(dir, "start.cjs");
+  writeFileSync(path, code);
+  return path.replaceAll("\\", "/");
+}
