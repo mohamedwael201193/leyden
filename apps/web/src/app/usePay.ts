@@ -1,4 +1,4 @@
-import { checkQuote, checkReceipt, decodeInvoice, toHex, type Invoice, type Payment, type Quote } from '@leyden/pay';
+import { checkQuote, checkReceipt, decodeInvoice, dollarsToMsat, invoiceFrom, openAddress, readCode, toHex, type Invoice, type Payment, type PayTarget, type Quote } from '@leyden/pay';
 
 import { useCallback, useRef, useState } from 'react';
 
@@ -8,11 +8,12 @@ import { nowSeconds, syncClock } from '../lib/clock';
 import { config, jar, provider } from '../lib/config';
 import { stepOf } from '../lib/live';
 import { marketPrice } from '../lib/market';
+import { reach } from '../lib/reach';
 import { findMine, keep } from '../lib/memory';
 import { useWallet } from './wallet';
 
-export type Phase = 'code' | 'reading' | 'price' | 'signing' | 'locking' | 'locked' | 'accepted' | 'claiming' | 'done' | 'waiting' | 'refunding' | 'returned' | 'stopped';
-export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean };
+export type Phase = 'code' | 'reading' | 'amount' | 'price' | 'signing' | 'locking' | 'locked' | 'accepted' | 'claiming' | 'done' | 'waiting' | 'refunding' | 'returned' | 'stopped';
+export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean; to?: PayTarget };
 
 const say = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Nothing was sent.');
 
@@ -21,6 +22,7 @@ export function usePay() {
   const wallet = useWallet();
   const [phase, setPhase] = useState<Phase>('code');
   const [priced, setPriced] = useState<Priced | null>(null);
+  const [target, setTarget] = useState<PayTarget | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [started, setStarted] = useState(0);
@@ -35,6 +37,7 @@ export function usePay() {
     stop.current?.abort();
     setPhase('code');
     setPriced(null);
+    setTarget(null);
     setPayment(null);
     setProblem(null);
     setVerified(null);
@@ -44,7 +47,7 @@ export function usePay() {
     setShopAt(0);
   }, []);
 
-  const read = useCallback(async (text: string, options: { check?: string; silent?: boolean } = {}) => {
+  const read = useCallback(async (text: string, options: { check?: string; silent?: boolean; to?: PayTarget } = {}) => {
     setProblem(null);
     setPhase('reading');
     try {
@@ -53,13 +56,47 @@ export function usePay() {
       await syncClock();
       const seen = checkQuote(invoice, quote, market, Math.floor(nowSeconds()));
       if (!seen.ok) throw new Error(seen.problems.map((p) => p.message).join(' '));
-      setPriced({ invoice, quote, percent: seen.percent, market, check: options.check, silent: !!options.silent });
+      setPriced({ invoice, quote, percent: seen.percent, market, check: options.check, silent: !!options.silent, to: options.to });
       setPhase('price');
     } catch (e) {
       setProblem(say(e));
-      setPhase('code');
+      setPhase(options.to ? 'amount' : 'code');
     }
   }, []);
+
+  /** Anything a shop may show: an invoice goes straight to its price, an address first needs an amount. */
+  const open = useCallback(
+    async (text: string) => {
+      setProblem(null);
+      try {
+        const code = readCode(text);
+        if (code.kind === 'invoice') return await read(code.text);
+        setPhase('reading');
+        setTarget(await openAddress(code, reach));
+        setPhase('amount');
+      } catch (e) {
+        setProblem(say(e));
+        setPhase('code');
+      }
+    },
+    [read],
+  );
+
+  /** The receiver's own service makes the invoice, and this browser checks it before anyone gets a price. */
+  const payAddress = useCallback(
+    async (to: PayTarget, stroops: string) => {
+      setProblem(null);
+      setPhase('reading');
+      try {
+        const { invoice, verify } = await invoiceFrom(to, dollarsToMsat(stroops, await marketPrice()), reach);
+        await read(invoice.text, { check: verify ?? undefined, to });
+      } catch (e) {
+        setProblem(say(e));
+        setPhase('amount');
+      }
+    },
+    [read],
+  );
 
   const buyFromShop = useCallback(
     async (stroops: string, silent = false) => {
@@ -95,7 +132,7 @@ export function usePay() {
     }
     // Remembered before it leaves, so a closed tab still finds its way back to these dollars.
     const lockTx = toHex(TransactionBuilder.fromXDR(signed, config.passphrase).hash());
-    keep({ quote, payer, lockTx, acceptBy: acceptAt, check: priced.check, memo: priced.invoice.description ?? '', at: Math.floor(nowSeconds()), silent: priced.silent });
+    keep({ quote, payer, lockTx, acceptBy: acceptAt, check: priced.check, memo: priced.to ? `To ${priced.to.name}` : (priced.invoice.description ?? ''), at: Math.floor(nowSeconds()), silent: priced.silent });
     setAcceptBy(acceptAt);
     setStarted(Date.now());
     setPhase('locking');
@@ -182,6 +219,6 @@ export function usePay() {
     }
   }, [priced, wallet]);
 
-  return { phase, priced, payment, problem, started, ended, shopAt, verified, homeTx, acceptBy, read, buyFromShop, lock, sendHome, reset };
+  return { phase, priced, target, payment, problem, started, ended, shopAt, verified, homeTx, acceptBy, read, open, payAddress, buyFromShop, lock, sendHome, reset };
 }
 export type Pay = ReturnType<typeof usePay>;

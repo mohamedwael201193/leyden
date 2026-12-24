@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, Check, Coffee, ExternalLink, Undo2, WalletCards } from 'lucide-react';
+import { AtSign, Camera, Check, Coffee, ExternalLink, Undo2, WalletCards } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -7,7 +7,7 @@ import { Machine, type Moment } from '../../figures/Machine';
 import { txLink } from '../../lib/config';
 import { dollars, sats, short } from '../../lib/format';
 import { stepOf, useStatus } from '../../lib/live';
-import { shopSaysPaid } from '../../lib/shop';
+import { receiverSaysPaid } from '../../lib/shop';
 import { Printer } from '../parts/Printer';
 import { Ring, useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';
@@ -16,9 +16,9 @@ import { usePay, type Pay as Flow, type Phase } from '../usePay';
 import { useWallet } from '../wallet';
 
 const MOMENT: Record<Phase, Moment> = {
-  code: 'rest', reading: 'rest', price: 'rest', signing: 'rest', locking: 'lock', locked: 'accept', accepted: 'pay', claiming: 'secret', done: 'open', waiting: 'silent', refunding: 'refund', returned: 'refund', stopped: 'silent',
+  code: 'rest', reading: 'rest', amount: 'rest', price: 'rest', signing: 'rest', locking: 'lock', locked: 'accept', accepted: 'pay', claiming: 'secret', done: 'open', waiting: 'silent', refunding: 'refund', returned: 'refund', stopped: 'silent',
 };
-const AT: Record<Phase, number> = { code: 1, reading: 1, price: 2, signing: 2, locking: 3, locked: 3, accepted: 3, claiming: 3, done: 5, waiting: 3, refunding: 3, returned: 5, stopped: 3 };
+const AT: Record<Phase, number> = { code: 1, reading: 1, amount: 1, price: 2, signing: 2, locking: 3, locked: 3, accepted: 3, claiming: 3, done: 5, waiting: 3, refunding: 3, returned: 5, stopped: 3 };
 
 export function PayPage() {
   const wallet = useWallet();
@@ -31,7 +31,7 @@ export function PayPage() {
     <div className="pay">
       <header className="head">
         <h1>{rehearse ? 'Try the refund' : 'Pay a code'}</h1>
-        <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning code from the Mutinynet test network works, also your own.'}</p>
+        <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning invoice, address or LNURL code from the Mutinynet test network works, also your own.'}</p>
       </header>
       <Steps at={Math.min(at, 4)} />
       <div className="pay__grid">
@@ -46,6 +46,8 @@ export function PayPage() {
                 <Moving flow={flow} />
               ) : flow.phase === 'price' || flow.phase === 'signing' ? (
                 <Price flow={flow} />
+              ) : flow.target ? (
+                <HowMuch flow={flow} />
               ) : (
                 <Code flow={flow} rehearse={rehearse} />
               )}
@@ -66,14 +68,15 @@ export function PayPage() {
   );
 }
 
-/** A shop's code is a plain invoice, or a bitcoin address that carries one. */
-const fromQr = (text: string) => decodeURIComponent(/[?&]lightning=([^&]+)/i.exec(text)?.[1] ?? text);
+/** A public address on the test network. It belongs to the network's own faucet, not to us. */
+const PUBLIC_ADDRESS = 'refund@lnurl.mutinynet.com';
 
-const group = (p: Phase) => (['code', 'reading'].includes(p) ? 'code' : ['price', 'signing'].includes(p) ? 'price' : ['done', 'returned'].includes(p) ? 'end' : 'move');
+const group = (p: Phase) => (['code', 'reading', 'amount'].includes(p) ? 'code' : ['price', 'signing'].includes(p) ? 'price' : ['done', 'returned'].includes(p) ? 'end' : 'move');
 
 const SAY: Record<Phase, string> = {
   code: 'You, the jar, the provider and the shop.',
   reading: 'Your browser reads the code and asks for a price.',
+  amount: 'The address answers with an invoice for the amount you pick.',
   price: 'Nothing has moved yet.',
   signing: 'Approve the exact amount in your wallet.',
   locking: 'Your dollars are going into the jar.',
@@ -173,12 +176,12 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
           className="paste"
           onSubmit={(e) => {
             e.preventDefault();
-            void flow.read(text);
+            void flow.open(text);
           }}
         >
-          <label htmlFor="code">Or pay your own Lightning code</label>
+          <label htmlFor="code">Or pay any invoice, address or LNURL code</label>
           <div>
-            <input id="code" value={text} onChange={(e) => setText(e.target.value)} placeholder="lntbs…" spellCheck={false} autoComplete="off" />
+            <input id="code" value={text} onChange={(e) => setText(e.target.value)} placeholder="lntbs… or name@shop.com" spellCheck={false} autoComplete="off" />
             <button type="button" className="icon" onClick={() => setScan(true)} aria-label="Scan with the camera">
               <Camera size={22} />
             </button>
@@ -186,6 +189,9 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
               Read it
             </button>
           </div>
+          <button type="button" className="paste__try" disabled={reading || !!down} onClick={() => { setText(PUBLIC_ADDRESS); void flow.open(PUBLIC_ADDRESS); }}>
+            <AtSign size={18} aria-hidden /> Try <b>{PUBLIC_ADDRESS}</b>, an address we do not run
+          </button>
         </form>
       )}
       {reading && (
@@ -199,10 +205,9 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
         <Scanner
           onClose={() => setScan(false)}
           onCode={(t) => {
-            const code = fromQr(t);
             setScan(false);
-            setText(code);
-            void flow.read(code);
+            setText(t);
+            void flow.open(t);
           }}
         />
       )}
@@ -210,8 +215,59 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
   );
 }
 
+const AMOUNTS = ['10000000', '20000000', '50000000'];
+
+function HowMuch({ flow }: { flow: Flow }) {
+  const to = flow.target!;
+  const [text, setText] = useState('1');
+  const status = useStatus().data;
+  const busy = flow.phase === 'reading';
+  const typed = /^\d{1,5}(\.\d{1,2})?$/.test(text.trim()) ? BigInt(Math.round(Number(text) * 100)) * 100_000n : 0n;
+  const least = BigInt(status?.limits.minStroops ?? '5000000');
+  const most = BigInt(status?.limits.maxStroops ?? '1000000000');
+  const fits = typed >= least && typed <= most;
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (fits) void flow.payAddress(to, typed.toString());
+      }}
+    >
+      <h2>How much should it get?</h2>
+      <p>
+        <b className="wrap-any">{to.name}</b>
+        {to.text && <> says: {to.text}</>}
+      </p>
+      <div className="amounts" role="group" aria-label="Quick amounts">
+        {AMOUNTS.map((a) => (
+          <button key={a} type="button" aria-pressed={typed === BigInt(a)} className={typed === BigInt(a) ? 'is-on' : ''} onClick={() => setText(String(Number(a) / 1e7))}>
+            <b className="num">{dollars(a)}</b>
+          </button>
+        ))}
+      </div>
+      <div className="paste">
+        <label htmlFor="much">Or type the dollars it should get</label>
+        <div>
+          <input id="much" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-invalid={!fits} />
+        </div>
+      </div>
+      {!fits && <p className="small">One payment can be from {dollars(least)} to {dollars(most)}.</p>}
+      <div className="row">
+        <button className="btn" disabled={!fits || busy}>
+          {busy ? 'Asking for an invoice' : `Get a price for ${fits ? dollars(typed) : 'it'}`}
+        </button>
+        <button type="button" className="btn btn--line" onClick={flow.reset}>
+          Back
+        </button>
+      </div>
+      <Problem text={flow.problem} />
+    </form>
+  );
+}
+
 function Price({ flow }: { flow: Flow }) {
-  const { quote, percent, invoice, silent } = flow.priced!;
+  const { quote, percent, invoice, silent, to } = flow.priced!;
   const wallet = useWallet();
   const now = useNow(1000);
   const gone = now > quote.expiresAt;
@@ -228,8 +284,8 @@ function Price({ flow }: { flow: Flow }) {
         <div>
           <h2 className="num">{dollars(quote.stroops)}</h2>
           <p>
-            pays the shop <b className="num">{sats(quote.sats)}</b>
-            {invoice.description ? ` for ${invoice.description.toLowerCase()}` : ''}
+            pays {to ? to.name : 'the shop'} <b className="num">{sats(quote.sats)}</b>
+            {!to && invoice.description ? ` for ${invoice.description.toLowerCase()}` : ''}
           </p>
         </div>
         <Ring until={quote.expiresAt} total={60} label="This price ends in" />
@@ -243,7 +299,7 @@ function Price({ flow }: { flow: Flow }) {
       </ul>
       <div className="row">
         {gone ? (
-          <button type="button" className="btn" onClick={() => void flow.read(invoice.text, { check: flow.priced!.check, silent })}>
+          <button type="button" className="btn" onClick={() => void flow.read(invoice.text, { check: flow.priced!.check, silent, to })}>
             Get a new price
           </button>
         ) : (
@@ -336,7 +392,8 @@ function Silent({ flow }: { flow: Flow }) {
 }
 
 function Finish({ flow }: { flow: Flow }) {
-  const { quote, check } = flow.priced!;
+  const { quote, check, invoice, to } = flow.priced!;
+  const who = to ? to.name : 'The shop’s wallet';
   const title = useRef<HTMLHeadingElement>(null);
   const [shop, setShop] = useState<'ask' | 'asking' | 'paid' | 'unpaid' | 'no'>('ask');
   const back = flow.phase === 'returned';
@@ -347,7 +404,7 @@ function Finish({ flow }: { flow: Flow }) {
   const ask = async () => {
     setShop('asking');
     try {
-      setShop((await shopSaysPaid(check!)) ? 'paid' : 'unpaid');
+      setShop((await receiverSaysPaid(check!, invoice.text)) ? 'paid' : 'unpaid');
     } catch {
       setShop('no');
     }
@@ -355,11 +412,11 @@ function Finish({ flow }: { flow: Flow }) {
   return (
     <div className="stack">
       <h2 ref={title} tabIndex={-1}>
-        {back ? 'Your dollars are home' : `Shop paid in ${((flow.shopAt - flow.started) / 1000).toFixed(1)} seconds`}
+        {back ? 'Your dollars are home' : `${to ? 'Paid' : 'Shop paid'} in ${((flow.shopAt - flow.started) / 1000).toFixed(1)} seconds`}
       </h2>
       <p>
         {!back
-          ? 'Nobody held your money on the way. The shop’s own secret opened the jar.'
+          ? `Nobody held your money on the way. The ${to ? 'receiver' : 'shop'}’s own secret opened the jar.`
           : why
             ? `The provider sent ${dollars(quote.stroops)} back to your wallet. ${why}`
             : `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.`}
@@ -367,9 +424,9 @@ function Finish({ flow }: { flow: Flow }) {
       {!back && check && (
         <div className={`ask ${shop === 'paid' ? 'is-ok' : ''}`}>
           <div>
-            <b>{shop === 'paid' ? 'The shop’s wallet says: paid' : shop === 'unpaid' ? 'The shop’s wallet says: not paid yet' : shop === 'no' ? 'The shop’s wallet did not answer' : 'Do not take our word for it'}</b>
+            <b>{shop === 'paid' ? `${who} says: paid` : shop === 'unpaid' ? `${who} says: not paid yet` : shop === 'no' ? `${who} did not answer` : 'Do not take our word for it'}</b>
             <span>
-              That wallet is run by somebody else.{' '}
+              {to ? 'That address' : 'That wallet'} is run by somebody else.{' '}
               {shop === 'paid' && (
                 <a className="link" href={check} target="_blank" rel="noreferrer">
                   Read its answer
@@ -379,7 +436,7 @@ function Finish({ flow }: { flow: Flow }) {
           </div>
           {shop !== 'paid' && (
             <button type="button" className="btn btn--line btn--sm" onClick={() => void ask()} disabled={shop === 'asking'}>
-              {shop === 'asking' ? 'Asking' : 'Ask the shop'}
+              {shop === 'asking' ? 'Asking' : to ? 'Ask them' : 'Ask the shop'}
             </button>
           )}
         </div>
@@ -403,15 +460,15 @@ function Finish({ flow }: { flow: Flow }) {
 }
 
 function Paper({ flow }: { flow: Flow }) {
-  const { quote, invoice } = flow.priced!;
+  const { quote, invoice, to } = flow.priced!;
   const secret = (flow.payment && stepOf(flow.payment, 'shop_paid')?.secret) ?? '';
   return (
     <Printer
-      heading={invoice.description || 'Lightning payment'}
+      heading={to?.name ?? (invoice.description || 'Lightning payment')}
       sub={new Date(flow.ended).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
       stamp="Paid"
       lines={[
-        ['Shop received', sats(quote.sats)],
+        [to ? 'They received' : 'Shop received', sats(quote.sats)],
         ['You paid', dollars(quote.stroops)],
         ['Fee inside', dollars(quote.feeStroops, 3)],
         ['Secret', short(secret, 8, 8)],

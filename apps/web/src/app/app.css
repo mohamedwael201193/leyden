@@ -398,6 +398,38 @@ span.purse.is-small {
 .paste .btn {
   min-height: 48px;
 }
+.wrap-any {
+  overflow-wrap: anywhere;
+}
+.paste__try {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 16px/1.4 var(--body);
+  text-align: left;
+  cursor: pointer;
+}
+.paste__try b {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--charge);
+  overflow-wrap: anywhere;
+}
+.paste__try:hover b {
+  text-decoration-color: var(--ink);
+}
+.paste__try:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .busy {
   display: flex;
   gap: 10px;
@@ -596,6 +628,7 @@ span.purse.is-small {
     linear-gradient(225deg, var(--paper) 50%, transparent 50%) 0 0 / 14px 9px;
 }
 .paper__head {
+  overflow-wrap: anywhere;
   font: 800 23px/1.15 var(--display);
   letter-spacing: -0.02em;
 }
