@@ -52,7 +52,7 @@ const Env = z.object({
   MIN_STROOPS: whole(5_000_000),
   MAX_STROOPS: whole(250_000_000),
   /** All promised payments together that are not settled yet. */
-  MAX_OPEN_STROOPS: whole(1_000_000_000),
+  MAX_OPEN_STROOPS: whole(2_500_000_000),
   QUOTE_SECONDS: whole(60),
   ACCEPT_SECONDS: whole(120),
   REFUND_SECONDS: whole(172_800),

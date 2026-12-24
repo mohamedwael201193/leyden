@@ -14,7 +14,7 @@ Leyden pays a Lightning invoice with dollars that live on Stellar, and turns a L
 
 ## One payment
 
-1. The app reads the invoice itself: amount, expiry and payment hash.
+1. The app reads the invoice itself: amount, expiry and payment hash. For a Lightning address or an LNURL code it first asks the shop's service for an invoice of the chosen amount, and checks that the answer fits.
 2. The provider sends a quote. It is valid for 60 seconds.
 3. The app compares the quote with a market price that it fetched on its own.
 4. The payer signs one transaction. `lock` moves the dollars into the jar under the payment hash.
@@ -40,11 +40,12 @@ The same jar works the other way round. The receiver's browser makes the secret 
 | The receiver does not claim in time | The provider calls `refund`. Only after the dollars are back on the ledger does the held payment go back to its payer |
 | The held payment would run out too soon | The provider sends it back before any dollars go into the jar |
 | Somebody else used the hash on the ledger | The held payment goes back. No dollars of the provider are in that lock |
+| The Lightning node stops suddenly while it holds a payment | It finds the payment again in its own database. CI checks this with real nodes |
 | The provider restarts in the middle | It continues from its saved state. It never locks twice, and never sends a payment back while its own lock could still be claimed |
 
 The held payment lasts at least 144 blocks on Mutinynet (72 minutes) and 72 on mainnet. The provider counts only half of them, in case blocks come fast, and still needs the receiver's 5 minutes plus 10 minutes for its own claim. The worst case is a claim that lands while the provider is offline for longer than that. The receiver keeps the dollars, and the provider loses that one payment.
 
-Open receipts hold at most the same $100 as open payments, and the provider offers only what it really holds in dollars.
+Open receipts hold at most the same $250 as open payments, and the provider offers only what it really holds in dollars.
 
 ## When something goes wrong
 
@@ -62,14 +63,14 @@ Open receipts hold at most the same $100 as open payments, and the provider offe
 - The invoice must stay valid for at least 90 seconds after the quote.
 - The provider never pays from its own database alone. It pays only after it has read the lock from the chain.
 - The provider stops quoting when its two price sources differ by more than 0.5%.
-- All promised payments that are not settled yet hold at most $100 together. Above that, new quotes wait.
+- All promised payments that are not settled yet hold at most $250 together. Above that, new quotes wait.
 - A payment view stays open for at most ten minutes, and one address can keep twelve open. The app reconnects by itself.
 
 ## What the provider risks
 
 The payer's dollars are safe in every case above. The provider carries two risks of its own, and limits them:
 
-- **A held payment.** Somebody who is both payer and shop can hold the Lightning payment open. If bitcoin rises by more than the 1% fee in that time, they release it and keep sats worth more than they paid. If it falls, the payment fails and their dollars come back. The provider limits this with the hold time (288 blocks on Mutinynet, 144 on mainnet), the $25 limit for one payment and the $100 limit for all open payments together. It cannot remove it fully, because the Lightning network allows any shop to hold a payment.
+- **A held payment.** Somebody who is both payer and shop can hold the Lightning payment open. If bitcoin rises by more than the 1% fee in that time, they release it and keep sats worth more than they paid. If it falls, the payment fails and their dollars come back. The provider limits this with the hold time (288 blocks on Mutinynet, 144 on mainnet), the $25 limit for one payment and the $250 limit for all open payments together. It cannot remove it fully, because the Lightning network allows any shop to hold a payment.
 - **A late claim.** If the provider paid the shop and then stayed offline for 48 hours, the payer can take the dollars back. The provider would lose that payment. It keeps its state in a database and continues after every restart, so this needs two days of downtime.
 
 Settings that matter on a public deployment: `TRUST_PROXY=1` behind a host's proxy, and a `VITE_RPC_URL` without a private key in it, because everything in the site's settings is public.
@@ -90,10 +91,13 @@ All amounts of dollars are strings in stroops of USDC (7 decimals). All times ar
   "provider": "G...",
   "token": "C...",
   "canSendSats": 842000,
+  "canReceiveSats": 67000,
+  "nodeId": "02...",
   "height": 2412345,
   "price": { "usdPerBtc": "48411.20", "sources": ["coinbase", "kraken"], "at": 1798100000 },
   "limits": { "minStroops": "5000000", "maxStroops": "250000000", "acceptSeconds": 120, "refundSeconds": 172800, "quoteSeconds": 60, "feeBps": 100 },
-  "totals": { "paid": 12, "returned": 2, "stroops": "482000000", "medianMs": 9400 }
+  "totals": { "paid": 12, "returned": 2, "stroops": "482000000", "medianMs": 9400, "received": 4, "receivedStroops": "40000000" },
+  "demo": { "sats": 5600, "maxStroops": "20000000" }
 }
 ```
 
@@ -107,7 +111,7 @@ All amounts of dollars are strings in stroops of USDC (7 decimals). All times ar
 }
 ```
 
-Errors use a status code of 400 or 503 and `{ "error": "code", "message": "one plain sentence" }`. Codes: `bad_invoice`, `wrong_network`, `no_amount`, `too_small`, `too_large`, `expires_soon`, `already_used`, `not_ready`, `price_disagrees`, `busy_payer`.
+Errors are `{ "error": "code", "message": "one plain sentence" }`. Status 400: `bad_invoice`, `wrong_network`, `no_amount`, `too_small`, `too_large`, `expires_soon`, `already_used`, `busy_payer`, `bad_request`, `unknown_quote`, `wrong_payer`. Status 404: `not_found`. Status 429: `too_many_requests`. Status 503: `not_ready`, `price_disagrees`, `server_error`.
 
 `POST /api/pay` with `{ "quote": "q_...", "payer": "G..." }`. The app calls it after its lock is on the ledger. The provider then reads the lock. The answer is the payment object below. Calling it again is safe.
 
@@ -133,5 +137,7 @@ States: `quoted`, `locked`, `accepted`, `shop_paid`, `claimed`, `returning`, `re
 `POST /api/receive` with `{ "hash": "<64 hex>", "stroops": "10000000", "payee": "G..." }` returns an offer: the hold invoice, its sats, the fee inside it, when it ends, how long the receiver has to claim, and the provider's node, contract and token. One account can have one open receipt.
 
 `GET /api/receive/:hash` returns the receipt: `invoiced`, `held`, `locked`, `opened`, `settled`, `returning`, `returned`, `expired` or `failed`, with its steps and the time to claim by. `GET /api/receive/:hash/stream` sends it as server-sent events.
+
+`POST /api/demo/pay` with `{ "hash": "<64 hex>" }` exists only on a test network. A demo customer pays that open receive code, up to $2, from ecash at a public mint. The ecash is what visitors paid the demo shop for coffee. The answer is `{ "check": "https://..." }`, where the mint itself tells what became of the payment and shows the secret it got as its receipt.
 
 `POST /api/rehearsal` with `{ "invoice": "lntbs..." }` returns a quote marked `"silent": true`. The provider will not accept this one. It lets anyone see the two-minute refund with real test dollars.

@@ -6,7 +6,7 @@ Your dollars wait in a jar on Stellar. Only the shop's own receipt can open it. 
 
 <p align="center"><img src="docs/readme/landing.jpg" alt="The Leyden landing page: a glass jar of dollars and a card machine" width="92%"></p>
 
-**[Try it](https://leyden-pay.vercel.app)** · [Provider, live](https://leyden-pay.vercel.app/app/provider) · [The jar on Stellar](https://stellar.expert/explorer/testnet/contract/CDXVI4WJ2ZOZGRMPJEUR6ZNEDY3NHJUSUZTYULUS4CZ2I2BQQE7SZBCD) · [Built in public](https://github.com/mohamedwael201193/leyden/releases/tag/jar-v1.0.0_contracts_jar_jar_pkg1.0.0_cli30.1.0)
+**[Try it](https://leyden-pay.vercel.app)** · [Check every claim](#check-every-claim-in-one-command) · [Provider, live](https://leyden-pay.vercel.app/app/provider) · [The jar on Stellar](https://stellar.expert/explorer/testnet/contract/CDXVI4WJ2ZOZGRMPJEUR6ZNEDY3NHJUSUZTYULUS4CZ2I2BQQE7SZBCD) · [Built in public](https://github.com/mohamedwael201193/leyden/releases/tag/jar-v1.0.0_contracts_jar_jar_pkg1.0.0_cli30.1.0)
 
 ## Try it in two minutes
 
@@ -16,9 +16,33 @@ Your dollars wait in a jar on Stellar. Only the shop's own receipt can open it. 
 4. Press **Ask the shop**. Your browser asks the shop's own wallet whether it was paid.
 5. Try **What if the provider disappears?** Nobody answers, and after two minutes your dollars come home.
 
-You can also connect your own Stellar wallet, scan any Lightning code from the Mutinynet test network, or open the **Shop screen** on a second phone and pay it from the first.
+Then turn it around. Open **[Shop](https://leyden-pay.vercel.app/app/shop)**, type a price and press **Let our demo customer pay it**: a Lightning wallet pays your code, and the dollars land in your Stellar wallet a few seconds later.
+
+You can also connect your own Stellar wallet, scan any invoice, Lightning address or LNURL code from the Mutinynet test network, or open the **Demo shop** on a second phone and pay it from the first.
 
 <p align="center"><img src="docs/readme/phone.jpg" alt="Four phone screens: buy a coffee, the price, the jar filling, the shop's wallet says paid" width="92%"></p>
+
+## Who it is for
+
+Shops already take Lightning. Square has switched on bitcoin payments for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), and BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026. Somebody whose money is dollars on Stellar first has to sell them for bitcoin and move that to a second wallet, with a fee and a wait at each step.
+
+| Who | What they say | What Leyden gives them |
+|---|---|---|
+| Somebody who saves in USDC on Stellar | "This café takes Lightning. I only have dollars." | Scan, approve one transaction, and the shop has its bitcoin in about ten seconds |
+| A shop or freelancer paid from abroad | "My customer has bitcoin. I need dollars at the end of the day." | A till that takes any Lightning wallet and ends in USDC, with the day's sales as a CSV |
+| A Stellar wallet | "Our users ask where they can spend." | [`@leyden/pay`](packages/pay), a library that adds both directions and checks everything itself |
+| Whoever runs a provider | "I have dollars and a Lightning channel." | 1% of every payment, without ever holding a customer's money |
+
+**What it costs.** The provider's 1% is inside the price you see. The jar itself charges nothing.
+
+## What is new here
+
+Locking money under a payment hash is an old and well-tested idea. What Leyden adds:
+
+- **The shop needs nothing.** Any Lightning invoice, address or LNURL code works, from a wallet that has never heard of Stellar.
+- **One signature, no waiting for a stranger.** A provider that stays silent loses the payment after two minutes, not after a day. The long deadline starts only once it has promised.
+- **Both directions through one contract**, with no owner in either.
+- **The payer's side trusts no server.** The app reads the invoice's signature, fetches its own market price, takes the contract from its own build, and checks the secret at the end.
 
 ## How the money is protected
 
@@ -50,7 +74,7 @@ sequenceDiagram
 
 ## Get paid from any Lightning wallet
 
-Open **Receive**, pick an amount and show the code. Anyone with a Lightning wallet on Mutinynet can pay it, and the dollars land in your Stellar wallet. Your browser makes the secret and keeps it.
+Open **Receive** or the till under **Shop**, type an amount and show the code. Anyone with a Lightning wallet on Mutinynet can pay it, and the dollars land in your Stellar wallet. Your browser makes the secret and keeps it.
 
 ```mermaid
 sequenceDiagram
@@ -85,9 +109,10 @@ Real payments through the deployed jar and provider, on the Stellar test network
 
 | What | Transaction |
 |---|---|
+| A Lightning address that belongs to somebody else, paid with $1.01 | [47382752…](https://stellar.expert/explorer/testnet/tx/47382752b8f9297db03167d77b2aa4d586b523d32fce0c20fbf1c849d41c6dd0), and [their own service says it was paid](https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/684054e582e385eb5537ac41f19f0ffdfe5a9659ef2909619425074865c3856e) |
 | Dollars locked for two flat whites | [245a83d8…](https://stellar.expert/explorer/testnet/tx/245a83d841c927ac69a713fe68284e912de50c82b799921462b10e367377da75) |
 | Provider promised | [803388c7…](https://stellar.expert/explorer/testnet/tx/803388c7032962bb167d1cda501c36158bd7162961fe46eac4e9355be6f6e3d1) |
-| Shop paid, secret opened the jar, 13 seconds after the lock | [e439d0e9…](https://stellar.expert/explorer/testnet/tx/e439d0e90b24ac49157119cb372f8f849b1c2b879732970914c8a2c00c69179d) |
+| Shop paid, secret opened the jar, 10 seconds after the lock | [e439d0e9…](https://stellar.expert/explorer/testnet/tx/e439d0e90b24ac49157119cb372f8f849b1c2b879732970914c8a2c00c69179d) |
 | Provider stayed silent, dollars locked | [300b681c…](https://stellar.expert/explorer/testnet/tx/300b681c49a7d8f76f378a4020ba607a8b0732be3a40250b9d6216b189e7b47c) |
 | Two minutes later, dollars back with the payer | [726c279c…](https://stellar.expert/explorer/testnet/tx/726c279c5ec5c47d419cdad1e609449968b5345f33c2356cf74fc43cb1a52984) |
 | Receiving: a Cashu wallet paid a $1 code, the provider's node held it and locked $1 for the receiver | [d44beda4…](https://stellar.expert/explorer/testnet/tx/d44beda456ba728f66c2742b7c0086e5eaa8f98cf62a8481ddf896f74f07f0f6) |
@@ -97,25 +122,55 @@ Real payments through the deployed jar and provider, on the Stellar test network
 
 The **[Provider, live](https://leyden-pay.vercel.app/app/provider)** page shows every finished payment and links each one.
 
-## Run it yourself
+## Check every claim in one command
 
-You need Node 24 and pnpm 10.
+You need Node 24 and pnpm 10. No keys, no wallet, nothing to fill in.
 
 ```bash
-git clone https://github.com/mohamedwael201193/leyden
-cd leyden
-pnpm install
+git clone https://github.com/mohamedwael201193/leyden && cd leyden && pnpm install
+pnpm verify          # 5 seconds
+```
+
+It reads the public networks only, never our server, and checks that
+
+- the code on Stellar is, byte for byte, the file GitHub built from this source,
+- every payment above moved exactly those dollars between exactly those accounts,
+- each secret shown on Stellar has the SHA-256 of its Lightning invoice,
+- the wallet services at the other end, which we do not run, say those invoices were paid,
+- each refund came after its deadline and went to the payer.
+
+Then make new payments of your own through the live provider:
+
+```bash
+pnpm demo            # 30 seconds: a new account pays a real test invoice
+pnpm demo:receive    # 30 seconds: a new account receives a Lightning payment as dollars
+pnpm demo --refund   # 2.5 minutes: the provider stays silent and the dollars come home
+```
+
+## Run it yourself
+
+```bash
 pnpm dev            # the site on http://localhost:5190, using the live provider
 ```
 
 Checks:
 
 ```bash
-pnpm build && pnpm typecheck && pnpm lint && pnpm test
-cd contracts/jar && cargo test          # needs Rust
+pnpm typecheck && pnpm lint && pnpm test   # about a minute
+cd contracts/jar && cargo test              # needs Rust
 ```
 
-To run your own provider, copy `apps/provider/.env.example` to `apps/provider/.env` and fill it in. The `Dockerfile` builds one image with the provider and its Lightning node.
+CI also starts two real Lightning nodes on a private Bitcoin network and checks that a held payment survives a sudden stop: [`lightning/test/regtest.mjs`](lightning/test/regtest.mjs).
+
+To be a provider yourself, follow [docs/PROVIDER.md](docs/PROVIDER.md): one image, one channel, about half an hour.
+
+## Limits today
+
+- **Test networks only.** Stellar testnet with Circle's test USDC, and Mutinynet, a public Bitcoin test network. Nobody has audited the code.
+- **One provider**, run by us. If it is offline, nothing new can be paid, and open payments still come home after their deadline without it.
+- **$0.50 to $25** for one payment, and $250 for all open payments together.
+- **No BOLT 12 offers.** They reveal their hash too late for a jar that is filled first.
+- What a stranger can and cannot spoil is in [SECURITY.md](SECURITY.md).
 
 ## The parts
 
@@ -127,7 +182,7 @@ To run your own provider, copy `apps/provider/.env.example` to `apps/provider/.e
 | `@leyden/pay`, for any wallet: read an invoice, check a quote or an offer, lock, claim, follow, take back | [`packages/pay`](packages/pay) |
 | The site and the app | [`apps/web`](apps/web) |
 
-More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [SECURITY.md](SECURITY.md) and, for agents, [AGENTS.md](AGENTS.md).
 
 ## Licence
 
