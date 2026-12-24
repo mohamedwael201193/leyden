@@ -1,3 +1,4 @@
+export * from "./address.ts";
 export * from "./bolt11.ts";
 export * from "./client.ts";
 export * from "./jar.ts";
