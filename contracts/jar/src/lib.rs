@@ -1,4 +1,6 @@
 #![no_std]
+// One call locks everything, so the payer signs once.
+#![allow(clippy::too_many_arguments)]
 //! The jar holds a payer's dollars until a shop's own proof of payment opens it.
 //!
 //! A Lightning invoice carries a hash. Paying the invoice reveals the 32-byte secret behind that
