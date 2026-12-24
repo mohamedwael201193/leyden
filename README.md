@@ -1,8 +1,8 @@
 # Leyden
 
-**Pay any Lightning code with Stellar dollars.**
+**Pay any Lightning code with Stellar dollars. Get paid from any Lightning wallet in Stellar dollars.**
 
-Your dollars wait in a jar on Stellar. Only the shop's own receipt can open it.
+Your dollars wait in a jar on Stellar. Only the shop's own receipt can open it. The other way round, only your own secret can.
 
 <p align="center"><img src="docs/readme/landing.jpg" alt="The Leyden landing page: a glass jar of dollars and a card machine" width="92%"></p>
 
@@ -48,6 +48,33 @@ sequenceDiagram
 | The provider promises and then stops | The way back opens after 48 hours, well after any Lightning payment can still finish |
 | Somebody guesses a secret | The contract checks it against the hash and nothing moves |
 
+## Get paid from any Lightning wallet
+
+Open **Receive**, pick an amount and show the code. Anyone with a Lightning wallet on Mutinynet can pay it, and the dollars land in your Stellar wallet. Your browser makes the secret and keeps it.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant You
+    participant P as Provider
+    participant Jar as Jar on Stellar
+    participant W as Any Lightning wallet
+    You->>P: the hash of your secret
+    P-->>You: an invoice for that hash
+    W->>P: pays it, and the provider's node holds the payment
+    P->>Jar: lock dollars for you under the same hash
+    You->>Jar: claim with your secret
+    Jar-->>You: dollars
+    P->>W: take the held payment with the secret, now public
+```
+
+| If | Then |
+|---|---|
+| You open the jar | Your claim makes the secret public, and only then can the provider take the Lightning payment |
+| You never open it | After five minutes the dollars go back to the provider, and only then does the Lightning payment go back to its payer |
+| Nobody pays the code | It runs out after ten minutes and nothing moves |
+| The held payment would run out too soon | It goes back before any dollars go into the jar |
+
 The jar has no owner, no fee and no way to change its code. Its file was [built by a public workflow](https://github.com/mohamedwael201193/leyden/actions/workflows/release-contract.yml) from this repository.
 
 <p align="center"><img src="docs/readme/paid.jpg" alt="A finished payment with its printed receipt" width="92%"></p>
@@ -91,9 +118,9 @@ To run your own provider, copy `apps/provider/.env.example` to `apps/provider/.e
 | Part | Folder |
 |---|---|
 | The jar, a Soroban contract | [`contracts/jar`](contracts/jar) |
-| The provider: quotes, pays the shop, collects from the jar, survives restarts | [`apps/provider`](apps/provider) |
+| The provider: quotes, pays the shop, collects from the jar, receives for you, survives restarts | [`apps/provider`](apps/provider) |
 | A small Lightning node with a local door | [`lightning`](lightning) |
-| `@leyden/pay`, for any wallet: read an invoice, check a quote, lock, follow, take back | [`packages/pay`](packages/pay) |
+| `@leyden/pay`, for any wallet: read an invoice, check a quote or an offer, lock, claim, follow, take back | [`packages/pay`](packages/pay) |
 | The site and the app | [`apps/web`](apps/web) |
 
 More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

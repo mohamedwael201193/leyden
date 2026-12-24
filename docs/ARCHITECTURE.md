@@ -1,6 +1,6 @@
 # How Leyden works
 
-Leyden pays a Lightning invoice with dollars that live on Stellar. Nobody holds the payer's money on the way.
+Leyden pays a Lightning invoice with dollars that live on Stellar, and turns a Lightning payment into dollars on Stellar. Nobody holds anyone's money on the way, in either direction.
 
 ## The parts
 
@@ -22,6 +22,29 @@ Leyden pays a Lightning invoice with dollars that live on Stellar. Nobody holds 
 6. The provider pays the invoice. The shop's node answers with the secret.
 7. The provider calls `claim` with the secret and receives the dollars.
 8. The app checks that SHA-256 of the secret equals the invoice's payment hash. That is the receipt.
+
+## Receiving
+
+The same jar works the other way round. The receiver's browser makes the secret and never sends it anywhere until the claim that pays the receiver.
+
+1. The browser makes a 32-byte secret and sends only its hash, the amount in dollars and the receiver's account.
+2. The provider's node makes a hold invoice for that hash. The receiver's browser checks it: its own hash, the provider's node, the amount and a market price.
+3. Any Lightning wallet pays it. The node holds the payment and does not take it, because it does not know the secret.
+4. The provider checks that the held payment lasts long enough, then calls `lock` with itself as payer and the receiver as payee, under the same hash, for 5 minutes.
+5. The browser reads the lock from the ledger and calls `claim` with the secret. The jar pays the receiver.
+6. The claim made the secret public. The provider reads it from the jar's event and takes the held payment.
+
+| What happens | Result |
+|---|---|
+| Nobody pays the code | It runs out after 10 minutes. Nothing moves |
+| The receiver does not claim in time | The provider calls `refund`. Only after the dollars are back on the ledger does the held payment go back to its payer |
+| The held payment would run out too soon | The provider sends it back before any dollars go into the jar |
+| Somebody else used the hash on the ledger | The held payment goes back. No dollars of the provider are in that lock |
+| The provider restarts in the middle | It continues from its saved state. It never locks twice, and never sends a payment back while its own lock could still be claimed |
+
+The held payment lasts at least 144 blocks on Mutinynet (72 minutes) and 72 on mainnet. The provider counts only half of them, in case blocks come fast, and still needs the receiver's 5 minutes plus 10 minutes for its own claim. The worst case is a claim that lands while the provider is offline for longer than that. The receiver keeps the dollars, and the provider loses that one payment.
+
+Open receipts hold at most the same $100 as open payments, and the provider offers only what it really holds in dollars.
 
 ## When something goes wrong
 
@@ -106,5 +129,9 @@ States: `quoted`, `locked`, `accepted`, `shop_paid`, `claimed`, `returning`, `re
 `GET /api/payments?limit=20` returns the latest finished payments, newest first, without payer addresses.
 
 `POST /api/shop/invoice` with `{ "sats": 8262 }` or `{ "stroops": "40000000" }` asks an independent Lightning wallet for a new invoice for the demo shop. The answer is `{ "invoice": "lntbs...", "check": "https://.../v1/mint/quote/bolt11/...", "wallet": "cashu.mutinynet.com" }`. The site forwards `/shop-wallet/:id` straight to that wallet, so the shop's answer never passes through the provider.
+
+`POST /api/receive` with `{ "hash": "<64 hex>", "stroops": "10000000", "payee": "G..." }` returns an offer: the hold invoice, its sats, the fee inside it, when it ends, how long the receiver has to claim, and the provider's node, contract and token. One account can have one open receipt.
+
+`GET /api/receive/:hash` returns the receipt: `invoiced`, `held`, `locked`, `opened`, `settled`, `returning`, `returned`, `expired` or `failed`, with its steps and the time to claim by. `GET /api/receive/:hash/stream` sends it as server-sent events.
 
 `POST /api/rehearsal` with `{ "invoice": "lntbs..." }` returns a quote marked `"silent": true`. The provider will not accept this one. It lets anyone see the two-minute refund with real test dollars.
