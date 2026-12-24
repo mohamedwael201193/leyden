@@ -114,7 +114,7 @@ export class SqlStore implements Store {
     const added = await this.#db.run(
       `INSERT INTO provider_quotes (id, hash, silent, created_at, body)
        SELECT CAST($1 AS TEXT), CAST($2 AS TEXT), CAST($3 AS INTEGER), CAST($4 AS BIGINT), CAST($5 AS TEXT)
-       WHERE NOT EXISTS (SELECT 1 FROM provider_quotes WHERE hash = $2 AND silent <> $3)`,
+       WHERE CAST($3 AS INTEGER) = 0 OR NOT EXISTS (SELECT 1 FROM provider_quotes WHERE hash = $2 AND silent = 0)`,
       [q.id, q.hash, silent, q.createdAt, JSON.stringify(q)],
     );
     return added === 1;
@@ -167,7 +167,7 @@ export class SqlStore implements Store {
 
   async latest(limit: number): Promise<PaymentRow[]> {
     const rows = await this.#db.all(
-      `SELECT body FROM provider_payments WHERE silent = 0 AND state IN ('claimed', 'returned', 'failed')
+      `SELECT body FROM provider_payments WHERE silent = 0 AND state IN ('claimed', 'returned')
        ORDER BY updated_at DESC LIMIT $1`,
       [limit],
     );

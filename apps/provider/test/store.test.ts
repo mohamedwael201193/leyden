@@ -34,13 +34,14 @@ describe.each([
   const open = async (): Promise<SqlStore> => (store = await SqlStore.open(make()));
   afterEach(() => store.close());
 
-  test("quotes: newest first, and one kind for each invoice", async () => {
+  test("quotes: newest first, and a rehearsal never blocks a real quote", async () => {
     await open();
     expect(await store.addQuote(quote("a", "h1"))).toBe(true);
     expect(await store.addQuote(quote("b", "h1", { createdAt: 9 }))).toBe(true);
     expect(await store.addQuote(quote("c", "h1", { silent: true }))).toBe(false);
     expect(await store.addQuote(quote("d", "h2", { silent: true }))).toBe(true);
-    expect(await store.addQuote(quote("e", "h2"))).toBe(false);
+    expect(await store.addQuote(quote("e", "h2"))).toBe(true);
+    expect(await store.addQuote(quote("f", "h2", { silent: true }))).toBe(false);
     expect((await store.quotesFor("h1")).map((q) => q.id)).toEqual(["b", "a"]);
     expect(await store.quote("d")).toEqual(quote("d", "h2", { silent: true }));
     expect(await store.quote("nope")).toBeNull();
@@ -85,7 +86,7 @@ describe.each([
     ];
     for (const [i, r] of rows.entries()) await store.addPayment(payment(`h${i}`, { slot: null, ...r }));
     expect(await store.totals()).toEqual({ paid: 3, returned: 1, stroops: "120000000", medianMs: 9000 });
-    expect((await store.latest(3)).map((p) => p.hash)).toEqual(["h5", "h3", "h2"]);
+    expect((await store.latest(3)).map((p) => p.hash)).toEqual(["h3", "h2", "h1"]);
   });
 
   test("notes", async () => {

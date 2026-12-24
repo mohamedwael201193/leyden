@@ -107,9 +107,9 @@ test("invoices outside of the limits", async () => {
 
 test("the smallest and the largest payment are inside the limits", async () => {
   const at = async (msat: bigint): Promise<unknown> => (await post("/api/quote", { invoice: invoice({ msat }) })).body.error;
-  // One cent of a dollar is 204.52 sats with the fee inside, 25 dollars are 51129.6 sats.
-  expect(await at(204_000n)).toBe("too_small");
-  expect(await at(205_000n)).toBeUndefined();
+  // Fifty cents are 1022.6 sats with the fee inside, 25 dollars are 51129.6 sats.
+  expect(await at(1_022_000n)).toBe("too_small");
+  expect(await at(1_023_000n)).toBeUndefined();
   expect(await at(51_129_000n)).toBeUndefined();
   expect(await at(51_130_000n)).toBe("too_large");
 });
@@ -123,7 +123,8 @@ test("a used invoice gets no second chance", async () => {
   expect((await post("/api/quote", { invoice: other })).body.error).toBe("already_used");
   const third = invoice();
   expect((await post("/api/rehearsal", { invoice: third })).body.silent).toBe(true);
-  expect((await post("/api/quote", { invoice: third })).body.error).toBe("already_used");
+  expect((await post("/api/quote", { invoice: third })).status).toBe(200);
+  expect((await post("/api/rehearsal", { invoice: third })).body.error).toBe("already_used");
 });
 
 test("the provider's own invoice is refused", async () => {
@@ -226,7 +227,7 @@ test("payments that another copy left behind are picked up", async () => {
   const row = await w.store.quote(quote.id);
   if (!row) throw new Error("no quote");
   // The other copy saved the payment and stopped before its first step.
-  const other = new Engine(w.parts);
+  const other = new Engine({ ...w.parts, config: { ...w.parts.config, provider: row.provider, token: row.token } });
   await other.stop(0);
   await other.begin(row);
   expect(await w.store.unfinished()).toEqual([quote.hash]);
