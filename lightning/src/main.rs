@@ -24,7 +24,7 @@ use axum::{
 };
 use ldk_node::{
     bitcoin::{secp256k1::PublicKey, Network},
-    config::{BackgroundSyncConfig, EsploraSyncConfig},
+    config::{BackgroundSyncConfig, Config, EsploraSyncConfig},
     entropy::NodeEntropy,
     lightning::{
         ln::{channelmanager::PaymentId, msgs::SocketAddress},
@@ -32,7 +32,7 @@ use ldk_node::{
         types::payment::{PaymentHash, PaymentPreimage},
     },
     lightning_invoice::{Bolt11Invoice, Bolt11InvoiceDescription, Description},
-    payment::{PaymentKind, PaymentStatus},
+    payment::{PaymentDirection, PaymentKind, PaymentStatus},
     Builder, Event, Node,
 };
 use serde::Deserialize;
@@ -43,6 +43,7 @@ type App = Arc<Node>;
 /// An incoming payment that waits for its secret: what it holds, and the block after which it fails back.
 #[derive(Clone, Copy)]
 struct Held {
+    id: PaymentId,
     amount_msat: u64,
     claim_deadline: Option<u32>,
 }
@@ -52,6 +53,31 @@ static HELD: LazyLock<Mutex<HashMap<[u8; 32], Held>>> = LazyLock::new(|| Mutex::
 
 fn held(hash: &[u8; 32]) -> Option<Held> {
     HELD.lock().ok().and_then(|m| m.get(hash).copied())
+}
+
+/// The node files an incoming payment under an id of its own, so this finds it by its hash.
+static INBOUND: LazyLock<Mutex<HashMap<[u8; 32], PaymentId>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn inbound_id(hash: &[u8; 32]) -> Option<PaymentId> {
+    held(hash).map(|h| h.id).or_else(|| INBOUND.lock().ok().and_then(|m| m.get(hash).copied()))
+}
+
+/// Reads the incoming payments the node already knows, once at start.
+fn index_inbound(n: &Node) {
+    let mut token = None;
+    while let Ok(page) = n.list_payments(token) {
+        if let Ok(mut m) = INBOUND.lock() {
+            for p in page.payments.iter().filter(|p| p.direction == PaymentDirection::Inbound) {
+                if let PaymentKind::Bolt11 { hash, .. } = &p.kind {
+                    m.insert(hash.0, p.id);
+                }
+            }
+        }
+        match page.next_page_token {
+            Some(next) => token = Some(next),
+            None => break,
+        }
+    }
 }
 
 fn bytes32(text: &str) -> Result<[u8; 32], Refusal> {
@@ -107,7 +133,9 @@ fn build() -> Node {
         .ok()
         .and_then(|b| b.try_into().ok())
         .expect("LN_SEED must be 64 bytes in hex");
-    let mut b = Builder::new();
+    // Payments for a hash the provider chose are not in the node's own list until they arrive.
+    // Only invoices this node signed can reach it, and the provider answers every one of them.
+    let mut b = Builder::from_config(Config { manually_handle_unknown_bolt11_payments: true, ..Config::default() });
     b.set_network(network);
     b.set_storage_dir_path(var("LN_DIR").unwrap_or("data/lightning".into()));
     b.set_log_facade_logger();
@@ -253,6 +281,22 @@ async fn invoice(State(node): State<App>, Json(i): Json<NewInvoice>) -> Answer {
     .await
 }
 
+fn hash_of(kind: &PaymentKind) -> Option<[u8; 32]> {
+    match kind {
+        PaymentKind::Bolt11 { hash, .. } => Some(hash.0),
+        _ => None,
+    }
+}
+
+/// A payment by its hash: one we send under the hash itself, or an incoming one under the node's id.
+fn look_hash(n: &Node, hash: &[u8; 32]) -> Result<Value, Refusal> {
+    let sent = look(n, &PaymentId(*hash))?;
+    match inbound_id(hash) {
+        Some(id) if sent["status"] == "none" => look(n, &id),
+        _ => Ok(sent),
+    }
+}
+
 fn look(n: &Node, id: &PaymentId) -> Result<Value, Refusal> {
     let Some(p) = n.payment(id).map_err(busy)? else {
         return Ok(json!({ "status": "none" }));
@@ -266,7 +310,7 @@ fn look(n: &Node, id: &PaymentId) -> Result<Value, Refusal> {
             json!({ "status": "succeeded", "secret": secret, "fee_msat": p.fee_paid_msat, "amount_msat": p.amount_msat })
         }
         PaymentStatus::Failed => json!({ "status": "failed" }),
-        PaymentStatus::Pending => match held(&id.0) {
+        PaymentStatus::Pending => match held(&hash_of(&p.kind).unwrap_or(id.0)) {
             Some(h) => json!({
                 "status": "held",
                 "amount_msat": h.amount_msat,
@@ -308,7 +352,7 @@ async fn pay(State(node): State<App>, Json(p): Json<Pay>) -> Answer {
 
 async fn payment(State(node): State<App>, Path(hash): Path<String>) -> Answer {
     let id = bytes32(&hash)?;
-    on_node(node, move |n| look(n, &PaymentId(id)).map(Json)).await
+    on_node(node, move |n| look_hash(n, &id).map(Json)).await
 }
 
 #[derive(Deserialize)]
@@ -325,7 +369,7 @@ struct NewHold {
 async fn hold(State(node): State<App>, Json(h): Json<NewHold>) -> Answer {
     let hash = bytes32(&h.hash)?;
     on_node(node, move |n| {
-        if n.payment(&PaymentId(hash)).map_err(busy)?.is_some() {
+        if look_hash(n, &hash)?["status"] != "none" {
             return Err(bad("this hash was already used"));
         }
         let note = Bolt11InvoiceDescription::Direct(Description::new(h.note).map_err(bad)?);
@@ -347,10 +391,10 @@ struct Claim {
 async fn claim(State(node): State<App>, Json(c): Json<Claim>) -> Answer {
     let secret = bytes32(&c.secret)?;
     on_node(node, move |n| {
-        let id = PaymentId(PaymentHash::from(PaymentPreimage(secret)).0);
-        let seen = look(n, &id)?;
-        if seen["status"] == "held" {
-            n.bolt11_payment().claim_for_id(id, PaymentPreimage(secret)).map_err(busy)?;
+        let hash = PaymentHash::from(PaymentPreimage(secret)).0;
+        let seen = look_hash(n, &hash)?;
+        if let (Some(h), "held") = (held(&hash), seen["status"].as_str().unwrap_or("")) {
+            n.bolt11_payment().claim_for_id(h.id, PaymentPreimage(secret)).map_err(busy)?;
             return Ok(Json(json!({ "status": "claiming" })));
         }
         Ok(Json(seen))
@@ -360,15 +404,15 @@ async fn claim(State(node): State<App>, Json(c): Json<Claim>) -> Answer {
 
 /// Sends a held payment back to its payer.
 async fn fail(State(node): State<App>, Path(hash): Path<String>) -> Answer {
-    let id = PaymentId(bytes32(&hash)?);
+    let hash = bytes32(&hash)?;
     on_node(node, move |n| {
-        if look(n, &id)?["status"] == "held" {
-            n.bolt11_payment().fail_for_id(id).map_err(busy)?;
+        if let (Some(h), "held") = (held(&hash), look_hash(n, &hash)?["status"].as_str().unwrap_or("")) {
+            n.bolt11_payment().fail_for_id(h.id).map_err(busy)?;
             if let Ok(mut m) = HELD.lock() {
-                m.remove(&id.0);
+                m.remove(&hash);
             }
         }
-        look(n, &id).map(Json)
+        look_hash(n, &hash).map(Json)
     })
     .await
 }
@@ -389,6 +433,7 @@ async fn main() {
     let node = tokio::task::spawn_blocking(|| {
         let node = build();
         node.start().expect("could not start the node");
+        index_inbound(&node);
         Arc::new(node)
     })
     .await
@@ -401,8 +446,11 @@ async fn main() {
         println!("event {}", format!("{event:?}").split([' ', '{']).next().unwrap_or(""));
         if let Ok(mut m) = HELD.lock() {
             match &event {
-                Event::PaymentClaimable { payment_hash, claimable_amount_msat, claim_deadline, .. } => {
-                    m.insert(payment_hash.0, Held { amount_msat: *claimable_amount_msat, claim_deadline: *claim_deadline });
+                Event::PaymentClaimable { payment_id, payment_hash, claimable_amount_msat, claim_deadline, .. } => {
+                    m.insert(payment_hash.0, Held { id: *payment_id, amount_msat: *claimable_amount_msat, claim_deadline: *claim_deadline });
+                    if let Ok(mut ids) = INBOUND.lock() {
+                        ids.insert(payment_hash.0, *payment_id);
+                    }
                 }
                 Event::PaymentReceived { payment_hash, .. } => {
                     m.remove(&payment_hash.0);
