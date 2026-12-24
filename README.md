@@ -90,6 +90,10 @@ Real payments through the deployed jar and provider, on the Stellar test network
 | Shop paid, secret opened the jar, 13 seconds after the lock | [e439d0e9…](https://stellar.expert/explorer/testnet/tx/e439d0e90b24ac49157119cb372f8f849b1c2b879732970914c8a2c00c69179d) |
 | Provider stayed silent, dollars locked | [300b681c…](https://stellar.expert/explorer/testnet/tx/300b681c49a7d8f76f378a4020ba607a8b0732be3a40250b9d6216b189e7b47c) |
 | Two minutes later, dollars back with the payer | [726c279c…](https://stellar.expert/explorer/testnet/tx/726c279c5ec5c47d419cdad1e609449968b5345f33c2356cf74fc43cb1a52984) |
+| Receiving: a Cashu wallet paid a $1 code, the provider's node held it and locked $1 for the receiver | [d44beda4…](https://stellar.expert/explorer/testnet/tx/d44beda456ba728f66c2742b7c0086e5eaa8f98cf62a8481ddf896f74f07f0f6) |
+| The receiver's browser opened the jar with its secret, 7.9 seconds after the Lightning payment | [429c07ee…](https://stellar.expert/explorer/testnet/tx/429c07eed3eef730fb462188f006feec9956387ef4aa262467aa24411ceb375e) |
+| Receiving, nobody claims: $1 locked for an account that never opened the jar | [d3036b3e…](https://stellar.expert/explorer/testnet/tx/d3036b3ef3fe8102940c40a2c2e4201c8e6081148fe6cb47cdf5bdadecb24517) |
+| Five minutes later the dollars went back to the provider, and only then the Lightning payment went back to its payer | [477403cb…](https://stellar.expert/explorer/testnet/tx/477403cbc876fcfb7121f9b16e65664f689be45d2046e6fad3f5a63d1f483c84) |
 
 The **[Provider, live](https://leyden-pay.vercel.app/app/provider)** page shows every finished payment and links each one.
 
