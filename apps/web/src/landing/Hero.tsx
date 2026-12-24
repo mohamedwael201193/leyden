@@ -1,0 +1,67 @@
+import { useReducedMotion } from 'framer-motion';
+import QRCode from 'qrcode';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+
+import type { JarScene } from '../jar/scene';
+import { Rise } from '../ui/Rise';
+
+/** The code on the card machine is real: it opens the demo shop on this site. */
+function realCode(url: string) {
+  const { modules } = QRCode.create(url, { errorCorrectionLevel: 'M' });
+  return Array.from({ length: modules.size }, (_, r) => Array.from({ length: modules.size }, (_, c) => !!modules.get(r, c)));
+}
+
+export function Hero() {
+  const host = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [live, setLive] = useState(false);
+  const still = useReducedMotion();
+
+  useEffect(() => {
+    if (!host.current || !canvas.current) return;
+    let scene: JarScene | undefined;
+    let gone = false;
+    const begin = async () => {
+      try {
+        const mark = new Image(560, 560);
+        mark.src = '/logos/usdc.svg';
+        const [{ JarScene: Scene }] = await Promise.all([import('../jar/scene'), mark.decode(), document.fonts.load('800 100px "Bricolage Grotesque Variable"')]);
+        if (gone || !host.current || !canvas.current) return;
+        scene = new Scene(host.current, canvas.current, { ground: '#ffd21f', code: realCode(`${location.origin}/app/shop`), price: '$4.00', mark, still: !!still });
+        await scene.start();
+        if (!gone) setLive(true);
+      } catch {
+        // No WebGL: the drawn picture stays, and the page loses nothing.
+      }
+    };
+    void begin();
+    return () => {
+      gone = true;
+      scene?.destroy();
+    };
+  }, [still]);
+
+  return (
+    <section className="hero" id="top" aria-labelledby="hero-title">
+      <div className="hero__scene" ref={host}>
+        <img src="/hero-jar.webp" alt="" className={live ? 'is-gone' : ''} width="1100" height="860" />
+        <canvas ref={canvas} className={live ? 'is-live' : ''} role="img" aria-label="A glass jar of blue dollars sends a spark to a shop's card machine, and the machine turns green" />
+      </div>
+      <div className="wrap hero__copy">
+        <div id="hero-title">
+          <Rise as="h1" now text="Pay any Lightning code with Stellar dollars." />
+        </div>
+        <p>Your dollars wait in a jar on Stellar. Only the shop&rsquo;s own receipt can open it.</p>
+        <div className="hero__doors">
+          <Link className="btn" to="/app">
+            Try it, no wallet
+          </Link>
+          <Link className="btn btn--line" to="/app?wallet=own">
+            Use your wallet
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}

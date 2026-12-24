@@ -1,0 +1,807 @@
+.landing h2 {
+  font-size: clamp(38px, 5.1vw, 74px);
+}
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font: 800 25px/1 var(--display);
+  letter-spacing: -0.04em;
+}
+.skip {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 90;
+  padding: 12px 18px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  transform: translateY(-160%);
+}
+.skip:focus {
+  transform: none;
+}
+
+/* Navigation: wide and clear on top, a white pill after the first scroll. */
+.nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  pointer-events: none;
+}
+.nav__in {
+  pointer-events: auto;
+  width: min(100% - 2 * var(--gut), var(--wrap));
+  margin: 22px auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  height: 64px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition:
+    transform 0.5s var(--ease),
+    background-color 0.3s,
+    border-color 0.3s,
+    box-shadow 0.3s;
+}
+.nav.is-pill .nav__in {
+  transform: translateY(-10px);
+  background: var(--paper);
+  border-color: var(--line);
+  box-shadow: var(--lift);
+}
+.nav__brand {
+  text-decoration: none;
+  padding: 8px 10px 8px 0;
+  transition: padding 0.4s var(--ease);
+}
+.nav.is-pill .nav__brand {
+  padding-left: 22px;
+}
+.nav nav {
+  display: flex;
+  gap: 6px;
+}
+.nav nav a {
+  padding: 12px 14px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 16px;
+  text-decoration: none;
+  transition: background-color 0.2s;
+}
+.nav nav a:hover {
+  background: rgb(23 32 43 / 0.09);
+}
+.nav__end {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 9px;
+}
+.nav__net {
+  font-weight: 600;
+  font-size: 15px;
+}
+.nav__menu {
+  display: none;
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  place-content: center;
+  gap: 7px;
+}
+.nav__menu i {
+  display: block;
+  width: 22px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  transition: transform 0.3s var(--ease);
+}
+.nav__menu[aria-expanded='true'] i:first-child {
+  transform: translateY(4.75px) rotate(45deg);
+}
+.nav__menu[aria-expanded='true'] i:last-child {
+  transform: translateY(-4.75px) rotate(-45deg);
+}
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  padding: 90px var(--gut) 40px;
+  background: var(--charge);
+}
+.sheet a {
+  padding: 12px 0;
+  font: 800 clamp(34px, 10vw, 52px)/1.05 var(--display);
+  letter-spacing: -0.035em;
+  text-decoration: none;
+}
+
+/* Hero */
+.hero {
+  position: relative;
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  background: var(--charge);
+  overflow: clip;
+}
+.hero__copy {
+  position: relative;
+  pointer-events: none;
+  padding-block: 120px 60px;
+}
+.hero__copy > * {
+  max-width: min(720px, 52vw);
+  pointer-events: auto;
+}
+.hero h1 {
+  font-size: clamp(42px, 4.7vw, 78px);
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+}
+.hero p {
+  margin-top: 26px;
+  max-width: 460px;
+  font-size: clamp(18px, 1.5vw, 22px);
+  line-height: 1.45;
+  font-weight: 500;
+}
+.hero__doors {
+  margin-top: 34px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.hero__scene {
+  position: absolute;
+  inset: 0 0 0 42%;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.hero__scene img,
+.hero__scene canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.hero__scene img {
+  object-fit: contain;
+  object-position: 50% 58%;
+}
+.hero__scene img.is-gone,
+.hero__scene canvas {
+  opacity: 0;
+}
+.hero__scene canvas.is-live {
+  opacity: 1;
+}
+
+/* The one sentence, set big, with the real marks inside it */
+.route {
+  padding: clamp(96px, 13vw, 190px) 0 clamp(80px, 10vw, 150px);
+}
+.route__line {
+  max-width: 1120px;
+  font-size: clamp(40px, 6.6vw, 98px) !important;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+}
+.route__logo {
+  display: inline-grid;
+  place-items: center;
+  width: 0.92em;
+  height: 0.92em;
+  border-radius: 50%;
+  vertical-align: -0.14em;
+}
+.route__logo img {
+  width: 100%;
+  height: 100%;
+}
+.route__logo.is-usdc img {
+  scale: 1.32;
+}
+.route__logo.is-btc {
+  background: #f7931a;
+}
+.route__logo.is-btc img {
+  scale: 0.88;
+  filter: brightness(0) invert(1);
+}
+.route__logo.is-stellar {
+  background: var(--ink);
+}
+.route__logo.is-stellar img {
+  scale: 0.86;
+  filter: invert(1);
+}
+.route__facts {
+  margin-top: clamp(48px, 6vw, 90px);
+  padding-top: 30px;
+  border-top: 2px solid var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 28px 60px;
+}
+.route__facts dl {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 64px;
+}
+.route__facts dt {
+  font-size: 17px;
+  color: var(--grey);
+}
+.route__facts dd {
+  margin: 4px 0 0;
+  font: 800 clamp(34px, 3.4vw, 50px)/1 var(--display);
+  letter-spacing: -0.03em;
+}
+.route__facts p {
+  align-self: end;
+  max-width: 320px;
+}
+.wait-bar {
+  display: inline-block;
+  width: 84px;
+  height: 0.72em;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--mist-2) 25%, var(--mist) 50%, var(--mist-2) 75%) 0 0 / 220% 100%;
+  animation: wait 1.4s linear infinite;
+}
+@keyframes wait {
+  to {
+    background-position: -220% 0;
+  }
+}
+
+/* The pinned story */
+.how {
+  height: 420vh;
+  background: var(--mist);
+}
+.how__pin {
+  position: sticky;
+  top: 0;
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  overflow: clip;
+}
+.how__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 80px);
+  padding-block: 90px 40px;
+}
+.how h2 {
+  font-size: clamp(36px, 4vw, 60px);
+}
+.how ol {
+  position: relative;
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0 0 0 4px;
+}
+.how ol::before,
+.how__bar {
+  content: '';
+  position: absolute;
+  left: 26px;
+  top: 30px;
+  bottom: 40px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.how__bar {
+  background: var(--ink);
+  transform-origin: top;
+}
+.how li button {
+  position: relative;
+  display: flex;
+  gap: 20px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+.how__n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid var(--line-strong);
+  background: var(--paper);
+  font: 800 20px/1 var(--display);
+  transition:
+    background-color 0.3s,
+    border-color 0.3s;
+}
+.how li.is-on .how__n {
+  background: var(--charge);
+  border-color: var(--ink);
+}
+.how li.is-done .how__n {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.how strong {
+  display: block;
+  padding-top: 9px;
+  font: 750 23px/1.2 var(--display);
+  letter-spacing: -0.02em;
+}
+.how__text {
+  display: block;
+  overflow: hidden;
+}
+.how__text > span {
+  display: block;
+  padding: 6px 0 8px;
+  max-width: 400px;
+}
+
+/* A real counter */
+.counter {
+  position: relative;
+  min-height: 100svh;
+  display: grid;
+  align-items: end;
+}
+.counter picture,
+.counter img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.counter .wrap {
+  position: relative;
+  padding-block: 48px;
+}
+.counter__card {
+  max-width: 560px;
+  padding: clamp(28px, 3vw, 44px);
+  border-radius: var(--r-l);
+  background: var(--paper);
+  box-shadow: var(--lift-2);
+}
+.counter__card h2 {
+  font-size: clamp(34px, 3.7vw, 54px);
+}
+.counter__card p {
+  margin-top: 16px;
+  font-size: 19px;
+}
+
+/* Night: what happens when something breaks */
+.safe {
+  position: relative;
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  padding-block: clamp(90px, 10vw, 140px);
+  background: var(--night);
+  color: var(--night-text);
+  overflow: clip;
+}
+.sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.safe__grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
+  gap: clamp(32px, 5vw, 80px);
+  align-items: center;
+}
+.safe__tabs {
+  display: grid;
+  gap: 4px;
+  margin: 38px 0 34px;
+  max-width: 440px;
+}
+.safe__tabs button {
+  position: relative;
+  padding: 17px 22px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--night-text);
+  font: 650 20px/1.25 var(--body);
+  text-align: left;
+}
+.safe__tabs button span:last-child {
+  position: relative;
+}
+.safe__tabs button[aria-selected='true'] {
+  color: var(--ink);
+}
+.safe__tabs button:not([aria-selected='true']):hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.safe__pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: var(--charge);
+}
+.safe__panel {
+  padding: clamp(20px, 2.6vw, 36px);
+  border: 1px solid var(--night-line);
+  border-radius: var(--r-l);
+  background: var(--night-2);
+}
+.safe__panel h3 {
+  margin-top: 10px;
+  font-size: 30px;
+}
+.safe__panel p {
+  margin-top: 8px;
+  font-size: 18px;
+  max-width: 46ch;
+}
+
+/* The receipt */
+.proof {
+  padding-block: clamp(90px, 11vw, 160px);
+}
+.proof__head {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 24px 60px;
+  align-items: end;
+  margin-bottom: 46px;
+}
+.proof__head p {
+  font-size: 19px;
+}
+.pins {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pins__body {
+  fill: #e9c25a;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.pins__plug {
+  fill: #f4d98d;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  transition: fill 0.35s;
+}
+.pins.is-open .pins__plug {
+  fill: #bfe8cf;
+}
+.pins__slot {
+  fill: var(--ink);
+}
+.pins__driver {
+  fill: #9fb0c0;
+}
+.pins__key {
+  fill: var(--paper);
+}
+.is-bad .pins__key {
+  fill: #ff8b7e;
+}
+.is-good .pins__key {
+  fill: #6fe0a2;
+}
+.pins__line {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+}
+.proof__row {
+  margin-top: 32px;
+  display: flex;
+  align-items: end;
+  gap: 16px;
+}
+.proof__row label {
+  flex: 1;
+  min-width: 0;
+}
+.proof__row label span {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 650;
+}
+.proof__row input {
+  width: 100%;
+  height: 58px;
+  padding: 0 20px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  font: 500 17px/1 var(--mono);
+  color: var(--ink);
+}
+.proof__answer {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: 20px;
+}
+.proof__answer.is-ok b {
+  color: var(--ok);
+}
+.proof__answer.is-bad b {
+  color: var(--bad);
+}
+
+/* For wallets */
+.wallets {
+  padding-block: clamp(80px, 9vw, 140px);
+  background: var(--dollar);
+  color: #fff;
+}
+.wallets__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(32px, 5vw, 80px);
+  align-items: center;
+}
+.wallets h2 {
+  font-size: clamp(36px, 4.4vw, 64px);
+}
+.wallets p {
+  margin: 20px 0 30px;
+  font-size: 20px;
+  max-width: 34ch;
+}
+.wallets .btn {
+  --fill: var(--charge);
+  background: #fff;
+  border-color: #fff;
+  color: var(--ink);
+}
+.code {
+  position: relative;
+  border-radius: var(--r-l);
+  background: var(--night);
+  color: var(--night-text);
+  box-shadow: 0 40px 70px -34px rgb(0 0 0 / 0.6);
+}
+.code button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--night-line);
+  border-radius: 10px;
+  background: var(--night-2);
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+}
+.code button:hover {
+  background: var(--charge);
+  color: var(--ink);
+}
+.code pre {
+  margin: 0;
+  padding: 66px clamp(20px, 2.4vw, 34px) 32px;
+  overflow-x: auto;
+  font: 450 15px/1.75 var(--mono);
+}
+.code .is-text {
+  color: #8fe3b4;
+}
+.code .is-note {
+  color: var(--night-grey);
+}
+.code .is-word {
+  color: var(--charge);
+}
+
+/* The close */
+.close {
+  background: var(--dollar);
+}
+.close__card {
+  position: relative;
+  min-height: 86svh;
+  display: grid;
+  align-items: center;
+  background: var(--charge);
+}
+.close__card img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 50%;
+  height: 100%;
+  object-fit: cover;
+}
+.close__card .wrap {
+  position: relative;
+}
+.close h2 {
+  max-width: 6.4ch;
+  margin-bottom: 34px;
+  font-size: clamp(60px, 9.4vw, 148px);
+  letter-spacing: -0.055em;
+  line-height: 0.9;
+}
+.foot {
+  background: var(--ink);
+  color: #fff;
+  padding: 72px 0 34px;
+}
+.foot__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 3fr) minmax(0, 3fr);
+  gap: 40px;
+}
+.foot p {
+  margin-top: 18px;
+  max-width: 40ch;
+  font-size: 18px;
+}
+.foot nav {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.foot nav a {
+  padding: 9px 0;
+  font-weight: 600;
+  text-decoration: none;
+}
+.foot a:hover {
+  color: var(--charge);
+}
+.foot__small {
+  margin-top: 56px;
+  padding-top: 22px;
+  border-top: 1px solid #3a4756;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 30px;
+  font-size: 15px;
+  color: #d3dbe4;
+}
+
+@media (max-width: 1000px) {
+  .hero__copy > * {
+    max-width: 640px;
+  }
+  .nav nav,
+  .nav__net {
+    display: none;
+  }
+  .nav__menu {
+    display: grid;
+  }
+  .how__grid,
+  .safe__grid,
+  .wallets__grid,
+  .proof__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .how__grid {
+    gap: 6px;
+    padding-block: 84px 20px;
+  }
+  .how__stage {
+    order: -1;
+    max-width: 520px;
+    margin-inline: auto;
+    width: 100%;
+  }
+  .how ol {
+    margin-top: 18px;
+  }
+  .hero {
+    align-items: start;
+    min-height: max(100svh, 760px);
+  }
+  .hero__copy {
+    padding-top: 112px;
+  }
+  .hero__scene {
+    inset: 47% 0 0 0;
+  }
+  .close__card img {
+    inset: auto 0 0 0;
+    width: 100%;
+    height: 48%;
+  }
+  .close__card {
+    align-items: start;
+    padding-top: 90px;
+    min-height: 92svh;
+  }
+}
+@media (max-width: 700px) {
+  .nav__in {
+    margin-top: 12px;
+    height: 58px;
+  }
+  .nav.is-pill .nav__in {
+    transform: translateY(-4px);
+  }
+  .nav.is-pill .nav__brand {
+    padding-left: 16px;
+  }
+  .nav__end {
+    gap: 6px;
+  }
+  .how__copy h2 {
+    font-size: 32px;
+  }
+  .how__n {
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
+  }
+  .how ol::before,
+  .how__bar {
+    left: 23px;
+  }
+  .how strong {
+    font-size: 19px;
+  }
+  .how li button {
+    padding: 6px 0;
+    gap: 14px;
+  }
+  .counter {
+    min-height: 100svh;
+  }
+  .proof__row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .proof__row label {
+    flex: none;
+  }
+  .foot__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+  .hero__doors .btn {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .how {
+    height: auto;
+  }
+  .how__pin {
+    position: static;
+  }
+}
