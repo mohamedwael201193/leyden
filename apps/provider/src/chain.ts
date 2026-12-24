@@ -144,13 +144,12 @@ export class Chain implements Ledger {
   #seen(e: rpc.Api.EventResponse): Seen {
     const topic = e.topic[2];
     if (!topic) throw new Error("the event has no hash");
-    const data: unknown = (() => {
-      try {
-        return scValToNative(e.value);
-      } catch {
-        return null;
-      }
-    })();
+    let data: unknown = null;
+    try {
+      data = scValToNative(e.value) as unknown;
+    } catch {
+      // An event that cannot be read only loses its amount.
+    }
     const amount = typeof data === "object" && data !== null && "amount" in data ? data.amount : undefined;
     return {
       hash: toHex(scValToNative(topic) as Uint8Array),
