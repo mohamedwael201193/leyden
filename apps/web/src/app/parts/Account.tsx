@@ -90,6 +90,9 @@ function Inside({ onClose }: { onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const [sure, setSure] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  // Otherwise the browser gives the focus to the whole window, because it can scroll.
+  useEffect(() => first.current?.focus({ preventScroll: true }), []);
   if (!w.kind || !w.address) return null;
   const place = w.address.startsWith('C') ? 'contract' : 'account';
   const copy = async () => {
@@ -113,7 +116,7 @@ function Inside({ onClose }: { onClose: () => void }) {
           <span>
             <Mark size={24} /> {KIND[w.kind]}
           </span>
-          <button type="button" onClick={onClose} aria-label="Close">
+          <button ref={first} type="button" onClick={onClose} aria-label="Close">
             <X size={22} />
           </button>
         </header>

@@ -1629,6 +1629,10 @@ span.purse.is-small {
   box-shadow: var(--lift-2);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.account__in:focus-visible {
+  outline: none;
 }
 .account__grip {
   display: none;
@@ -2008,4 +2012,32 @@ span.purse.is-small {
 }
 .pick__back svg {
   transition: transform 0.2s var(--ease);
+}
+
+/* A laptop with a low window still shows the whole account without scrolling. */
+@media (max-height: 800px) {
+  .account__in {
+    gap: 12px;
+  }
+  .account .plate {
+    gap: 14px;
+    padding-block: 14px;
+  }
+  .account .plate__sum {
+    font-size: 50px;
+  }
+  .account .door.is-first {
+    padding: 14px 18px;
+  }
+  .account .door__finger {
+    width: 52px;
+  }
+  .account__about {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .account__rows a,
+  .account__rows button {
+    min-height: 48px;
+  }
 }
