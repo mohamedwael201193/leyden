@@ -2,7 +2,7 @@ import { devices, expect, test, type Page } from '@playwright/test';
 
 /** Every test is a new person: a fresh browser without a wallet. */
 async function getWallet(page: Page) {
-  await page.getByRole('button', { name: 'Get a test wallet' }).click();
+  await page.getByRole('button', { name: /Just try it/ }).click();
 }
 
 function watch(page: Page) {

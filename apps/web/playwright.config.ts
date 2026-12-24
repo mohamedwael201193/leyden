@@ -15,5 +15,7 @@ export default defineConfig({
     // CI has its own Chromium. At home the installed Chrome will do.
     channel: process.env.CI ? undefined : 'chrome',
     screenshot: 'only-on-failure',
+    // A button that is not there should fail the test at once, not after two minutes.
+    actionTimeout: 30_000,
   },
 });
