@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { provider } from '../../lib/config';
 import { dollars } from '../../lib/format';
+import { useStatus } from '../../lib/live';
 import { shopSaysPaid } from '../../lib/shop';
 import { useNow } from '../parts/Ring';
 
@@ -17,8 +18,10 @@ export function ShopPage() {
   const [bill, setBill] = useState<(ShopInvoice & { stroops: string; at: number }) | null>(null);
   const [state, setState] = useState<'idle' | 'asking' | 'open' | 'paid'>('idle');
   const [problem, setProblem] = useState<string | null>(null);
+  const limits = useStatus().data?.limits;
+  const [least, most] = [Number(limits?.minStroops ?? 5_000_000) / 100_000, Number(limits?.maxStroops ?? 250_000_000) / 100_000];
   const cents = Math.round(Number(typed || '0') * 100);
-  const fits = cents >= 10 && cents <= 2500;
+  const fits = cents >= least && cents <= most;
 
   const press = (k: string) => {
     setProblem(null);
@@ -104,7 +107,7 @@ export function ShopPage() {
               ))}
             </div>
             <button type="button" className="btn till__go" disabled={!fits || state === 'asking'} onClick={() => void ask()}>
-              {state === 'asking' ? 'Asking the shop’s wallet' : fits ? `Charge ${dollars(String(cents * 100_000))}` : 'Between $0.10 and $25'}
+              {state === 'asking' ? 'Asking the shop’s wallet' : fits ? `Charge ${dollars(String(cents * 100_000))}` : `Between ${dollars(String(least * 100_000))} and ${dollars(String(most * 100_000))}`}
             </button>
             {problem && (
               <p className="problem" role="alert">

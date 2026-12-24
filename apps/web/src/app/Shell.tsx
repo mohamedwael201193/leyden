@@ -92,7 +92,13 @@ function Purse({ small = false }: { small?: boolean }) {
         {!small && <span>{w.kind === 'test' ? 'Test wallet' : short(w.address, 4, 4)}</span>}
       </div>
       {!small && (
-        <button type="button" onClick={w.forget} aria-label="Disconnect this wallet">
+        <button
+          type="button"
+          onClick={() => {
+            if (w.kind !== 'test' || confirm('Remove this test wallet? Its key lives only in this browser, so its test dollars stay behind.')) w.forget();
+          }}
+          aria-label="Disconnect this wallet"
+        >
           <Coins size={18} aria-hidden /> Change
         </button>
       )}

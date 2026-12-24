@@ -97,7 +97,7 @@ function Cheat({ title, text, run }: Try) {
     try {
       setState(await run());
     } catch {
-      setState({ stopped: true, answer: 'The network did not answer. Please try again.' });
+      setState({ stopped: false, answer: 'The network did not answer. Please try again.' });
     }
   };
   return (

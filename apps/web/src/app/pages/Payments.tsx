@@ -60,8 +60,8 @@ function MineList() {
 const useLock = (hash: string) => useQuery({ queryKey: ['lock', hash], queryFn: () => jar.readLock(hash), refetchInterval: (q) => (q.state.data && ['paid', 'returned'].includes(q.state.data.state) ? false : 6_000) });
 
 function MineRow({ mine }: { mine: Mine }) {
-  const { data: lock, isLoading } = useLock(mine.quote.hash);
-  const [word, tone] = lock ? WORD[lock.state] : [isLoading ? 'Reading' : 'Not found', ''];
+  const { data: lock, isLoading, isError } = useLock(mine.quote.hash);
+  const [word, tone] = lock ? WORD[lock.state] : [isLoading ? 'Reading' : isError ? 'No answer' : 'Not found', ''];
   return (
     <li>
       <Link to={`/app/payments/${mine.quote.hash}`}>

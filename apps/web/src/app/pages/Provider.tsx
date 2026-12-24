@@ -32,7 +32,7 @@ export function ProviderPage() {
     return (
       <div className="card empty" role="alert">
         <h1>The provider does not answer</h1>
-        <p>Open payments are safe. The contract sends the dollars home after the deadline, with or without a provider.</p>
+        <p>Open payments stay in the jar. After the deadline anyone can send them home, and they can only go to the payer.</p>
         <button type="button" className="btn" onClick={() => void refetch()}>
           Ask again
         </button>

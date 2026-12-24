@@ -68,8 +68,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (!address) return;
     try {
       setBalance(await readBalance(address));
-    } catch {
-      setBalance({ usdc: null, xlm: 0 });
+    } catch (e) {
+      // Only a missing account means empty. Any other trouble keeps the last known balance.
+      const status = (e as { response?: { status?: number } })?.response?.status;
+      if (status === 404 || (e as Error)?.name === 'NotFoundError') setBalance({ usdc: null, xlm: 0 });
     }
   }, [address]);
 
