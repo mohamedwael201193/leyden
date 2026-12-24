@@ -740,7 +740,7 @@
     padding-top: 112px;
   }
   .hero__scene {
-    inset: 47% 0 0 0;
+    inset: 51% 0 0 0;
   }
   .close__card img {
     inset: auto 0 0 0;
@@ -1040,5 +1040,8 @@
 @media (min-width: 1001px) and (max-width: 1240px) {
   .hero__copy > * {
     max-width: 41vw;
+  }
+  .hero .hero__copy p {
+    max-width: 36vw;
   }
 }
