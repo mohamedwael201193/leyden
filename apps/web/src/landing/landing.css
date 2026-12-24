@@ -995,6 +995,7 @@
   gap: 6px;
   justify-self: start;
   white-space: nowrap;
+  min-height: 44px;
 }
 .who__icon {
   display: grid;
