@@ -1,0 +1,118 @@
+import { decodeInvoice, InvoiceError } from "@leyden/pay";
+import type { Invoice, Quote } from "@leyden/pay";
+import { randomBytes } from "node:crypto";
+import type { Ledger } from "./chain.ts";
+import type { Config } from "./config.ts";
+import { maxFeeMsat } from "./engine.ts";
+import type { HealthDesk } from "./health.ts";
+import type { LightningNode } from "./node.ts";
+import { toStroops } from "./price.ts";
+import type { PriceDesk } from "./price.ts";
+import type { QuoteRow, Store } from "./store.ts";
+import { Refusal, seconds } from "./tools.ts";
+import type { Clock } from "./tools.ts";
+
+export interface QuoteParts {
+  config: Pick<Config, "limits" | "lightning" | "stellar">;
+  store: Store;
+  ledger: Pick<Ledger, "readLock">;
+  node: Pick<LightningNode, "payment">;
+  health: Pick<HealthDesk, "current">;
+  prices: Pick<PriceDesk, "current">;
+  clock: Clock;
+}
+
+const LEFT_SECONDS = 90;
+const MEMO_LENGTH = 120;
+
+const dollars = (stroops: number): string => `$${(stroops / 1e7).toFixed(2)}`;
+
+/** Descriptions come from strangers: one line, no control characters, a sensible length. */
+const cleanMemo = (text: string | null): string => {
+  const line = (text ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim();
+  // Cut between whole letters, never inside one.
+  const letters = Array.from(new Intl.Segmenter().segment(line), (part) => part.segment);
+  return line === "" ? "Lightning payment" : letters.slice(0, MEMO_LENGTH).join("");
+};
+
+function read(text: string): Invoice {
+  try {
+    return decodeInvoice(text);
+  } catch (e) {
+    if (e instanceof InvoiceError) throw new Refusal("bad_invoice", e.message);
+    throw e;
+  }
+}
+
+export async function makeQuote(parts: QuoteParts, text: string, silent: boolean): Promise<Quote> {
+  const { config, store, ledger, node, clock } = parts;
+  const { limits, lightning, stellar } = config;
+  const invoice = read(text);
+  if (invoice.network !== lightning.invoiceNetwork) {
+    throw new Refusal("wrong_network", `This invoice is not for ${lightning.name}.`);
+  }
+  if (invoice.msat === null) throw new Refusal("no_amount", "The invoice has no amount. Ask the shop for one with an amount.");
+  if (invoice.expiresAt - seconds(clock.now()) < LEFT_SECONDS) {
+    throw new Refusal("expires_soon", "The invoice expires too soon. Ask the shop for a new one.");
+  }
+  if (invoice.minFinalBlocks >= lightning.maxBlocks) {
+    throw new Refusal("bad_invoice", "The shop asks for more time than this provider can give.");
+  }
+
+  // A rehearsal never touches Lightning, so it also works while the node rests.
+  const health = silent ? null : await parts.health.current();
+  if (health?.reason) throw new Refusal("not_ready", health.reason);
+  if (health?.nodeId === invoice.payee) throw new Refusal("bad_invoice", "This invoice belongs to the provider itself.");
+
+  const price = await parts.prices.current();
+  const { stroops, fee } = toStroops(invoice.msat, price.usdPerBtc, limits.feeBps);
+  if (stroops < BigInt(limits.minStroops)) {
+    throw new Refusal("too_small", `The smallest payment is ${dollars(limits.minStroops)}.`);
+  }
+  if (stroops > BigInt(limits.maxStroops)) {
+    throw new Refusal("too_large", `The largest payment is ${dollars(limits.maxStroops)}.`);
+  }
+  if (health && health.canSendMsat < invoice.msat + BigInt(maxFeeMsat(invoice.msat))) {
+    throw new Refusal("too_large", "The provider cannot send this much over Lightning right now.");
+  }
+
+  const [payment, lock, known] = await Promise.all([
+    store.payment(invoice.hash),
+    ledger.readLock(invoice.hash),
+    silent ? null : node.payment(invoice.hash),
+  ]);
+  const used = new Refusal("already_used", "This invoice was already used once. Ask the shop for a new one.");
+  if (payment || lock || (known && known.status !== "none")) throw used;
+
+  const now = seconds(clock.now());
+  const row: QuoteRow = {
+    id: `q_${randomBytes(16).toString("base64url")}`,
+    hash: invoice.hash,
+    sats: Number((invoice.msat + 999n) / 1000n),
+    stroops: stroops.toString(),
+    feeStroops: fee.toString(),
+    usdPerBtc: price.usdPerBtc,
+    expiresAt: now + limits.quoteSeconds,
+    acceptSeconds: limits.acceptSeconds,
+    refundSeconds: limits.refundSeconds,
+    contract: stellar.contract,
+    provider: stellar.key.publicKey(),
+    token: stellar.token,
+    memo: cleanMemo(invoice.description),
+    silent,
+    invoice: invoice.text,
+    msat: invoice.msat.toString(),
+    invoiceExpiresAt: invoice.expiresAt,
+    createdAt: now,
+  };
+  // One invoice is either real or a rehearsal, for good. So a lock can never be read the wrong way.
+  if (!(await store.addQuote(row))) throw used;
+  return quoteView(row);
+}
+
+function quoteView(row: QuoteRow): Quote {
+  const { silent, id, hash, sats, stroops, feeStroops, usdPerBtc, expiresAt, acceptSeconds, refundSeconds } = row;
+  const { contract, provider, token, memo } = row;
+  const view = { id, hash, sats, stroops, feeStroops, usdPerBtc, expiresAt, acceptSeconds, refundSeconds };
+  return { ...view, contract, provider, token, memo, ...(silent ? { silent } : {}) };
+}
