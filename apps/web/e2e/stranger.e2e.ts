@@ -1,0 +1,92 @@
+import { devices, expect, test, type Page } from '@playwright/test';
+
+/** Every test is a new person: a fresh browser without a wallet. */
+async function getWallet(page: Page) {
+  await page.getByRole('button', { name: 'Get a test wallet' }).click();
+}
+
+function watch(page: Page) {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  return problems;
+}
+
+for (const [name, width, height] of [['phone', 390, 844], ['desktop', 1440, 900]] as const) {
+  test(`the landing page fits a ${name} and throws nothing`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    const problems = watch(page);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Pay any Lightning code');
+    await page.locator('#who').scrollIntoViewIfNeeded();
+    await expect(page.locator('#who')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(problems).toEqual([]);
+    await page.close();
+  });
+}
+
+test('a stranger buys an espresso, and the shop’s own wallet confirms it', async ({ page }) => {
+  const problems = watch(page);
+  await page.goto('/app');
+  await getWallet(page);
+  await page.getByRole('button', { name: /An espresso/ }).click();
+  await expect(page.getByText('The price is for exactly this code')).toBeVisible();
+  await page.getByRole('button', { name: /in the jar$/ }).click();
+  await expect(page.getByRole('heading', { name: /^Shop paid in/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Ask the shop' }).click();
+  await expect(page.getByText('says: paid')).toBeVisible();
+  await expect(page.getByRole('link', { name: /See it on Stellar/ })).toHaveAttribute('href', /stellar\.expert\/explorer\/testnet\/tx\/[0-9a-f]{64}/);
+  expect(problems).toEqual([]);
+});
+
+test('a link fills in a Lightning address and an amount, and pays nothing by itself', async ({ page }) => {
+  await page.goto('/app?code=refund@lnurl.mutinynet.com&amount=1.50');
+  await getWallet(page);
+  await expect(page.getByRole('heading', { name: 'How much should it get?' })).toBeVisible();
+  await expect(page.getByLabel(/Or type the dollars/)).toHaveValue('1.50');
+  await page.getByRole('button', { name: 'Get a price for $1.50' }).click();
+  await expect(page.getByRole('button', { name: /in the jar$/ })).toBeVisible();
+});
+
+test.describe('on a phone', () => {
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices['Pixel 7'];
+  test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
+
+  test('a shopkeeper sells for $1.25, closes the page in the middle, and still gets the dollars', async ({ page }) => {
+    await page.goto('/app/shop');
+    await getWallet(page);
+    for (const key of ['1', '.', '2', '5']) await page.getByRole('button', { name: key, exact: true }).click();
+    await page.getByRole('button', { name: 'Charge $1.25' }).click();
+    await expect(page.getByText('Scan with any Lightning wallet')).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('Scan with any Lightning wallet')).toBeVisible();
+    await page.getByRole('button', { name: 'Let our demo customer pay it' }).click();
+    await expect(page.getByRole('heading', { name: 'Paid', exact: true })).toBeVisible();
+    await expect(page.getByText(/^1 payment, already in your wallet/)).toBeVisible();
+    const file = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Save as CSV' }).click();
+    expect((await file).suggestedFilename()).toMatch(/^leyden-sales-.*\.csv$/);
+  });
+});
+
+test('the contract refuses every way to cheat, in front of the visitor', async ({ page }) => {
+  await page.goto('/app/proof');
+  const tries = page.locator('.try');
+  await expect(tries).toHaveCount(3);
+  for (const [i, answer] of ['WrongSecret', 'Closed', 'Closed'].entries()) {
+    await tries.nth(i).getByRole('button').click();
+    await expect(tries.nth(i).getByRole('status')).toHaveText(`Refused by the contract: ${answer}`);
+  }
+});
+
+test('the provider stays silent, and the dollars come home', async ({ page }) => {
+  test.setTimeout(260_000);
+  await page.goto('/app?try=refund');
+  await getWallet(page);
+  await page.getByRole('button', { name: /An espresso/ }).click();
+  await page.getByRole('button', { name: /in the jar$/ }).click();
+  await expect(page.getByRole('heading', { name: 'Nobody answers' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send my dollars home' })).toBeEnabled({ timeout: 150_000 });
+  await page.getByRole('button', { name: 'Send my dollars home' }).click();
+  await expect(page.getByRole('heading', { name: 'Your dollars are home' })).toBeVisible();
+});

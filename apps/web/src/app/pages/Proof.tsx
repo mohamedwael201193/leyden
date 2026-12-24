@@ -55,12 +55,12 @@ export function ProofPage() {
       </section>
       <section className="card stop">
         <h2>
-          <span className="num">2</span> Pay a shop we do not control
+          <span className="num">2</span> Pay somebody we do not control
         </h2>
-        <p>The demo shop uses a public wallet service on the Lightning test network. After you pay, ask that service directly.</p>
+        <p>This Lightning address belongs to the test network&rsquo;s own faucet. After you pay it, ask its service whether the money arrived.</p>
         <div className="row">
-          <Link className="btn" to="/app">
-            Pay it now
+          <Link className="btn" to="/app?code=refund@lnurl.mutinynet.com&amount=1">
+            Pay it $1
           </Link>
           <Link className="btn btn--line" to="/app?try=refund">
             Try the refund

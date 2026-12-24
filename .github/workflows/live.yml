@@ -30,3 +30,17 @@ jobs:
         run: |
           sleep 65
           pnpm demo:receive
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @leyden/web exec playwright install --with-deps chromium
+      - name: strangers buy, sell, reload, cheat and take their money back on the live site
+        run: pnpm --filter @leyden/web e2e

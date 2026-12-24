@@ -418,7 +418,7 @@ function Finish({ flow }: { flow: Flow }) {
           <div>
             <b>{shop === 'paid' ? `${who} says: paid` : shop === 'unpaid' ? `${who} says: not paid yet` : shop === 'no' ? `${who} did not answer` : 'Do not take our word for it'}</b>
             <span>
-              {to ? 'That address' : 'That wallet'} is run by somebody else.{' '}
+              {to ? 'That address' : 'The service that holds this wallet'} is run by somebody else.{' '}
               {shop === 'paid' && (
                 <a className="link" href={check} target="_blank" rel="noreferrer">
                   Read its answer

@@ -28,7 +28,7 @@ export function ShopPage() {
         <h1>{demo ? 'Demo shop' : 'Your till'}</h1>
         <p>
           {demo
-            ? 'A shop to pay with Leyden from another phone. Its wallet belongs to an independent test service.'
+            ? 'A shop to pay with Leyden from another phone. Its wallet sits at an independent service, and what it earns there pays our demo customer.'
             : 'Type a price. The customer pays with any Lightning wallet, and you get dollars on Stellar, out of a jar that only your secret opens.'}
         </p>
       </header>

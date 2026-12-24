@@ -13,7 +13,7 @@ Your dollars wait in a jar on Stellar. Only the shop's own receipt can open it. 
 ## Try it in two minutes
 
 1. Open **[leyden-pay.vercel.app](https://leyden-pay.vercel.app)** and press **Try it, no wallet**. You get a test account on Stellar with Circle's test USDC, in about ten seconds.
-2. Buy **two flat whites**. The shop is a public Lightning test wallet that we do not run.
+2. Buy **two flat whites**. The shop's wallet sits at a public Lightning service that we do not run. What the shop earns there pays our demo customer below.
 3. Watch your dollars go into the jar, the provider promise, the shop get paid and the jar open.
 4. Press **Ask the shop**. Your browser asks the shop's own wallet whether it was paid.
 5. Try **What if the provider disappears?** Nobody answers, and after two minutes your dollars come home.
