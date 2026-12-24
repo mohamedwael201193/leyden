@@ -1,0 +1,138 @@
+import { useQuery } from '@tanstack/react-query';
+import { ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+
+import { config, contractLink } from '../../lib/config';
+import { ago, dollars, sats, seconds, short } from '../../lib/format';
+import { paidMs, useLatest, useStatus } from '../../lib/live';
+import { Count } from '../../ui/Count';
+
+const useHeld = (address: string | undefined) =>
+  useQuery({
+    queryKey: ['held', address],
+    enabled: !!address,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const r = await fetch(`${config.horizon}/accounts/${address}`);
+      if (!r.ok) throw new Error('no answer');
+      const j = (await r.json()) as { balances: { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string }[] };
+      return {
+        usdc: Number(j.balances.find((b) => b.asset_code === 'USDC' && b.asset_issuer === config.usdcIssuer)?.balance ?? 0),
+        xlm: Number(j.balances.find((b) => b.asset_type === 'native')?.balance ?? 0),
+      };
+    },
+  });
+
+export function ProviderPage() {
+  const { data: s, isLoading, isError, refetch } = useStatus();
+  const latest = useLatest(20).data;
+  const held = useHeld(s?.provider).data;
+  if (isLoading) return <div className="board" aria-busy="true" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="card tile"><span className="wait-bar" /></div>)}</div>;
+  if (isError || !s) {
+    return (
+      <div className="card empty" role="alert">
+        <h1>The provider does not answer</h1>
+        <p>Open payments are safe. The contract sends the dollars home after the deadline, with or without a provider.</p>
+        <button type="button" className="btn" onClick={() => void refetch()}>
+          Ask again
+        </button>
+      </div>
+    );
+  }
+  const room = s.price ? Math.floor((s.canSendSats / 1e8) * Number(s.price.usdPerBtc)) : null;
+  const times = (latest ?? []).map((p) => ({ hash: p.hash, ms: paidMs(p) })).filter((x): x is { hash: string; ms: number } => x.ms !== null).slice(0, 16).reverse();
+  const top = Math.max(1, ...times.map((t) => t.ms));
+  return (
+    <div>
+      <header className="head">
+        <h1>Provider, live</h1>
+        <p>This program pays shops over Lightning and is repaid from the jar. Anyone can run one.</p>
+      </header>
+      <div className={`card state ${s.ready ? 'is-ok' : 'is-bad'}`} role="status">
+        <span className="state__lamp" aria-hidden />
+        <div>
+          <h2>{s.ready ? 'Ready to pay' : 'Not paying right now'}</h2>
+          <p>{s.ready ? `It can still send ${sats(s.canSendSats)}${room !== null ? `, about $${room.toLocaleString('en-US')}` : ''}.` : s.reason}</p>
+        </div>
+        <Link className="btn" to="/app">
+          Pay a code
+        </Link>
+      </div>
+      <div className="board">
+        <div className="card tile">
+          <h2>Payments finished</h2>
+          <b>
+            <Count to={s.totals.paid} format={(n) => Math.round(n).toLocaleString('en-US')} />
+          </b>
+          <span>{dollars(s.totals.stroops)} in total</span>
+        </div>
+        <div className="card tile">
+          <h2>Sent back</h2>
+          <b>
+            <Count to={s.totals.returned} format={(n) => Math.round(n).toLocaleString('en-US')} />
+          </b>
+          <span>Failed payments, returned in full</span>
+        </div>
+        <div className="card tile">
+          <h2>Bitcoin price</h2>
+          <b className="num">{s.price ? `$${Math.round(Number(s.price.usdPerBtc)).toLocaleString('en-US')}` : 'No price'}</b>
+          <span>{s.price ? `${s.price.sources.map((x) => x[0]!.toUpperCase() + x.slice(1)).join(' and ')} agree` : 'Quotes are paused'}</span>
+        </div>
+        <div className="card tile is-wide">
+          <h2>Seconds from lock to paid shop</h2>
+          {times.length ? (
+            <>
+              <div className="bars" role="img" aria-label={`The last ${times.length} payments took between ${seconds(Math.min(...times.map((t) => t.ms)))} and ${seconds(top)}`}>
+                {times.map((t) => (
+                  <Link key={t.hash} to={`/app/payments/${t.hash}`} title={seconds(t.ms)} style={{ height: `${Math.max(8, (t.ms / top) * 100)}%` }}>
+                    <span className="num">{(t.ms / 1000).toFixed(0)}</span>
+                  </Link>
+                ))}
+              </div>
+              <span>{s.totals.medianMs ? `Half of all payments take less than ${seconds(s.totals.medianMs)}` : ''}</span>
+            </>
+          ) : (
+            <span>The first payment will appear here.</span>
+          )}
+        </div>
+        <div className="card tile">
+          <h2>In its own wallet</h2>
+          <b className="num">{held ? `$${held.usdc.toFixed(2)}` : '…'}</b>
+          <span className="num">{held ? `${Math.round(held.xlm).toLocaleString('en-US')} XLM for network fees` : 'Reading the ledger'}</span>
+        </div>
+      </div>
+      <section className="card rules">
+        <h2>The rules it keeps</h2>
+        <dl className="facts is-row">
+          <div>
+            <dt>One payment</dt>
+            <dd className="num">
+              {dollars(s.limits.minStroops)} to {dollars(s.limits.maxStroops)}
+            </dd>
+          </div>
+          <div>
+            <dt>Its fee</dt>
+            <dd className="num">{s.limits.feeBps / 100}%</dd>
+          </div>
+          <div>
+            <dt>Must promise within</dt>
+            <dd className="num">{s.limits.acceptSeconds / 60} minutes</dd>
+          </div>
+          <div>
+            <dt>Last way back</dt>
+            <dd className="num">{s.limits.refundSeconds / 3600} hours</dd>
+          </div>
+        </dl>
+        <div className="row">
+          <a className="link" href={contractLink} target="_blank" rel="noreferrer">
+            Contract {short(s.contract, 5, 5)} <ArrowUpRight size={17} aria-hidden />
+          </a>
+          <a className="link" href={`https://stellar.expert/explorer/testnet/account/${s.provider}`} target="_blank" rel="noreferrer">
+            Provider {short(s.provider, 5, 5)} <ArrowUpRight size={17} aria-hidden />
+          </a>
+        </div>
+      </section>
+      {latest?.[0] && <p className="quiet">The last payment finished {ago(latest[0].updatedAt)}.</p>}
+    </div>
+  );
+}
