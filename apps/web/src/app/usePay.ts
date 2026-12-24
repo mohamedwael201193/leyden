@@ -1,7 +1,9 @@
-import { checkQuote, checkReceipt, decodeInvoice, type Invoice, type Payment, type Quote } from '@leyden/pay';
+import { checkQuote, checkReceipt, decodeInvoice, toHex, type Invoice, type Payment, type Quote } from '@leyden/pay';
 import { useCallback, useRef, useState } from 'react';
 
-import { jar, provider } from '../lib/config';
+import { TransactionBuilder } from '@stellar/stellar-sdk';
+
+import { config, jar, provider } from '../lib/config';
 import { stepOf } from '../lib/live';
 import { marketPrice } from '../lib/market';
 import { findMine, keep } from '../lib/memory';
@@ -74,51 +76,86 @@ export function usePay() {
   const lock = useCallback(async () => {
     if (!priced || !wallet.address) return;
     const { quote } = priced;
+    const payer = wallet.address;
     setProblem(null);
     setPhase('signing');
+    let signed: string;
+    let acceptAt: number;
     try {
-      const built = await jar.buildLock(wallet.address, quote);
-      const signed = await wallet.sign(built.xdr);
-      setStarted(Date.now());
-      setPhase('locking');
-      const lockTx = await jar.sendLock(signed);
-      keep({ quote, payer: wallet.address, lockTx, acceptBy: built.acceptBy, check: priced.check, memo: priced.invoice.description ?? '', at: Math.floor(Date.now() / 1000), silent: priced.silent });
-      setAcceptBy(built.acceptBy);
-      void wallet.refresh();
-      if (priced.silent) {
-        setPhase('waiting');
+      const built = await jar.buildLock(payer, quote);
+      signed = await wallet.sign(built.xdr);
+      acceptAt = built.acceptBy;
+    } catch (e) {
+      setProblem(say(e));
+      setPhase('price');
+      return;
+    }
+    // Remembered before it leaves, so a closed tab still finds its way back to these dollars.
+    const lockTx = toHex(TransactionBuilder.fromXDR(signed, config.passphrase).hash());
+    keep({ quote, payer, lockTx, acceptBy: acceptAt, check: priced.check, memo: priced.invoice.description ?? '', at: Math.floor(Date.now() / 1000), silent: priced.silent });
+    setAcceptBy(acceptAt);
+    setStarted(Date.now());
+    setPhase('locking');
+    try {
+      await jar.sendLock(signed);
+    } catch (e) {
+      // A lost answer does not mean a lost lock. The ledger decides.
+      const seen = await jar.readLock(quote.hash).catch(() => null);
+      if (seen?.payer !== payer) {
+        setProblem(`${say(e)} Nothing was locked.`);
+        setPhase('price');
         return;
       }
-      setPhase('locked');
-      const control = new AbortController();
-      stop.current = control;
-      setPayment(await provider.pay(quote.id, wallet.address));
+    }
+    void wallet.refresh();
+    if (priced.silent) {
+      setPhase('waiting');
+      return;
+    }
+    setPhase('locked');
+    const control = new AbortController();
+    stop.current = control;
+    try {
+      setPayment(await provider.pay(quote.id, payer));
+    } catch {
+      // The provider also finds the lock on its own, so keep following.
+    }
+    try {
       for await (const p of provider.follow(quote.hash, control.signal)) {
         setPayment(p);
         if (p.state === 'accepted') setPhase('accepted');
         if (p.state === 'shop_paid') setPhase('claiming');
         if (stepOf(p, 'shop_paid')) setShopAt((t) => t || Date.now());
         const secret = stepOf(p, 'shop_paid')?.secret;
-        if (secret) setVerified(await checkReceipt(secret, quote.hash));
         if (p.state === 'claimed') {
+          // "Paid" only when this browser checked the receipt and the ledger agrees.
+          const fits = !!secret && (await checkReceipt(secret, quote.hash));
+          const onLedger = (await jar.readLock(quote.hash).catch(() => null))?.state === 'paid';
+          setVerified(fits);
           setEnded(Date.now());
-          setPhase('done');
-        }
+          if (fits && onLedger) setPhase('done');
+          else {
+            setProblem('The provider reports a payment, but the receipt does not check out in this browser. Open the payment to see what the ledger says.');
+            setPhase('stopped');
+          }
+        } else if (secret) setVerified(await checkReceipt(secret, quote.hash));
         if (p.state === 'returned') {
           setHomeTx(stepOf(p, 'returned')?.tx ?? null);
           setEnded(Date.now());
           setPhase('returned');
         }
         if (p.state === 'failed') {
-          setProblem(p.error ?? 'The provider stopped. Your dollars are still in the jar and will come back.');
+          setProblem(p.error ?? 'The provider stopped. Open the payment to see where the dollars are.');
           setPhase('stopped');
         }
       }
-      void wallet.refresh();
     } catch (e) {
-      setProblem(say(e));
-      setPhase((now) => (now === 'signing' ? 'price' : 'stopped'));
+      if (!control.signal.aborted) {
+        setProblem(say(e));
+        setPhase('stopped');
+      }
     }
+    void wallet.refresh();
   }, [priced, wallet]);
 
   const sendHome = useCallback(async () => {
@@ -129,6 +166,7 @@ export function usePay() {
     try {
       const { xdr } = await jar.refund(hash, wallet.address);
       const tx = await jar.sendRefund(await wallet.sign(xdr));
+      stop.current?.abort();
       const mine = findMine(hash);
       if (mine) keep({ ...mine, refundTx: tx });
       setHomeTx(tx);
