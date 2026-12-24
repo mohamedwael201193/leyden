@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { provider } from '../../lib/config';
 import { dollars } from '../../lib/format';
+import { shopSaysPaid } from '../../lib/shop';
 import { useNow } from '../parts/Ring';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
@@ -52,7 +53,7 @@ export function ShopPage() {
     if (state !== 'open' || !bill) return;
     const t = setInterval(async () => {
       // Straight to the shop's own wallet. The provider is not asked.
-      if (await provider.shopIsPaid(bill.check).catch(() => false)) setState('paid');
+      if (await shopSaysPaid(bill.check).catch(() => false)) setState('paid');
     }, 1500);
     return () => clearInterval(t);
   }, [state, bill]);

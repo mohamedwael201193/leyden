@@ -7,6 +7,7 @@ import { Machine, type Moment } from '../../figures/Machine';
 import { txLink } from '../../lib/config';
 import { dollars, sats, short } from '../../lib/format';
 import { stepOf, useStatus } from '../../lib/live';
+import { shopSaysPaid } from '../../lib/shop';
 import { Printer } from '../parts/Printer';
 import { Ring, useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';
@@ -109,7 +110,7 @@ function WalletStep() {
   return (
     <div className="stack">
       <h2>First, a wallet with test dollars</h2>
-      <p>One press opens an account on Stellar&rsquo;s test network and swaps test coins for Circle&rsquo;s test USDC. It takes about ten seconds.</p>
+      <p>One press opens an account on Stellar&rsquo;s test network and swaps test coins for Circle&rsquo;s test USDC. </p>
       <div className="row">
         <button type="button" className={own ? 'btn btn--line' : 'btn'} disabled={!!wallet.busy} onClick={go(wallet.makeTest)}>
           {wallet.busy ?? 'Get a test wallet'}
@@ -334,8 +335,7 @@ function Finish({ flow }: { flow: Flow }) {
   const ask = async () => {
     setShop('asking');
     try {
-      const r = await fetch(check!, { cache: 'no-store' });
-      setShop(((await r.json()) as { state: string }).state === 'UNPAID' ? 'no' : 'paid');
+      setShop((await shopSaysPaid(check!)) ? 'paid' : 'no');
     } catch {
       setShop('no');
     }
@@ -343,14 +343,21 @@ function Finish({ flow }: { flow: Flow }) {
   return (
     <div className="stack">
       <h2 ref={title} tabIndex={-1}>
-        {back ? 'Your dollars are home' : `Paid in ${((flow.ended - flow.started) / 1000).toFixed(1)} seconds`}
+        {back ? 'Your dollars are home' : `Shop paid in ${((flow.shopAt - flow.started) / 1000).toFixed(1)} seconds`}
       </h2>
       <p>{back ? `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.` : 'Nobody held your money on the way. The shop’s own secret opened the jar.'}</p>
       {!back && check && (
         <div className={`ask ${shop === 'paid' ? 'is-ok' : ''}`}>
           <div>
             <b>{shop === 'paid' ? 'The shop’s wallet says: paid' : shop === 'no' ? 'The shop’s wallet did not answer' : 'Do not take our word for it'}</b>
-            <span>That wallet is run by somebody else.</span>
+            <span>
+              That wallet is run by somebody else.{' '}
+              {shop === 'paid' && (
+                <a className="link" href={check} target="_blank" rel="noreferrer">
+                  Read its answer
+                </a>
+              )}
+            </span>
           </div>
           {shop !== 'paid' && (
             <button type="button" className="btn btn--line btn--sm" onClick={() => void ask()} disabled={shop === 'asking'}>

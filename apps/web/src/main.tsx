@@ -14,7 +14,7 @@ import Landing from './landing/Landing';
 const Soon = lazy(() => import('./app/routes'));
 const router = createBrowserRouter([
   { path: '/', element: <Landing /> },
-  { path: '*', element: <Suspense fallback={null}><Soon /></Suspense> },
+  { path: '*', element: <Suspense fallback={<div className="opening" aria-busy="true" aria-label="Opening Leyden" />}><Soon /></Suspense> },
 ]);
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: false } } });
 

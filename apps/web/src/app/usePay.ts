@@ -21,6 +21,7 @@ export function usePay() {
   const [problem, setProblem] = useState<string | null>(null);
   const [started, setStarted] = useState(0);
   const [ended, setEnded] = useState(0);
+  const [shopAt, setShopAt] = useState(0);
   const [verified, setVerified] = useState<boolean | null>(null);
   const [homeTx, setHomeTx] = useState<string | null>(null);
   const [acceptBy, setAcceptBy] = useState(0);
@@ -36,6 +37,7 @@ export function usePay() {
     setHomeTx(null);
     setStarted(0);
     setEnded(0);
+    setShopAt(0);
   }, []);
 
   const read = useCallback(async (text: string, options: { check?: string; silent?: boolean } = {}) => {
@@ -95,6 +97,7 @@ export function usePay() {
         setPayment(p);
         if (p.state === 'accepted') setPhase('accepted');
         if (p.state === 'shop_paid') setPhase('claiming');
+        if (stepOf(p, 'shop_paid')) setShopAt((t) => t || Date.now());
         const secret = stepOf(p, 'shop_paid')?.secret;
         if (secret) setVerified(await checkReceipt(secret, quote.hash));
         if (p.state === 'claimed') {
@@ -138,6 +141,6 @@ export function usePay() {
     }
   }, [priced, wallet]);
 
-  return { phase, priced, payment, problem, started, ended, verified, homeTx, acceptBy, read, buyFromShop, lock, sendHome, reset };
+  return { phase, priced, payment, problem, started, ended, shopAt, verified, homeTx, acceptBy, read, buyFromShop, lock, sendHome, reset };
 }
 export type Pay = ReturnType<typeof usePay>;

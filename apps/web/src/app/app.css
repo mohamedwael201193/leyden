@@ -309,6 +309,8 @@ span.purse.is-small {
   gap: 14px;
 }
 .menu button {
+  display: flex;
+  flex-direction: column;
   padding: 0;
   overflow: hidden;
   border: 2px solid var(--line);
@@ -332,6 +334,7 @@ span.purse.is-small {
 }
 .menu img {
   display: block;
+  flex: none;
   width: 100%;
   aspect-ratio: 3 / 2;
   object-fit: cover;
@@ -426,28 +429,28 @@ span.purse.is-small {
 .clock b {
   font: 800 30px/1 var(--display);
 }
-.ring {
+.count {
   position: relative;
   flex: none;
   display: grid;
   place-items: center;
 }
-.ring svg {
+.count svg {
   position: absolute;
   inset: 0;
   transform: rotate(-90deg);
 }
-.ring circle {
+.count circle {
   fill: none;
   stroke: var(--mist-2);
   stroke-width: 7;
 }
-.ring .is-left {
+.count .is-left {
   stroke: var(--ink);
   stroke-linecap: round;
   transition: stroke-dashoffset 0.3s linear;
 }
-.ring b {
+.count b {
   font: 800 19px/1 var(--display);
 }
 .ticks,
@@ -1226,6 +1229,13 @@ span.purse.is-small {
   }
   .price h2.num {
     font-size: 48px;
+  }
+  .menu span {
+    display: block;
+    padding: 12px 14px;
+  }
+  .menu em {
+    display: block;
   }
   .try {
     grid-template-columns: minmax(0, 1fr);

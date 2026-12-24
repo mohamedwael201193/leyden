@@ -177,6 +177,15 @@
   box-shadow: var(--lift);
 }
 
+.opening {
+  min-height: 100svh;
+  background: linear-gradient(90deg, var(--paper) 252px, var(--mist) 252px);
+}
+@media (max-width: 1080px) {
+  .opening {
+    background: linear-gradient(var(--paper) 66px, var(--mist) 66px);
+  }
+}
 .rise-mask {
   display: inline-block;
   overflow: hidden;
