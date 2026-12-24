@@ -223,7 +223,7 @@ export function ReceiptPage() {
                 <dd className="num">{sats(payment.data.sats)}</dd>
               </div>
               <div>
-                <dt>Paid by you</dt>
+                <dt>From the jar</dt>
                 <dd className="num">{dollars(stroops)}</dd>
               </div>
             </dl>
