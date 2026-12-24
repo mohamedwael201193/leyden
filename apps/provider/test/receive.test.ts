@@ -53,6 +53,7 @@ describe("a Lightning payment becomes dollars", () => {
     expect(steps(done)).toEqual(["held", "locked", "opened", "settled"]);
     expect(r.timeline).toEqual(["lock", "receiver claims", "node takes"]);
     expect(r.ledger.purse).toBe(900_000_000n);
+    expect(await w.store.totals()).toMatchObject({ received: 1, receivedStroops: "100000000" });
   });
 
   test("the receiver never comes: the jar sends the dollars back first, then the Lightning payment goes back", async () => {

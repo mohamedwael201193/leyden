@@ -91,6 +91,8 @@ export const StatusSchema = z.object({
     returned: z.number().int(),
     stroops,
     medianMs: z.number().int().nullable(),
+    received: z.number().int().optional(),
+    receivedStroops: stroops.optional(),
   }),
 });
 export type Status = z.infer<typeof StatusSchema>;

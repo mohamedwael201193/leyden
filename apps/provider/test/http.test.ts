@@ -148,7 +148,7 @@ test("the status says in plain words what is missing", async () => {
   };
   expect(await status()).toMatchObject({
     network: "testnet", lightning: "mutinynet", ready: true, reason: null, canSendSats: 1_000_000, height: 100,
-    totals: { paid: 0, returned: 0, stroops: "0", medianMs: null },
+    totals: { paid: 0, returned: 0, stroops: "0", medianMs: null, received: 0, receivedStroops: "0" },
   });
   nodeInfo = { synced_at: null };
   expect((await status()).reason).toMatch(/catching up/);

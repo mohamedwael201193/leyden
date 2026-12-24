@@ -74,7 +74,7 @@ describe.each([
 
   test("totals and the list come from finished real payments", async () => {
     await open();
-    expect(await store.totals()).toEqual({ paid: 0, returned: 0, stroops: "0", medianMs: null });
+    expect(await store.totals()).toEqual({ paid: 0, returned: 0, stroops: "0", medianMs: null, received: 0, receivedStroops: "0" });
     const rows: Partial<PaymentRow>[] = [
       { state: "claimed", tookMs: 9000, updatedAt: 1 },
       { state: "claimed", tookMs: 7000, updatedAt: 2 },
@@ -85,7 +85,7 @@ describe.each([
       { state: "accepted", updatedAt: 7 },
     ];
     for (const [i, r] of rows.entries()) await store.addPayment(payment(`h${i}`, { slot: null, ...r }));
-    expect(await store.totals()).toEqual({ paid: 3, returned: 1, stroops: "120000000", medianMs: 9000 });
+    expect(await store.totals()).toEqual({ paid: 3, returned: 1, stroops: "120000000", medianMs: 9000, received: 0, receivedStroops: "0" });
     expect((await store.latest(3)).map((p) => p.hash)).toEqual(["h3", "h2", "h1"]);
   });
 

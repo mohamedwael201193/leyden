@@ -52,7 +52,7 @@ export function ProviderPage() {
         <span className="state__lamp" aria-hidden />
         <div>
           <h2>{s.ready ? 'Ready to pay' : 'Not paying right now'}</h2>
-          <p>{s.ready ? `It can still send ${sats(s.canSendSats)}${room !== null ? `, about $${room.toLocaleString('en-US')}` : ''}.` : s.reason}</p>
+          <p>{s.ready ? `It can still send ${sats(s.canSendSats)}${room !== null ? `, about $${room.toLocaleString('en-US')}` : ''}${s.canReceiveSats ? `, and receive ${sats(s.canReceiveSats)}` : ''}.` : s.reason}</p>
         </div>
         <Link className="btn" to="/app">
           Pay a code
@@ -74,9 +74,11 @@ export function ProviderPage() {
           <span>Failed payments, returned in full</span>
         </div>
         <div className="card tile">
-          <h2>Bitcoin price</h2>
-          <b className="num">{s.price ? `$${Math.round(Number(s.price.usdPerBtc)).toLocaleString('en-US')}` : 'No price'}</b>
-          <span>{s.price ? `${s.price.sources.map((x) => x[0]!.toUpperCase() + x.slice(1)).join(' and ')} agree` : 'Quotes are paused'}</span>
+          <h2>Received from Lightning</h2>
+          <b>
+            <Count to={s.totals.received ?? 0} format={(n) => Math.round(n).toLocaleString('en-US')} />
+          </b>
+          <span>{dollars(s.totals.receivedStroops ?? '0')} into receivers&rsquo; wallets</span>
         </div>
         <div className="card tile is-wide">
           <h2>Seconds from lock to paid shop</h2>
@@ -117,6 +119,12 @@ export function ProviderPage() {
           <div>
             <dt>Must promise within</dt>
             <dd className="num">{s.limits.acceptSeconds / 60} minutes</dd>
+          </div>
+          <div>
+            <dt>Bitcoin price</dt>
+            <dd className="num" title={s.price ? `${s.price.sources.join(' and ')} agree` : 'Quotes are paused'}>
+              {s.price ? `$${Math.round(Number(s.price.usdPerBtc)).toLocaleString('en-US')}` : 'No price'}
+            </dd>
           </div>
           <div>
             <dt>Last way back</dt>

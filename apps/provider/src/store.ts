@@ -83,6 +83,9 @@ export interface Totals {
   returned: number;
   stroops: string;
   medianMs: number | null;
+  /** Lightning payments that became dollars in a receiver's wallet. */
+  received: number;
+  receivedStroops: string;
 }
 
 /** Another writer changed the payment first. Read it again. */
@@ -257,11 +260,16 @@ export class SqlStore implements Store {
       `SELECT took_ms ${paidOnly} AND took_ms IS NOT NULL ORDER BY took_ms
        LIMIT 1 OFFSET (SELECT COUNT(took_ms) / 2 ${paidOnly})`,
     );
+    const [got] = await this.#db.all(
+      "SELECT COUNT(*) AS n, COALESCE(SUM(stroops), 0) AS total FROM provider_receipts WHERE state = 'settled'",
+    );
     return {
       paid: Number(paid?.n ?? 0),
       returned: Number(back?.n ?? 0),
       stroops: text(paid?.total ?? 0),
       medianMs: middle ? Number(middle.took_ms) : null,
+      received: Number(got?.n ?? 0),
+      receivedStroops: text(got?.total ?? 0),
     };
   }
 
