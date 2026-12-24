@@ -1,0 +1,8 @@
+{
+  "name": "Leyden",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
+  "features": { "ghcr.io/devcontainers/features/rust:1": { "version": "none" } },
+  "postCreateCommand": "npm install --global pnpm@10.34.5 && pnpm install --frozen-lockfile",
+  "forwardPorts": [5190],
+  "portsAttributes": { "5190": { "label": "Leyden", "onAutoForward": "openBrowser" } }
+}
