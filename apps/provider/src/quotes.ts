@@ -15,7 +15,7 @@ import type { Clock } from "./tools.ts";
 export interface QuoteParts {
   config: Pick<Config, "limits" | "lightning" | "stellar">;
   store: Store;
-  ledger: Pick<Ledger, "readLock">;
+  ledger: Pick<Ledger, "readLock" | "waiting">;
   node: Pick<LightningNode, "payment">;
   health: Pick<HealthDesk, "current">;
   prices: Pick<PriceDesk, "current">;
@@ -23,6 +23,8 @@ export interface QuoteParts {
 }
 
 const LEFT_SECONDS = 90;
+/** With more transactions waiting than this, a new payer would miss its two minutes. */
+const BUSY = 6;
 const MEMO_LENGTH = 120;
 
 const dollars = (stroops: number): string => `$${(stroops / 1e7).toFixed(2)}`;
@@ -64,6 +66,9 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   if (health?.reason) throw new Refusal("not_ready", health.reason);
   if (health?.nodeId === invoice.payee) throw new Refusal("bad_invoice", "This invoice belongs to the provider itself.");
 
+  if (!silent && ledger.waiting() > BUSY) {
+    throw new Refusal("not_ready", "The provider is busy for a moment. Try again in a minute.");
+  }
   const price = await parts.prices.current();
   const { stroops, fee } = toStroops(invoice.msat, price.usdPerBtc, limits.feeBps);
   if (stroops < BigInt(limits.minStroops)) {
@@ -105,7 +110,7 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
     invoiceExpiresAt: invoice.expiresAt,
     createdAt: now,
   };
-  // One invoice is either real or a rehearsal, for good. So a lock can never be read the wrong way.
+  // A rehearsal never blocks a real payment, and a real quote rules out any later rehearsal.
   if (!(await store.addQuote(row))) throw used;
   return quoteView(row);
 }

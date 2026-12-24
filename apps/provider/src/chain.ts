@@ -20,6 +20,8 @@ export interface Ledger {
   call(call: Call, hash: string, secret: string | null, remember: Remember): Promise<string>;
   landed(tx: string): Promise<boolean>;
   findEvent(event: JarEvent, hash: string, since: number): Promise<Seen | null>;
+  /** How many of our transactions wait for their turn. */
+  waiting(): number;
 }
 
 export interface ChainConfig {
@@ -44,7 +46,7 @@ export class Chain implements Ledger {
   readonly #jar: Jar;
   readonly #contract: Contract;
   readonly #us: string;
-  #queue: Promise<unknown> = Promise.resolve();
+  readonly #line = new Line();
 
   constructor(config: ChainConfig) {
     this.#config = config;
@@ -83,9 +85,11 @@ export class Chain implements Ledger {
       await remember(toHex(tx.hash()));
       return sendAndWait(this.#server, tx);
     };
-    const turn = this.#queue.then(job, job);
-    this.#queue = turn.catch(() => undefined);
-    return turn;
+    return this.#line.add(call === "accept", job);
+  }
+
+  waiting(): number {
+    return this.#line.waiting;
   }
 
   async landed(tx: string): Promise<boolean> {
@@ -173,5 +177,39 @@ export class Chain implements Ledger {
     const seen = await this.#server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(seen)) throw new LedgerError("refused", "The token refused the question.");
     return seen.result ? scValToNative(seen.result.retval) : undefined;
+  }
+}
+
+/**
+ * One transaction at a time, so sequence numbers never collide.
+ * Promises go first: every payer's two minutes are running, while a claim can wait a little.
+ */
+class Line {
+  readonly #jobs: { urgent: boolean; run: () => Promise<void> }[] = [];
+  #busy = false;
+
+  get waiting(): number {
+    return this.#jobs.length;
+  }
+
+  add<T>(urgent: boolean, job: () => Promise<T>): Promise<T> {
+    return new Promise<T>((done, fail) => {
+      const item = { urgent, run: () => job().then(done, fail) };
+      const after = urgent ? this.#jobs.findIndex((j) => !j.urgent) : -1;
+      if (after === -1) this.#jobs.push(item);
+      else this.#jobs.splice(after, 0, item);
+      this.#next();
+    });
+  }
+
+  #next(): void {
+    if (this.#busy) return;
+    const item = this.#jobs.shift();
+    if (!item) return;
+    this.#busy = true;
+    void item.run().finally(() => {
+      this.#busy = false;
+      this.#next();
+    });
   }
 }

@@ -80,6 +80,7 @@ export class FakeLedger implements Ledger {
     return tx;
   }
 
+  waiting = (): number => 0;
   landed = (tx: string): Promise<boolean> => Promise.resolve(this.events.some((e) => e.tx === tx));
   findEvent = (event: JarEvent, hash: string): Promise<Seen | null> =>
     Promise.resolve(this.events.find((e) => e.event === event && e.hash === hash) ?? null);
