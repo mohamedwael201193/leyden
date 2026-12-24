@@ -1,5 +1,7 @@
 # Leyden
 
+[![checks](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml) [![live](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml/badge.svg)](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml)
+
 **Pay any Lightning code with Stellar dollars. Get paid from any Lightning wallet in Stellar dollars.**
 
 Your dollars wait in a jar on Stellar. Only the shop's own receipt can open it. The other way round, only your own secret can.
@@ -43,6 +45,16 @@ Locking money under a payment hash is an old and well-tested idea. What Leyden a
 - **One signature, no waiting for a stranger.** A provider that stays silent loses the payment after two minutes, not after a day. The long deadline starts only once it has promised.
 - **Both directions through one contract**, with no owner in either.
 - **The payer's side trusts no server.** The app reads the invoice's signature, fetches its own market price, takes the contract from its own build, and checks the secret at the end.
+
+## Link to it
+
+Anyone with a Lightning address can put this on a page, and people with dollars on Stellar can pay it:
+
+```
+https://leyden-pay.vercel.app/app?code=refund@lnurl.mutinynet.com&amount=2
+```
+
+The link fills in the address and the dollars. The payer still sees the price and approves it.
 
 ## How the money is protected
 
@@ -138,6 +150,8 @@ It reads the public networks only, never our server, and checks that
 - each secret shown on Stellar has the SHA-256 of its Lightning invoice,
 - the wallet services at the other end, which we do not run, say those invoices were paid,
 - each refund came after its deadline and went to the payer.
+
+The [live workflow](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) does this and both demos below every six hours, with new accounts.
 
 Then make new payments of your own through the live provider:
 

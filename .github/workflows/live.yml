@@ -1,0 +1,32 @@
+# Uses the live product like a stranger would: checks the evidence, pays an invoice and receives a payment,
+# each with a new account. It runs every six hours, so the badge says whether Leyden works today.
+name: live
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: live
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: every claim in the evidence file still holds
+        run: pnpm verify
+      - name: a new account pays a real test invoice
+        # A little more than the next step spends, so that the demo customer never runs dry.
+        env: { DOLLARS: '1.10' }
+        run: pnpm demo
+      - name: a new account receives a Lightning payment as dollars
+        run: |
+          sleep 65
+          pnpm demo:receive

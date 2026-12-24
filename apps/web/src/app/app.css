@@ -1016,6 +1016,7 @@ span.purse.is-small {
 }
 .till-wallet {
   max-width: 640px;
+  padding: clamp(22px, 4vw, 34px);
 }
 .demo-pay {
   display: grid;

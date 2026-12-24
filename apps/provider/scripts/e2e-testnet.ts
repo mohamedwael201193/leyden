@@ -58,8 +58,9 @@ if (refund) {
     shown = Math.max(shown, p.steps.length);
     if (p.state === "claimed") {
       const secret = p.steps.find((s) => s.secret)?.secret ?? "";
-      console.log(`receipt fits the invoice: ${await checkReceipt(secret, invoice.hash)}`);
-      console.log(`the shop's own wallet says paid: ${await provider.shopIsPaid(shop.check)}`);
+      const [fits, paid] = [await checkReceipt(secret, invoice.hash), await provider.shopIsPaid(shop.check)];
+      console.log(`receipt fits the invoice: ${fits}\nthe shop's own wallet says paid: ${paid}`);
+      if (!fits || !paid) process.exitCode = 1;
     } else if (p.state === "returned" || p.state === "failed") {
       console.log(`${p.state}: ${p.error ?? ""}`);
       process.exitCode = 1;
