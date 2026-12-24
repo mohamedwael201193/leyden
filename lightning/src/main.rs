@@ -51,6 +51,19 @@ fn var(name: &str) -> Option<String> {
     env::var(name).ok().filter(|v| !v.trim().is_empty())
 }
 
+/// Prints what the node reports. Warnings by default, more with LN_LOG=info or LN_LOG=debug.
+struct Say;
+
+impl log::Log for Say {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        println!("{} {}", r.level().as_str().to_lowercase(), r.args());
+    }
+    fn flush(&self) {}
+}
+
 /// Calls into the node block, so they run away from the web server's threads.
 async fn on_node<T, F>(node: App, job: F) -> Result<T, Refusal>
 where
@@ -70,7 +83,6 @@ fn build() -> Node {
     b.set_network(network);
     b.set_storage_dir_path(var("LN_DIR").unwrap_or("data/lightning".into()));
     b.set_log_facade_logger();
-    b.set_node_alias("leyden".into()).expect("alias");
     if let Some(url) = var("LN_ESPLORA") {
         let every = BackgroundSyncConfig {
             onchain_wallet_sync_interval_secs: 30,
@@ -95,6 +107,7 @@ fn build() -> Node {
         None => b.set_gossip_source_p2p(),
     };
     if let Some(listen) = var("LN_LISTEN") {
+        b.set_node_alias("leyden".into()).expect("alias");
         b.set_listening_addresses(vec![SocketAddress::from_str(&listen).expect("LN_LISTEN")]).expect("listen");
     }
     match var("LN_DATABASE_URL") {
@@ -272,6 +285,8 @@ async fn guard(State(token): State<Arc<String>>, req: Request, next: Next) -> Re
 
 #[tokio::main]
 async fn main() {
+    let level = var("LN_LOG").and_then(|l| l.parse().ok()).unwrap_or(log::LevelFilter::Warn);
+    let _ = log::set_logger(&Say).map(|()| log::set_max_level(level));
     let token = Arc::new(format!("Bearer {}", var("LN_TOKEN").expect("LN_TOKEN is missing")));
     let node = tokio::task::spawn_blocking(|| {
         let node = build();

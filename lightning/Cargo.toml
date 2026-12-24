@@ -10,6 +10,7 @@ description = "A small Lightning node with a local HTTP door, used by the Leyden
 axum = "0.8"
 hex = "0.4"
 ldk-node = { version = "=0.8.0-rc.1", default-features = false, features = ["chain-esplora", "chain-bitcoind", "storage-sqlite-bundled", "storage-postgres"] }
+log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
