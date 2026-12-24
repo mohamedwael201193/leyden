@@ -30,7 +30,7 @@ Leyden pays a Lightning invoice with dollars that live on Stellar. Nobody holds 
 | The provider never answers | After 2 minutes anyone can send the dollars back to the payer |
 | The Lightning payment fails | The provider returns the dollars at once with `give_back` |
 | The provider stops after accepting | It continues from its saved state when it starts again. The payer's final refund opens after 48 hours |
-| The shop holds the payment open | The Lightning payment can stay open for a limited number of blocks, far less than 48 hours |
+| The shop holds the payment open | The Lightning payment can stay open for at most 288 blocks on Mutinynet (2.4 hours), far less than 48 hours |
 
 ## Limits the provider keeps
 
@@ -39,6 +39,17 @@ Leyden pays a Lightning invoice with dollars that live on Stellar. Nobody holds 
 - The invoice must stay valid for at least 90 seconds after the quote.
 - The provider never pays from its own database alone. It pays only after it has read the lock from the chain.
 - The provider stops quoting when its two price sources differ by more than 0.5%.
+- All promised payments that are not settled yet hold at most $100 together. Above that, new quotes wait.
+- A payment view stays open for at most ten minutes, and one address can keep twelve open. The app reconnects by itself.
+
+## What the provider risks
+
+The payer's dollars are safe in every case above. The provider carries two risks of its own, and limits them:
+
+- **A held payment.** Somebody who is both payer and shop can hold the Lightning payment open. If bitcoin rises by more than the 1% fee in that time, they release it and keep sats worth more than they paid. If it falls, the payment fails and their dollars come back. The provider limits this with the hold time (288 blocks on Mutinynet, 144 on mainnet), the $25 limit for one payment and the $100 limit for all open payments together. It cannot remove it fully, because the Lightning network allows any shop to hold a payment.
+- **A late claim.** If the provider paid the shop and then stayed offline for 48 hours, the payer can take the dollars back. The provider would lose that payment. It keeps its state in a database and continues after every restart, so this needs two days of downtime.
+
+Settings that matter on a public deployment: `TRUST_PROXY=1` behind a host's proxy, and a `VITE_RPC_URL` without a private key in it, because everything in the site's settings is public.
 
 ## The provider's HTTP interface
 
