@@ -94,6 +94,6 @@ States: `quoted`, `locked`, `accepted`, `shop_paid`, `claimed`, `returning`, `re
 
 `GET /api/payments?limit=20` returns the latest finished payments, newest first, without payer addresses.
 
-`POST /api/shop/invoice` with `{ "sats": 8262 }` or `{ "stroops": "40000000" }` asks an independent Lightning wallet for a new invoice for the demo shop. The answer is `{ "invoice": "lntbs...", "check": "https://.../v1/mint/quote/bolt11/...", "wallet": "cashu.mutinynet.com" }`. The app reads `check` directly, so the shop's answer never passes through the provider.
+`POST /api/shop/invoice` with `{ "sats": 8262 }` or `{ "stroops": "40000000" }` asks an independent Lightning wallet for a new invoice for the demo shop. The answer is `{ "invoice": "lntbs...", "check": "https://.../v1/mint/quote/bolt11/...", "wallet": "cashu.mutinynet.com" }`. The site forwards `/shop-wallet/:id` straight to that wallet, so the shop's answer never passes through the provider.
 
 `POST /api/rehearsal` with `{ "invoice": "lntbs..." }` returns a quote marked `"silent": true`. The provider will not accept this one. It lets anyone see the two-minute refund with real test dollars.
