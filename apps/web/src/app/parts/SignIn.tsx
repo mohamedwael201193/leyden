@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { Finger } from '../../figures/Finger';
-import { loadKit, passkeysWork, type Step } from '../../lib/passkey';
+import { loadKit, passkeysWork, prepareHelpers, type Step } from '../../lib/passkey';
 import { useWallet } from '../wallet';
 
 const STEPS: { at: Step; name: string }[] = [
@@ -66,13 +66,13 @@ export function WalletStep() {
   return (
     <div className="doors">
       <h2>Open your wallet</h2>
-      <button type="button" className="door is-first" disabled={!can} onClick={go(wallet.makePasskey)}>
+      <button type="button" className="door is-first" disabled={!can} onPointerEnter={() => void prepareHelpers()} onFocus={() => void prepareHelpers()} onClick={go(wallet.makePasskey)}>
         <span className="door__finger">
           <Finger state="rest" filled={6} />
         </span>
         <span>
           <b>Use your fingerprint or face</b>
-          <em>{can ? 'An account of your own in about ten seconds. No app, no password, no seed phrase.' : 'This browser cannot use passkeys. The two ways below work here.'}</em>
+          <em>{can ? 'An account of your own in a few seconds. No app, no password, no seed phrase.' : 'This browser cannot use passkeys. The two ways below work here.'}</em>
         </span>
         <ArrowRight size={24} aria-hidden />
       </button>

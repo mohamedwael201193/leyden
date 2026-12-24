@@ -42,6 +42,19 @@ for await (const payment of provider.follow(quote.hash)) {
 
 If the provider never promises, `jar.refund(hash, caller)` sends the dollars back once the deadline has passed. Anyone may send it, and the dollars can only go to the payer.
 
+### From a contract account
+
+A payer that is a contract account (`C...`), such as a passkey account, gives permission with its own signature, while an ordinary account sends the transaction and pays the fee:
+
+```ts
+const { xdr } = await jar.buildLock(account, quote, {
+  feePayer: helper.publicKey(),                             // can pay fees, can never move the dollars
+  signAuth: (entry) => kit.signAuthEntry(entry, { contextRuleIds: [0, 0] }),
+});
+```
+
+The library checks that the permission covers exactly one lock and one transfer, before and after it is signed.
+
 ## Be paid from any Lightning wallet
 
 ```ts

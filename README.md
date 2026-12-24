@@ -46,6 +46,20 @@ Locking money under a payment hash is an old and well-tested idea. What Leyden a
 - **Both directions through one contract**, with no owner in either.
 - **The payer's side trusts no server.** The app reads the invoice's signature, fetches its own market price, takes the contract from its own build, and checks the secret at the end.
 
+## Three ways in
+
+| Way | What you get | What it asks of you |
+|---|---|---|
+| **Fingerprint or face** | A real account of your own on Stellar, with test dollars, in a few seconds | One touch. No seed phrase, no extension, no email, no XLM |
+| **Just try it** | A test wallet in this browser | Nothing. One press on the landing page is enough |
+| **Your Stellar wallet** | LOBSTR, xBull and others, through Stellar Wallets Kit | An approval for each signature |
+
+The fingerprint account is OpenZeppelin's smart account, through Stellar's [Smart Account Kit](https://github.com/stellar/smart-account-kit). Paying takes one touch. **Receiving takes none**, because the jar can only pay the account it was filled for. Your passkey is kept where your device keeps them, for example with Google, Apple or Windows, so signing in on another device that shares it finds the same account.
+
+A contract account cannot pay network fees, so somebody has to do it. Most apps use a fee service. We do not: the service would see the secret of an incoming payment before the ledger does. Your browser makes a small second account that holds only test XLM and can never touch your dollars.
+
+Somebody who started with a test wallet can move its money into a fingerprint account with one press.
+
 ## Link to it
 
 Anyone with a Lightning address can put this on a page, and people with dollars on Stellar can pay it:
@@ -122,6 +136,7 @@ Real payments through the deployed jar and provider, on the Stellar test network
 | What | Transaction |
 |---|---|
 | A Lightning address that belongs to somebody else, paid with $1.01 | [47382752…](https://stellar.expert/explorer/testnet/tx/47382752b8f9297db03167d77b2aa4d586b523d32fce0c20fbf1c849d41c6dd0), and [their own service says it was paid](https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/684054e582e385eb5537ac41f19f0ffdfe5a9659ef2909619425074865c3856e) |
+| A shop paid from a fingerprint account, a contract account without a seed phrase | [2c7c8f78…](https://stellar.expert/explorer/testnet/tx/2c7c8f786c1374d82b323962b817bc5c924b6e5b38ecb6f323ce73866dd19000) |
 | Dollars locked for two flat whites | [245a83d8…](https://stellar.expert/explorer/testnet/tx/245a83d841c927ac69a713fe68284e912de50c82b799921462b10e367377da75) |
 | Provider promised | [803388c7…](https://stellar.expert/explorer/testnet/tx/803388c7032962bb167d1cda501c36158bd7162961fe46eac4e9355be6f6e3d1) |
 | Shop paid, secret opened the jar, 10 seconds after the lock | [e439d0e9…](https://stellar.expert/explorer/testnet/tx/e439d0e90b24ac49157119cb372f8f849b1c2b879732970914c8a2c00c69179d) |

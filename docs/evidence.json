@@ -6,6 +6,16 @@
   "release": "https://github.com/mohamedwael201193/leyden/releases/download/jar-v1.0.0_contracts_jar_jar_pkg1.0.0_cli30.1.0/jar_v1.0.0.wasm",
   "payments": [
     {
+      "what": "Paid a shop from an account that opens with a fingerprint, a contract account without a seed phrase",
+      "ends": "paid",
+      "usdc": "1.5147544",
+      "steps": [
+        ["lock", "2c7c8f786c1374d82b323962b817bc5c924b6e5b38ecb6f323ce73866dd19000"],
+        ["accept", "db8760759175bb50378a0b53a823b993f85c7a943ecce150c538d8bda4469348"],
+        ["claim", "b6499b85d4469a2a2aaaabba874b41a0a308b6c2a0553aa4b61cd0f0fd36bbf0"]
+      ]
+    },
+    {
       "what": "Paid a Lightning address that belongs to somebody else",
       "ends": "paid",
       "usdc": "1.0103814",

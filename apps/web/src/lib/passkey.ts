@@ -141,18 +141,28 @@ function plain(e: unknown): Error {
 
 export type Step = 'touch' | 'open' | 'dollars' | 'ready';
 
+/** The two ordinary accounts behind a new passkey account: one pays its fees, one buys its first test dollars. */
+type Helpers = { fees: Keypair; bank: Keypair; opened: Promise<void>; bought: Promise<void> };
+let helpers: Helpers | null = null;
+
+/** Starts them early, when somebody is about to press the button. Doing it twice changes nothing. */
+export function prepareHelpers(): Helpers {
+  if (helpers) return helpers;
+  const [fees, bank] = [Keypair.random(), Keypair.random()];
+  const made: Helpers = { fees, bank, opened: friendbot(fees.publicKey()), bought: friendbot(bank.publicKey()).then(() => swap(bank)) };
+  // Awaited later, if at all. A refusal means starting over next time.
+  for (const p of [made.opened, made.bought]) p.catch(() => (helpers = null));
+  return (helpers = made);
+}
+
 /**
  * Makes a passkey and the account it opens. With a guest's key, the guest's test dollars move in and that key goes
- * on to pay the fees. Otherwise new dollars are bought meanwhile by a throwaway account, so nobody waits twice.
+ * on to pay the fees.
  */
 export async function createPasskey(guest: Keypair | null, onStep: (s: Step) => void): Promise<PasskeyAccount> {
-  const fees = guest ?? Keypair.random();
+  const { fees, bank, opened: ready, bought }: Helpers = guest ? { fees: guest, bank: guest, opened: Promise.resolve(), bought: Promise.resolve() } : prepareHelpers();
   localStorage.setItem(FEES, fees.secret());
-  feesReady = guest ? Promise.resolve() : friendbot(fees.publicKey());
-  const bank = guest ?? Keypair.random();
-  const bought = guest ? Promise.resolve() : friendbot(bank.publicKey()).then(() => swap(bank));
-  // Both are awaited below. Until then a refusal must not count as unhandled.
-  for (const p of [feesReady, bought]) p.catch(() => undefined);
+  feesReady = ready;
   onStep('touch');
   let account: PasskeyAccount;
   try {
@@ -171,6 +181,7 @@ export async function createPasskey(guest: Keypair | null, onStep: (s: Step) => 
   onStep('dollars');
   await bought;
   await moveDollars(bank, account.address);
+  helpers = null;
   save(account);
   onStep('ready');
   return account;
@@ -207,6 +218,12 @@ export async function dollarsOf(address: string): Promise<number> {
   return balanceEntry ? Number(balanceEntry.amount) / 1e7 : 0;
 }
 
+/** The account wants to know the rule for every call the permission covers: the lock, and the transfer inside it. */
+function callsIn(entry: string): number {
+  const count = (i: xdr.SorobanAuthorizedInvocation): number => 1 + i.subInvocations.reduce((n, x) => n + count(x), 0);
+  return count(xdr.SorobanAuthorizationEntry.fromXDR(entry, 'base64').rootInvocation);
+}
+
 /** What the library needs to pay from a contract account: who pays the fee, and how the owner gives permission. */
 export function smartPayer(account: PasskeyAccount): SmartPayer {
   const fees = feePayer();
@@ -217,7 +234,7 @@ export function smartPayer(account: PasskeyAccount): SmartPayer {
       try {
         const k = await kit();
         if (k.contractId !== account.address) await k.connectWallet({ credentialId: account.credentialId, contractId: account.address });
-        return await k.signAuthEntry(entry, { contextRuleIds: [OWNER_RULE] });
+        return await k.signAuthEntry(entry, { contextRuleIds: Array.from({ length: callsIn(entry) }, () => OWNER_RULE) });
       } catch (e) {
         throw plain(e);
       }
