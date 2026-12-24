@@ -1,0 +1,196 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@theme inline {
+  --color-charge: var(--charge);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-grey: var(--grey);
+  --color-paper: var(--paper);
+  --color-mist: var(--mist);
+  --color-line: var(--line);
+  --color-dollar: var(--dollar);
+  --color-dollar-soft: var(--dollar-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-wait: var(--wait);
+  --color-wait-soft: var(--wait-soft);
+  --color-night: var(--night);
+  --font-display: var(--display);
+  --font-body: var(--body);
+  --font-mono: var(--mono);
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 96px;
+  }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 17px/1.6 var(--body);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-family: var(--display);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  h3 {
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+  }
+  p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+  a {
+    color: inherit;
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--dollar);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  [data-dark] :focus-visible {
+    outline-color: var(--charge);
+  }
+  ::selection {
+    background: var(--ink);
+    color: var(--charge);
+  }
+}
+
+.wrap {
+  width: min(100% - 2 * var(--gut), var(--wrap));
+  margin-inline: auto;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons: one filled style, one outlined style. The fill rises from the bottom on hover. */
+.btn {
+  --fill: var(--dollar);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 26px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 650 17px/1 var(--body);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    transform 0.18s var(--ease);
+}
+.btn::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  background: var(--fill);
+  transform: translateY(103%);
+  transition: transform 0.42s var(--ease);
+}
+.btn:hover::before {
+  transform: none;
+}
+.btn:hover {
+  border-color: var(--fill);
+}
+.btn:active {
+  transform: scale(0.975);
+}
+.btn[disabled] {
+  background: var(--mist-2);
+  border-color: var(--line);
+  color: var(--grey);
+  cursor: not-allowed;
+}
+.btn[disabled]::before {
+  display: none;
+}
+.btn--line {
+  --fill: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+.btn--line:hover {
+  color: var(--paper);
+}
+.btn--sm {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 16px;
+}
+.btn--charge {
+  --fill: var(--paper);
+  background: var(--charge);
+  border-color: var(--charge);
+  color: var(--ink);
+}
+.link {
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--charge-deep);
+  transition: text-decoration-color 0.2s;
+}
+.link:hover {
+  text-decoration-color: currentColor;
+}
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  box-shadow: var(--lift);
+}
+
+.rise-mask {
+  display: inline-block;
+  overflow: hidden;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+  vertical-align: top;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
