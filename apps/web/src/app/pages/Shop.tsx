@@ -1,6 +1,5 @@
 import type { ShopInvoice } from '@leyden/pay';
 import { motion } from 'framer-motion';
-import QRCode from 'qrcode';
 import { useCallback, useEffect, useState } from 'react';
 
 import { provider } from '../../lib/config';
@@ -8,6 +7,7 @@ import { dollars } from '../../lib/format';
 import { useStatus } from '../../lib/live';
 import { shopSaysPaid } from '../../lib/shop';
 import { nowSeconds } from '../../lib/clock';
+import { CopyButton, QrCode } from '../parts/Qr';
 import { useNow } from '../parts/Ring';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
@@ -84,7 +84,7 @@ export function ShopPage() {
         ) : state === 'open' && bill ? (
           <div className="till__code">
             <h2 className="num">{dollars(bill.stroops)}</h2>
-            <Code text={bill.invoice} />
+            <QrCode text={bill.invoice} />
             <p>
               Scan to pay <Waited since={bill.at} />
             </p>
@@ -124,34 +124,4 @@ export function ShopPage() {
 
 function Waited({ since }: { since: number }) {
   return <span className="num">{Math.max(0, Math.floor(useNow(1000) - since))} s</span>;
-}
-
-function Code({ text }: { text: string }) {
-  const { modules } = QRCode.create(text.toUpperCase(), { errorCorrectionLevel: 'L' });
-  const n = modules.size;
-  let d = '';
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (modules.get(r, c)) d += `M${c} ${r}h1v1h-1z`;
-  return (
-    <svg className="till__qr" viewBox={`-3 -3 ${n + 6} ${n + 6}`} role="img" aria-label="Lightning code to scan" shapeRendering="crispEdges">
-      <rect x="-3" y="-3" width={n + 6} height={n + 6} fill="#fff" />
-      <path d={d} fill="#17202b" />
-    </svg>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      type="button"
-      className="btn btn--sm"
-      onClick={async () => {
-        await navigator.clipboard.writeText(text);
-        setDone(true);
-        setTimeout(() => setDone(false), 1600);
-      }}
-    >
-      {done ? 'Copied' : 'Copy the code'}
-    </button>
-  );
 }

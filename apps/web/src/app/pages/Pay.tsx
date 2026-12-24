@@ -87,7 +87,7 @@ const SAY: Record<Phase, string> = {
   stopped: 'Open the payment to see where the dollars are.',
 };
 
-function Problem({ text }: { text: string | null }) {
+export function Problem({ text }: { text: string | null }) {
   if (!text) return null;
   return (
     <p className="problem" role="alert">
@@ -96,7 +96,7 @@ function Problem({ text }: { text: string | null }) {
   );
 }
 
-function WalletStep() {
+export function WalletStep() {
   const wallet = useWallet();
   const [params] = useSearchParams();
   const [problem, setProblem] = useState<string | null>(null);

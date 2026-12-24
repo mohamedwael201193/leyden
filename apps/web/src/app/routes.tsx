@@ -4,6 +4,7 @@ import { PaymentsPage, ReceiptPage } from './pages/Payments';
 import { PayPage } from './pages/Pay';
 import { ProofPage } from './pages/Proof';
 import { ProviderPage } from './pages/Provider';
+import { ReceivePage } from './pages/Receive';
 import { ShopPage } from './pages/Shop';
 import { Shell } from './Shell';
 import { WalletProvider } from './wallet';
@@ -14,6 +15,7 @@ export default function AppRoutes() {
       <Routes>
         <Route path="/app" element={<Shell />}>
           <Route index element={<PayPage />} />
+          <Route path="receive" element={<ReceivePage />} />
           <Route path="payments" element={<PaymentsPage />} />
           <Route path="payments/:hash" element={<ReceiptPage />} />
           <Route path="shop" element={<ShopPage />} />
