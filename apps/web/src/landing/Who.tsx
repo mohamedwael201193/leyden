@@ -6,8 +6,8 @@ import { Count } from '../ui/Count';
 import { Reveal } from '../ui/Reveal';
 
 const NUMBERS = [
-  { to: 1_000_000, plus: true, text: 'US sellers on Square can take bitcoin', source: 'Yahoo Finance, 2026', href: 'https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html' },
-  { to: 26_914, plus: false, text: 'merchants on BTC Map, worldwide', source: 'BTC Map, August 2026', href: 'https://blog.btcmap.org/posts/2026-08/' },
+  { to: 1_000_000, plus: true, text: 'US sellers on Square can take bitcoin over Lightning', source: 'Yahoo Finance, 2026', href: 'https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html' },
+  { to: 26_914, plus: false, text: 'merchants on BTC Map take bitcoin, worldwide', source: 'BTC Map, August 2026', href: 'https://blog.btcmap.org/posts/2026-08/' },
 ];
 
 const PEOPLE = [
@@ -22,7 +22,7 @@ export function Who() {
     <section className="who" id="who" aria-labelledby="who-title">
       <div className="wrap">
         <Reveal className="who__top">
-          <h2 id="who-title">Shops already take Lightning</h2>
+          <h2 id="who-title">Shops already take bitcoin</h2>
           <dl className="who__numbers">
             {NUMBERS.map((n) => (
               <div key={n.text}>

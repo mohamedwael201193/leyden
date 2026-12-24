@@ -92,7 +92,7 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     const send = (code: ErrorCode, message: string) => reply.status(STATUS[code] ?? 400).send({ error: code, message });
     if (error instanceof Refusal) return send(error.code, error.message);
     const status = error instanceof Error && "statusCode" in error ? Number(error.statusCode) : 500;
-    if (status === 429) return send("too_many_requests", "Too many requests. Wait a minute and try again.");
+    if (status === 429) return send("too_many_requests", "Too many requests from your address. Please try again later.");
     if (status >= 400 && status < 500) return send("bad_request", "The request cannot be read.");
     log("a request failed", { reason: reasonOf(error) });
     return send("server_error", "Something went wrong here. Try again in a moment.");
@@ -238,7 +238,7 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
   }
 
   /** The demo customer pays a visitor's code, so receiving can be tried without a second wallet. */
-  app.post("/api/demo/pay", perMinute(4), async (request) => {
+  app.post("/api/demo/pay", { config: { rateLimit: { max: 8, timeWindow: 3_600_000 } } }, async (request) => {
     const { hash } = parse(Hash, request.body);
     const row = await store.receipt(hash);
     if (!row) throw missing();

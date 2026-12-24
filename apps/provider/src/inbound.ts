@@ -376,13 +376,10 @@ export class Receiver {
 
   /** The held payment must outlast the receiver's time and our own claim. Blocks may come fast, so count half. */
   #roomLeft(row: ReceiptRow, height: number): boolean {
-    const { windowSeconds, blockSeconds, finalBlocks } = this.#p.config;
-    const heldAt = row.steps.find((s) => s.name === "held")?.at ?? row.createdAt;
-    const secondsLeft =
-      row.claimDeadline === null
-        ? (finalBlocks * blockSeconds) / 2 - (seconds(this.#p.clock.now()) - heldAt)
-        : ((row.claimDeadline - height) * blockSeconds) / 2;
-    return secondsLeft >= windowSeconds + MARGIN_SECONDS;
+    // The node tells the deadline once. If it stopped before we wrote it down, nobody knows how long is left.
+    if (row.claimDeadline === null) return false;
+    const { windowSeconds, blockSeconds } = this.#p.config;
+    return ((row.claimDeadline - height) * blockSeconds) / 2 >= windowSeconds + MARGIN_SECONDS;
   }
 
   #sentAt(row: ReceiptRow): number | null {

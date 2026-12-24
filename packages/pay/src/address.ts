@@ -46,8 +46,14 @@ export function readCode(input: string): Code {
   if (text === "") throw new CodeError("empty", "Paste a Lightning code or address first.");
   // A web link or a bitcoin address may carry the Lightning code inside.
   const inside = /[?&]lightning=([^&#]+)/i.exec(text)?.[1];
-  if (inside) text = decodeURIComponent(inside);
-  else if (/^bitcoin:/i.test(text) || /^(bc1|tb1)[a-z0-9]{20,}$/i.test(text)) {
+  if (inside) {
+    try {
+      text = decodeURIComponent(inside);
+    } catch {
+      throw new CodeError("bad_address", "The code has a typing mistake or is cut short. Copy it again.");
+    }
+  }
+  if (/^bitcoin:/i.test(text) || /^(bc1|tb1)[a-z0-9]{20,}$/i.test(text)) {
     throw new CodeError("chain_only", "This is a plain Bitcoin address without a Lightning code. Ask the shop for a Lightning one.");
   }
   text = text.replace(/^(lightning|lnurlp?):(\/\/)?/i, (all: string) => (/^lnurlp?:\/\//i.test(all) ? "https://" : ""));

@@ -37,7 +37,7 @@ cd contracts/jar && cargo test            # the contract
 ## Rules for changes
 
 - Save a step before touching the outside world, and never trust the database over the ledger.
-- Money amounts are strings or `bigint` in stroops (7 decimals). Never floats.
+- Money that moves is a string or a `bigint` in stroops (7 decimals). Only market prices and comparisons with them may be floats.
 - Nothing on the site is invented. A number comes from the ledger, the provider or a named source, or it is not shown.
 - Messages to people are one plain sentence that says what happened to their money.
 - The contract has no upgrade. A change means a new contract, a new release and new evidence.

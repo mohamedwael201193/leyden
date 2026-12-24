@@ -16,6 +16,8 @@ const Evidence = z.object({
     z.object({
       what: z.string(),
       ends: z.enum(["paid", "returned"]),
+      /** What moved, in USDC with its seven decimals. */
+      usdc: z.string().regex(/^\d+\.\d{7}$/),
       steps: z.array(z.tuple([z.enum(["lock", "accept", "claim", "refund"]), z.string().regex(/^[0-9a-f]{64}$/)])),
       lightning: z.url().optional(),
     }),
@@ -74,13 +76,14 @@ async function checkPayment(p: Payment): Promise<void> {
   console.log(`\n${p.what}`);
   const lock = calls[0];
   if (!lock) throw new Error("there is no lock");
-  const [payer, payee, , , rawHash, acceptBy] = lock.args as [string, string, string, bigint, Uint8Array, bigint];
+  const [payer, payee, , stroops, rawHash, acceptBy] = lock.args as [string, string, string, bigint, Uint8Array, bigint];
   const hash = hex(rawHash);
+  check(stroops === BigInt(p.usdc.replace(".", "")), `amount ${p.usdc} USDC is what the contract was asked to lock`);
   for (const c of calls) {
     const here = c.ok && c.contract === jar && c.name === c.wanted;
     const dollars = c.moved ? `$${Number(c.moved.amount).toFixed(2)}` : "nothing";
     const usdc = c.moved?.asset_code === "USDC" && c.moved.asset_issuer === USDC.getIssuer();
-    const went = (from: string, to: string): boolean => usdc && c.moved?.from === from && c.moved.to === to;
+    const went = (from: string, to: string): boolean => usdc && c.moved?.from === from && c.moved.to === to && c.moved.amount === p.usdc;
     if (c.wanted === "lock") {
       check(here && went(payer, jar), `lock   ${short(c.tx)} put ${dollars} in the jar under the hash ${short(hash)}`);
     } else if (c.wanted === "accept") {

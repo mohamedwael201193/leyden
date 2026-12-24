@@ -27,11 +27,11 @@ Fourteen tests cover each rule. One more makes thousands of random calls in rand
 
 - **A stranger can use up an invoice's hash.** Whoever sees an invoice before it is paid can lock a tiny amount under its hash, and then the real payer cannot use Leyden for that one invoice. Nobody loses money, and the shop's next invoice works. We chose this on purpose. If the jar allowed two locks under one hash, two people paying the same bill would both be charged, because the first payment makes the secret public.
 - **One provider runs today.** If it is offline, nothing new can be paid, and open payments go back after their deadline. Nobody needs the provider's help for that.
-- **A held payment.** A shop that is also the payer can hold a Lightning payment open for up to 2.4 hours, and open payments together are limited to $250. So somebody with test money can make the provider busy. See [what the provider risks](docs/ARCHITECTURE.md#what-the-provider-risks).
+- **A held payment.** A shop that is also the payer can hold a Lightning payment open for up to 2.4 hours, and open payments together are limited to $250 in each direction. So somebody with test money can make the provider busy. See [what the provider risks](docs/ARCHITECTURE.md#what-the-provider-risks).
 - **The site's own reader.** Some Lightning addresses do not answer browsers, so the site fetches those public pages for the app ([`apps/web/api/ask.ts`](apps/web/api/ask.ts)). Whoever controls the site could swap an invoice there. They could also change the app itself, so this adds nobody new to trust.
 - **The test wallet** keeps its key in the browser's storage. It exists to try the app without an extension and only ever holds test money.
 - **After 48 hours offline**, a provider that already paid a shop can lose that payment. The payer cannot lose in any case.
 
 ## Secrets in this repository
 
-There are none. Every push is scanned first, and `.env` files are ignored.
+There are none. CI looks for keys and tokens on every push, and `.env` files are ignored.

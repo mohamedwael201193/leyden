@@ -90,10 +90,17 @@ async function main(): Promise<void> {
   const rest = (): Promise<void> =>
     (resting ??= Promise.all([scanner.stop(), engine.stop(), receiver.stop()]).then(() => child?.stop()));
   const over = new AbortController();
-  takeOver(store, clock, over.signal, async () => {
-    log("a newer copy is here, handing over the node");
-    await rest();
-    log("handed over");
+  takeOver(store, clock, over.signal, {
+    step: async () => {
+      log("a newer copy is here, handing over the node");
+      await rest();
+      log("handed over");
+    },
+    // Without the node this copy is of no use. Leaving makes the host start a complete one.
+    alone: () => {
+      log("the newer copy fell silent, leaving so that the host starts a fresh one");
+      process.exit(1);
+    },
   }).catch((e: unknown) => {
     log("the handover was not clean", { reason: reasonOf(e) });
   });

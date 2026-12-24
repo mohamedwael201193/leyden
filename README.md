@@ -26,14 +26,14 @@ You can also connect your own Stellar wallet, scan any invoice, Lightning addres
 
 ## Who it is for
 
-Shops already take Lightning. Square has switched on bitcoin payments for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), and BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026. Somebody whose money is dollars on Stellar first has to sell them for bitcoin and move that to a second wallet, with a fee and a wait at each step.
+Shops already take bitcoin. Square has switched on bitcoin payments for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), paid over Lightning, and BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026. Somebody whose money is dollars on Stellar first has to sell them for bitcoin and move that to a second wallet, with a fee and a wait at each step.
 
-| Who | What they say | What Leyden gives them |
+| Who | The situation | What Leyden gives them |
 |---|---|---|
-| Somebody who saves in USDC on Stellar | "This café takes Lightning. I only have dollars." | Scan, approve one transaction, and the shop has its bitcoin in about ten seconds |
-| A shop or freelancer paid from abroad | "My customer has bitcoin. I need dollars at the end of the day." | A till that takes any Lightning wallet and ends in USDC, with the day's sales as a CSV |
-| A Stellar wallet | "Our users ask where they can spend." | [`@leyden/pay`](packages/pay), a library that adds both directions and checks everything itself |
-| Whoever runs a provider | "I have dollars and a Lightning channel." | 1% of every payment, without ever holding a customer's money |
+| Somebody who saves in USDC on Stellar | The café takes Lightning and they only have dollars | Scan, approve one transaction, and the shop has its bitcoin in about ten seconds |
+| A shop or freelancer paid from abroad | The customer has bitcoin, and rent and suppliers are paid in dollars | A till that takes any Lightning wallet and ends in USDC, with the day's sales as a CSV |
+| A Stellar wallet | Users hold dollars and have few places to spend them | [`@leyden/pay`](packages/pay), a library that adds both directions and checks everything itself |
+| Whoever runs a provider | They have dollars and a Lightning channel standing idle | 1% of every payment, without ever holding a customer's money |
 
 **What it costs.** The provider's 1% is inside the price you see. The jar itself charges nothing.
 
@@ -132,7 +132,7 @@ Real payments through the deployed jar and provider, on the Stellar test network
 | Receiving, nobody claims: $1 locked for an account that never opened the jar | [d3036b3e…](https://stellar.expert/explorer/testnet/tx/d3036b3ef3fe8102940c40a2c2e4201c8e6081148fe6cb47cdf5bdadecb24517) |
 | Five minutes later the dollars went back to the provider, and only then the Lightning payment went back to its payer | [477403cb…](https://stellar.expert/explorer/testnet/tx/477403cbc876fcfb7121f9b16e65664f689be45d2046e6fad3f5a63d1f483c84) |
 
-The **[Provider, live](https://leyden-pay.vercel.app/app/provider)** page shows every finished payment and links each one.
+The **[Provider, live](https://leyden-pay.vercel.app/app/provider)** page shows the latest finished payments and links each one.
 
 ## Check every claim in one command
 
@@ -148,7 +148,7 @@ It reads the public networks only, never our server, and checks that
 - the code on Stellar is, byte for byte, the file GitHub built from this source,
 - every payment above moved exactly those dollars between exactly those accounts,
 - each secret shown on Stellar has the SHA-256 of its Lightning invoice,
-- the wallet services at the other end, which we do not run, say those invoices were paid,
+- in two of them the wallet service at the other end, which we do not run, says that the invoice was paid,
 - each refund came after its deadline and went to the payer.
 
 The [live workflow](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) does this and both demos below every six hours, with new accounts.
@@ -182,7 +182,7 @@ To be a provider yourself, follow [docs/PROVIDER.md](docs/PROVIDER.md): one imag
 
 - **Test networks only.** Stellar testnet with Circle's test USDC, and Mutinynet, a public Bitcoin test network. Nobody has audited the code.
 - **One provider**, run by us. If it is offline, nothing new can be paid, and open payments still come home after their deadline without it.
-- **$0.50 to $25** for one payment, and $250 for all open payments together.
+- **$0.50 to $25** for one payment, and $250 for all open payments together, in each direction.
 - **No BOLT 12 offers.** They reveal their hash too late for a jar that is filled first.
 - What a stranger can and cannot spoil is in [SECURITY.md](SECURITY.md).
 

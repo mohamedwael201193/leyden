@@ -10,6 +10,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: no key, token or settings file in any commit
+        run: |
+          if git log --all --name-only --format= | grep -E '(^|/)\.env($|\.)' | grep -v example; then exit 1; fi
+          if git log --all -p --format= -- . ':!pnpm-lock.yaml' | grep -nE '^\+.*(\bS[A-Z2-7]{55}\b|gh[pousr]_[A-Za-z0-9]{30,}|vcp_[A-Za-z0-9]{20,}|rnd_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|postgres(ql)?://[^:/ ]+:[^@ ]+@)'; then exit 1; fi
+
   contract:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: contracts/jar } }

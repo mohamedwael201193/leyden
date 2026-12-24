@@ -230,9 +230,21 @@ export class Customer {
 
   /** Turns bills that visitors paid into coins, and forgets the ones nobody paid. */
   async #collect(): Promise<void> {
-    const bills = await this.#db.all("SELECT quote, sats, created_at FROM provider_bills ORDER BY created_at DESC LIMIT 20");
-    for (const b of bills) {
-      const quote = String(b.quote);
+    // The newest and the oldest, so that a pile of unpaid bills can never hide a paid one.
+    const [fresh, old] = await Promise.all([
+      this.#db.all("SELECT quote, sats, created_at FROM provider_bills ORDER BY created_at DESC LIMIT 20"),
+      this.#db.all("SELECT quote, sats, created_at FROM provider_bills ORDER BY created_at LIMIT 20"),
+    ]);
+    const bills = new Map([...fresh, ...old].map((b) => [String(b.quote), b]));
+    for (const [quote, bill] of bills) {
+      // One bill the mint cannot answer for must not stop the others.
+      await this.#cash(quote, bill).catch((e: unknown) => {
+        this.#log("a bill of the demo shop has to wait", { reason: reasonOf(e) });
+      });
+    }
+  }
+
+  async #cash(quote: string, b: Record<string, unknown>): Promise<void> {
       const { state } = await this.#ask(Bill, `/v1/mint/quote/bolt11/${quote}`);
       if (state === "PAID") {
         const set = await this.#keyset();
@@ -243,7 +255,6 @@ export class Customer {
       if (state === "PAID" || state === "ISSUED" || (state === "UNPAID" && this.#now() - Number(b.created_at) > 7200)) {
         await this.#db.run("DELETE FROM provider_bills WHERE quote = $1", [quote]);
       }
-    }
   }
 
   async #keyset(): Promise<Keyset> {
