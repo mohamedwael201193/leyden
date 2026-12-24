@@ -27,7 +27,7 @@ export function How() {
       <div className="how__pin">
         <div className="wrap how__grid">
           <div className="how__copy">
-            <h2 id="how-title">Four steps, about ten seconds</h2>
+            <h2 id="how-title">Four steps, one signature</h2>
             <ol>
               <motion.span className="how__bar" style={{ scaleY: bar }} aria-hidden />
               {STEPS.map((s, i) => (
