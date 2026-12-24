@@ -2,6 +2,7 @@ import type { Status } from "@leyden/pay";
 import type { Config } from "./config.ts";
 import type { LightningNode } from "./node.ts";
 import type { Price, PriceDesk } from "./price.ts";
+import type { Customer } from "./customer.ts";
 import type { Store } from "./store.ts";
 import { reasonOf, Refusal, remember, seconds } from "./tools.ts";
 import type { Clock, Log } from "./tools.ts";
@@ -61,13 +62,13 @@ export class HealthDesk {
   }
 }
 
-export async function readStatus(config: Config, health: HealthDesk, prices: PriceDesk, store: Store): Promise<Status> {
+export async function readStatus(config: Config, health: HealthDesk, prices: PriceDesk, store: Store, customer: Pick<Customer, "sats" | "maxStroops"> | null): Promise<Status> {
   let priceReason: string | null = null;
   const price: Promise<Price | null> = prices.current().catch((e: unknown) => {
     priceReason = e instanceof Refusal ? e.message : "There is no reliable market price right now.";
     return null;
   });
-  const [now, fresh, totals] = await Promise.all([health.current(), price, store.totals()]);
+  const [now, fresh, totals, coins] = await Promise.all([health.current(), price, store.totals(), customer?.sats() ?? 0]);
   const reason = now.reason ?? priceReason;
   const { limits, stellar } = config;
   return {
@@ -92,5 +93,6 @@ export async function readStatus(config: Config, health: HealthDesk, prices: Pri
       feeBps: limits.feeBps,
     },
     totals,
+    demo: customer ? { sats: coins, maxStroops: String(customer.maxStroops) } : null,
   };
 }

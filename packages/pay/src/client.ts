@@ -1,5 +1,5 @@
 // The provider's HTTP interface, checked on arrival.
-import type { z } from "zod";
+import { z } from "zod";
 import {
   ErrorSchema,
   isFinal,
@@ -96,6 +96,10 @@ export class ProviderClient {
   /** Asks for a Lightning invoice that pays the receiver in dollars. Only the secret's hash is sent. */
   receive(request: ReceiveRequest): Promise<Offer> {
     return this.#ask(OfferSchema, "/api/receive", request);
+  }
+  /** On a test network: asks the demo customer to pay this receive code. */
+  async demoPay(hash: string): Promise<void> {
+    await this.#ask(z.object({ sent: z.literal(true) }), "/api/demo/pay", { hash });
   }
   receipt(hash: string): Promise<Receipt> {
     return this.#ask(ReceiptSchema, `/api/receive/${hash}`);

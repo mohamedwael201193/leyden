@@ -16,6 +16,7 @@ import { readStatus } from "./health.ts";
 import type { HealthDesk } from "./health.ts";
 import type { PriceDesk } from "./price.ts";
 import { makeQuote } from "./quotes.ts";
+import type { Customer } from "./customer.ts";
 import type { QuoteParts } from "./quotes.ts";
 import type { Shop } from "./shop.ts";
 import type { PaymentRow, QuoteRow, Store } from "./store.ts";
@@ -30,6 +31,8 @@ export interface HttpParts extends QuoteParts {
   health: HealthDesk;
   prices: PriceDesk;
   shop: Shop;
+  /** The demo customer, only on the test network. */
+  customer: Pick<Customer, "maxStroops" | "sats" | "pay"> | null;
   clock: Clock;
   log: Log;
 }
@@ -121,12 +124,13 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     return quote ? quote.expiresAt + 120 : 0;
   }
 
+  // Reads one row, so the host only sends visitors to a copy that can reach its database.
   app.get("/healthz", { config: { rateLimit: false } }, async () => {
     await store.note("healthz");
     return { ok: true };
   });
 
-  app.get("/api/status", () => readStatus(config, parts.health, parts.prices, store));
+  app.get("/api/status", () => readStatus(config, parts.health, parts.prices, store, parts.customer));
 
   app.post("/api/quote", perMinute(20), (request) =>
     makeQuote(parts, parse(QuoteRequestSchema, request.body).invoice, false),
@@ -232,6 +236,18 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     if (row && !isReceiptFinal(row.state)) parts.receiver.start(row.hash);
     return row ? receiptView(row) : null;
   }
+
+  /** The demo customer pays a visitor's code, so receiving can be tried without a second wallet. */
+  app.post("/api/demo/pay", perMinute(4), async (request) => {
+    const { hash } = parse(Hash, request.body);
+    const row = await store.receipt(hash);
+    if (!row) throw missing();
+    if (!parts.customer) throw new Refusal("not_found", "There is no demo customer here.");
+    if (row.state !== "invoiced" || row.invoice === "") throw new Refusal("already_used", "This code was already paid or has run out.");
+    if (BigInt(row.stroops) > BigInt(parts.customer.maxStroops)) throw new Refusal("too_large", "The demo customer only pays small codes.");
+    await parts.customer.pay(row.invoice, hash);
+    return { sent: true };
+  });
 
   app.get("/api/receive/:hash", async (request) => {
     const receipt = await findReceipt(parse(Hash, request.params).hash);

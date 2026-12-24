@@ -26,6 +26,8 @@ let xlm: number;
 let canReceive: boolean;
 let prices: [string, string];
 let nodeInfo: Partial<NodeInfo>;
+/** The demo customer of these tests: remembers what it was asked to pay. */
+let asked: string[];
 
 beforeEach(async () => {
   w = await makeWorld();
@@ -56,8 +58,14 @@ beforeEach(async () => {
     config: { ...w.parts.config, provider: config.stellar.key.publicKey(), token: config.stellar.token },
   });
   const shop = new Shop(config, priceDesk, log);
+  asked = [];
+  const customer = {
+    maxStroops: 20_000_000,
+    sats: () => Promise.resolve(5000),
+    pay: (invoice: string) => Promise.resolve(void asked.push(invoice)),
+  };
   const { receiver } = makeReceiving(store, clock, { provider: config.stellar.key.publicKey(), token: config.stellar.token });
-  app = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices: priceDesk, shop, clock, log });
+  app = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices: priceDesk, shop, customer, clock, log });
 });
 afterEach(() => app.close());
 
@@ -149,6 +157,7 @@ test("the status says in plain words what is missing", async () => {
   expect(await status()).toMatchObject({
     network: "testnet", lightning: "mutinynet", ready: true, reason: null, canSendSats: 1_000_000, height: 100,
     totals: { paid: 0, returned: 0, stroops: "0", medianMs: null, received: 0, receivedStroops: "0" },
+    demo: { sats: 5000, maxStroops: "20000000" },
   });
   nodeInfo = { synced_at: null };
   expect((await status()).reason).toMatch(/catching up/);
@@ -267,4 +276,18 @@ test("receiving: an offer for the receiver's hash, then its receipt", async () =
   expect(receipt.json()).toMatchObject({ hash, state: "invoiced", payee, takeBy: null });
   expect((await post("/api/receive", { hash, stroops: "100000000", payee })).body).toMatchObject({ error: "already_used" });
   expect((await post("/api/receive", { hash: "zz", stroops: "1", payee })).status).toBe(400);
+});
+
+test("the demo customer pays a small open code of ours, and nothing else", async () => {
+  const payee = Keypair.random().publicKey();
+  const small = "ab".repeat(32);
+  expect((await post("/api/demo/pay", { hash: small })).status).toBe(404);
+  const { body } = await post("/api/receive", { hash: small, stroops: "10000000", payee });
+  expect(await post("/api/demo/pay", { hash: small })).toEqual({ status: 200, body: { sent: true } });
+  expect(asked).toEqual([body.invoice]);
+
+  const large = "cd".repeat(32);
+  await post("/api/receive", { hash: large, stroops: "50000000", payee: Keypair.random().publicKey() });
+  expect((await post("/api/demo/pay", { hash: large })).body).toMatchObject({ error: "too_large" });
+  expect(asked).toHaveLength(1);
 });

@@ -8,6 +8,7 @@ import { Receiver } from "./inbound.ts";
 import { buildHttp } from "./http.ts";
 import { NodeDoor } from "./node.ts";
 import { PriceDesk } from "./price.ts";
+import { Customer } from "./customer.ts";
 import { Scanner } from "./scanner.ts";
 import { Shop } from "./shop.ts";
 import { checkContract, SqlStore } from "./store.ts";
@@ -64,8 +65,9 @@ async function main(): Promise<void> {
     },
   });
   const scanner = new Scanner({ feed: ledger, store, engine, clock, log });
-  const shop = new Shop(config, prices, log);
-  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, clock, log });
+  const customer = config.demo ? await Customer.open(database, { mintUrl: config.shop.mintUrl, ...config.demo }, clock, log) : null;
+  const shop = new Shop(config, prices, log, customer);
+  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, clock, log });
 
   const open = await engine.resume();
   const receiving = await receiver.resume();

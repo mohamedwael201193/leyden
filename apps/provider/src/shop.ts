@@ -6,6 +6,7 @@ import type { Config } from "./config.ts";
 import { NodeDoor } from "./node.ts";
 import { toSats } from "./price.ts";
 import type { PriceDesk } from "./price.ts";
+import type { Customer } from "./customer.ts";
 import { reasonOf, Refusal } from "./tools.ts";
 import type { Log } from "./tools.ts";
 
@@ -18,8 +19,10 @@ export class Shop {
   readonly #log: Log;
   /** Set only on a local regtest network, where no public wallet exists. */
   readonly #node: NodeDoor | null;
+  readonly #customer: Pick<Customer, "addBill"> | null;
 
-  constructor(config: Pick<Config, "shop" | "lightning" | "publicUrl" | "limits">, prices: Pick<PriceDesk, "current">, log: Log) {
+  constructor(config: Pick<Config, "shop" | "lightning" | "publicUrl" | "limits">, prices: Pick<PriceDesk, "current">, log: Log, customer: Pick<Customer, "addBill"> | null = null) {
+    this.#customer = customer;
     this.#config = config;
     this.#prices = prices;
     this.#log = log;
@@ -65,6 +68,7 @@ export class Shop {
     });
     if (!answer.ok) throw new Error(`the mint answered ${answer.status}`);
     const { quote, request } = MintQuote.parse(await answer.json());
+    await this.#customer?.addBill(quote, sats);
     return { invoice: request, check: `${url}/${quote}`, wallet: new URL(url).host };
   }
 

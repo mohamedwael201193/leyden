@@ -66,6 +66,8 @@ const Env = z.object({
   SHOP_LN_URL: url.optional(),
   SHOP_LN_TOKEN: z.string().optional(),
   SHOP_NOTE: z.string().max(100).default("Two flat whites"),
+  /** The largest receive code the demo customer pays. 0 turns it off. It never runs on mainnet. */
+  DEMO_MAX_STROOPS: whole(20_000_000),
 });
 
 export type Config = ReturnType<typeof readConfig>;
@@ -153,5 +155,6 @@ export function readConfig(env: Record<string, string | undefined>) {
       refundSeconds: e.REFUND_SECONDS,
     },
     shop: { mintUrl: e.SHOP_MINT_URL, nodeUrl: e.SHOP_LN_URL, nodeToken: e.SHOP_LN_TOKEN, note: e.SHOP_NOTE },
+    demo: stellar === "testnet" && e.SHOP_LN_URL === undefined && e.DEMO_MAX_STROOPS > 0 ? { maxStroops: e.DEMO_MAX_STROOPS, maxPerHour: 30 } : null,
   };
 }

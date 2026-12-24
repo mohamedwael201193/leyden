@@ -64,7 +64,7 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   // A rehearsal never touches Lightning, so it also works while the node rests.
   const health = silent ? null : await parts.health.current();
   if (health?.reason) throw new Refusal("not_ready", health.reason);
-  if (health?.nodeId === invoice.payee) throw new Refusal("bad_invoice", "This invoice belongs to the provider itself.");
+  if (health?.nodeId === invoice.payee) throw new Refusal("bad_invoice", "This code pays a Stellar account through this same provider. Ask for the account's address and send the dollars directly.");
 
   if (!silent && ledger.waiting() > BUSY) {
     throw new Refusal("not_ready", "The provider is busy for a moment. Try again in a minute.");

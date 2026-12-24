@@ -94,6 +94,8 @@ export const StatusSchema = z.object({
     received: z.number().int().optional(),
     receivedStroops: stroops.optional(),
   }),
+  /** On a test network: what the demo customer can still spend on receive codes. */
+  demo: z.object({ sats: z.number().int().nonnegative(), maxStroops: stroops }).nullable().optional(),
 });
 export type Status = z.infer<typeof StatusSchema>;
 
