@@ -47,6 +47,21 @@ The held payment lasts at least 144 blocks on Mutinynet (72 minutes) and 72 on m
 
 Open receipts hold at most the same $250 as open payments, and the provider offers only what it really holds in dollars.
 
+## Accounts that open with a fingerprint
+
+The payer or the receiver may be a contract account (`C...`). The site makes one with a passkey, from OpenZeppelin's smart account code (stellar-accounts v0.8.0).
+
+1. The device makes the passkey. The site never sees more than its public key.
+2. The account's address follows from the passkey's id, so no directory is needed. The kit's shared deployer signs only the birth of the account and is no part of it afterwards.
+3. This browser makes two ordinary accounts on the side: one pays network fees from then on, the other buys the first test dollars and moves them in. Neither can touch the account.
+4. To pay, the app simulates `lock`, checks that the permission covers exactly that lock and that one transfer, and only then asks for the fingerprint. The signature covers this one permission and ends after about eight minutes. A second simulation, with the signature in place, measures the real cost.
+5. To receive, no fingerprint is needed. `claim` pays the lock's payee, whoever sends it.
+6. On another device the passkey names the account, and the ledger confirms the owner: the expected code, exactly one rule, exactly one passkey, no policies. Then the device's answer is checked against the public key on the ledger.
+
+The fee account is on purpose not a service of ours. A service that sends the claim would learn the receiver's secret before the ledger does, and together with the provider it could take the Lightning payment without paying the receiver.
+
+The code is in [`apps/web/src/lib/passkey.ts`](../apps/web/src/lib/passkey.ts) and [`webauthn.ts`](../apps/web/src/lib/webauthn.ts), and the library's part in [`packages/pay/src/ledger.ts`](../packages/pay/src/ledger.ts).
+
 ## When something goes wrong
 
 | What happens | Result |

@@ -64,6 +64,14 @@
 .nav nav {
   display: flex;
   gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  /* The coins fall right behind these words. */
+  background: rgb(255 210 31 / 0.9);
+  transition: background-color 0.3s;
+}
+.nav.is-pill nav {
+  background: none;
 }
 .nav nav a {
   padding: 12px 14px;
