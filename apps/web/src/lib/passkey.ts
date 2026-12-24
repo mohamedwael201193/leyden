@@ -171,10 +171,16 @@ export async function createPasskey(guest: Keypair | null, onStep: (s: Step) => 
   localStorage.setItem(FEES, fees.secret());
   feesReady = ready;
   onStep('touch');
+  const early: Promise<void>[] = [];
   let account: PasskeyAccount;
   try {
     const k = await kit();
-    const stop = k.events.on('credentialCreated', () => onStep('open'));
+    const stop = k.events.on('credentialCreated', ({ credential }) => {
+      onStep('open');
+      // The address is known from the first touch, so the dollars set out at once and do not wait for the account.
+      // A guest has one key for both, and one key can only send one thing at a time.
+      if (!guest) early.push(bought.then(() => moveDollars(bank, credential.contractId)).catch(() => undefined));
+    });
     try {
       const made = await k.createWallet('Leyden', 'Leyden', { autoSubmit: true, authenticatorSelection: { residentKey: 'required' } });
       if (!made.submitResult?.success) throw new Error('The test network did not open your account. Please try again.');
@@ -186,7 +192,8 @@ export async function createPasskey(guest: Keypair | null, onStep: (s: Step) => 
     throw plain(e);
   }
   onStep('dollars');
-  await bought;
+  await Promise.all(early);
+  // Moves whatever is still outside. Usually nothing. An account without dollars is open all the same.
   await moveDollars(bank, account.address);
   helpers = null;
   save(account);

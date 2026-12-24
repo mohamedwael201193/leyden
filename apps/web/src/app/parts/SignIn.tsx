@@ -89,16 +89,18 @@ export function WalletStep() {
       </div>
     );
   }
+  // The test network needs a few seconds to make the accounts behind a new one, so it starts when somebody comes near.
+  const near = () => void (can && prepareHelpers());
   return (
-    <div className="doors">
+    <div className="doors" onPointerEnter={near} onFocus={near}>
       <h2>Open your wallet</h2>
-      <button type="button" className="door is-first" disabled={!can} onPointerEnter={() => void prepareHelpers()} onFocus={() => void prepareHelpers()} onClick={go(wallet.makePasskey)}>
+      <button type="button" className="door is-first" disabled={!can} onClick={go(wallet.makePasskey)}>
         <span className="door__finger">
           <Finger state="rest" filled={6} />
         </span>
         <span>
           <b>Use your fingerprint or face</b>
-          <em>{can ? 'An account of your own in a few seconds. No app, no password, no seed phrase.' : 'This browser cannot use passkeys. The two ways below work here.'}</em>
+          <em>{can ? 'An account of your own in about fifteen seconds. No app, no password, no seed phrase.' : 'This browser cannot use passkeys. The two ways below work here.'}</em>
         </span>
         <ArrowRight size={24} aria-hidden />
       </button>

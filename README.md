@@ -50,7 +50,7 @@ Locking money under a payment hash is an old and well-tested idea. What Leyden a
 
 | Way | What you get | What it asks of you |
 |---|---|---|
-| **Fingerprint or face** | A real account of your own on Stellar, with test dollars, in a few seconds | One touch. No seed phrase, no extension, no email, no XLM |
+| **Fingerprint or face** | A real account of your own on Stellar, with test dollars, in about fifteen seconds | One touch. No seed phrase, no extension, no email, no XLM |
 | **Just try it** | A test wallet in this browser | Nothing. One press on the landing page is enough |
 | **Your Stellar wallet** | MetaMask, LOBSTR, xBull and more, through Stellar Wallets Kit | An approval for each signature |
 
