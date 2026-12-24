@@ -1,6 +1,6 @@
 # Leyden
 
-[![checks](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml) [![live](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml/badge.svg)](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml)
+[![checks](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml) [![live](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml/badge.svg)](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) [![fresh clone](https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml/badge.svg)](https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml)
 
 **Pay any Lightning code with Stellar dollars. Get paid from any Lightning wallet in Stellar dollars.**
 
@@ -52,7 +52,7 @@ Locking money under a payment hash is an old and well-tested idea. What Leyden a
 |---|---|---|
 | **Fingerprint or face** | A real account of your own on Stellar, with test dollars, in about fifteen seconds | One touch. No seed phrase, no extension, no email, no XLM |
 | **Just try it** | A test wallet in this browser | Nothing. One press on the landing page is enough |
-| **Your Stellar wallet** | MetaMask, LOBSTR, xBull and more, through Stellar Wallets Kit | An approval for each signature |
+| **Your Stellar wallet** | Varial (formerly Freighter), MetaMask, LOBSTR, xBull and more, through Stellar Wallets Kit | An approval for each signature |
 
 The fingerprint account is OpenZeppelin's smart account, through Stellar's [Smart Account Kit](https://github.com/stellar/smart-account-kit). Paying takes one touch. **Receiving takes none**, because the jar can only pay the account it was filled for. Your passkey is kept where your device keeps them, for example with Google, Apple or Windows, so signing in on another device that shares it finds the same account.
 
@@ -151,7 +151,7 @@ The **[Provider, live](https://leyden-pay.vercel.app/app/provider)** page shows 
 
 ## Check every claim in one command
 
-You need Node 24 and pnpm 10. No keys, no wallet, nothing to fill in.
+You need Node 24 and pnpm 10 (`npm install --global pnpm@10`). No keys, no wallet, nothing to fill in. There are no submodules and nothing to build first.
 
 ```bash
 git clone https://github.com/mohamedwael201193/leyden && cd leyden && pnpm install
@@ -186,8 +186,10 @@ Checks:
 
 ```bash
 pnpm typecheck && pnpm lint && pnpm test   # about a minute
-cd contracts/jar && cargo test              # needs Rust
+cd contracts/jar && cargo test              # needs rustup, which fetches the pinned compiler
 ```
+
+The [fresh clone workflow](https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml) does exactly these steps on Linux, macOS and Windows, after every push and every day.
 
 CI also starts two real Lightning nodes on a private Bitcoin network and checks that a held payment survives a sudden stop: [`lightning/test/regtest.mjs`](lightning/test/regtest.mjs).
 

@@ -59,6 +59,7 @@ export function WalletStep() {
   if (wallet.step) return <Opening step={wallet.step} />;
   if (busy) {
     const guest = GUEST.includes(busy);
+    const theirs = busy.startsWith('Waiting for ');
     return (
       <div className="doors" role="status">
         <h2>{guest ? 'Your test wallet is on its way' : busy}</h2>
@@ -74,6 +75,14 @@ export function WalletStep() {
           })}
         </ol>
         {guest && <p className="small">A real account on Stellar&rsquo;s test network, with Circle&rsquo;s test USDC. It takes about eight seconds.</p>}
+        {theirs && (
+          <>
+            <p>Approve the connection in its window. If no window opened, press the wallet&rsquo;s icon in your browser&rsquo;s toolbar and unlock it.</p>
+            <button type="button" className="btn btn--line" onClick={wallet.stopWaiting}>
+              Choose another way
+            </button>
+          </>
+        )}
       </div>
     );
   }

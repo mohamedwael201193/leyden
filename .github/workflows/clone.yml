@@ -1,0 +1,44 @@
+# Does what the README says, on a computer that has never seen Leyden: a fresh clone, no cache, no keys.
+# It runs on Linux, macOS and Windows, after every push and every day.
+name: fresh clone
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clone
+  cancel-in-progress: true
+
+jobs:
+  readme:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm install --global pnpm@10
+      - run: git clone https://github.com/mohamedwael201193/leyden && cd leyden && pnpm install
+      - run: pnpm verify
+        working-directory: leyden
+      - run: pnpm typecheck && pnpm lint && pnpm test
+        working-directory: leyden
+      - run: cargo test
+        working-directory: leyden/contracts/jar
+      - name: the site starts
+        working-directory: leyden
+        run: |
+          pnpm dev > ../dev.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:5190/app | grep -q Leyden; then echo "the site answers"; exit 0; fi
+            sleep 1
+          done
+          cat ../dev.log; exit 1

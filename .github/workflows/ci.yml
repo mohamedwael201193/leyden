@@ -25,7 +25,8 @@ jobs:
     defaults: { run: { working-directory: contracts/jar } }
     steps:
       - uses: actions/checkout@v5
-      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32v1-none && rustup default stable
+      # The version comes from rust-toolchain.toml.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: contracts/jar }
       - run: cargo clippy --all-targets --locked -- -D warnings
@@ -51,7 +52,8 @@ jobs:
     defaults: { run: { working-directory: lightning } }
     steps:
       - uses: actions/checkout@v5
-      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      # The same version as in the Dockerfile.
+      - run: rustup toolchain install 1.96 --profile minimal --component clippy && rustup default 1.96
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: lightning }
       - run: cargo clippy --locked -- -D warnings

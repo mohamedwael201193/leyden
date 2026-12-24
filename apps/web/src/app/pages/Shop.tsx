@@ -78,7 +78,7 @@ function OwnTill() {
         ) : moving && offer ? (
           <div className="till__code" role="status">
             <h2 className="num">{dollars(offer.stroops)}</h2>
-            <p>{phase === 'held' ? 'The customer paid. The dollars are on their way into the jar.' : phase === 'locked' ? 'Your dollars are in the jar.' : 'Opening the jar with your secret.'}</p>
+            <p>{phase === 'held' ? 'The customer paid. The dollars are on their way into the jar.' : phase === 'locked' ? 'Your dollars are in the jar.' : wallet.kind === 'own' ? 'Approve in your wallet, and the jar pays you.' : 'Opening the jar with your secret.'}</p>
             {flow.problem && (
               <>
                 <p className="problem" role="alert">

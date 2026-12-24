@@ -1,6 +1,6 @@
 import type { SmartPayer } from '@leyden/pay';
 import { Horizon, Keypair, TransactionBuilder } from '@stellar/stellar-sdk';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { config } from '../lib/config';
 import { buildSwap, createPasskey, dollarsOf, feePayer, findPasskey as find, forgetPasskey, friendbot, savedPasskey, signAsFeePayer, smartPayer, topUpPasskey, type Step } from '../lib/passkey';
@@ -30,6 +30,8 @@ type Wallet = {
   findPasskey: () => Promise<void>;
   makeTest: () => Promise<void>;
   connect: (wallet: Choice) => Promise<void>;
+  /** Stops waiting for a wallet that does not answer. */
+  stopWaiting: () => void;
   topUp: () => Promise<void>;
   forget: () => void;
   refresh: () => Promise<void>;
@@ -81,6 +83,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [own, setOwn] = useState(() => localStorage.getItem(OWN));
   const [balance, setBalance] = useState<Balance | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** Counts the questions to wallets, so that a late answer to an old one is ignored. */
+  const asked = useRef(0);
   const [step, setStep] = useState<Step | null>(null);
   const kind = passkey ? 'passkey' : secret ? 'test' : own ? 'own' : null;
   const address = useMemo(() => passkey?.address ?? (secret ? Keypair.fromSecret(secret).publicKey() : own), [passkey, secret, own]);
@@ -174,17 +178,25 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [enter]);
 
   const connect = useCallback(async (wallet: Choice) => {
+    const mine = ++asked.current;
     setBusy(`Waiting for ${wallet.name}`);
     try {
       const k = await kit();
       k.setWallet(wallet.id);
       const { address: theirs } = await k.fetchAddress();
+      if (mine !== asked.current) return;
       localStorage.setItem(OWN_KIND, wallet.id);
       enter({ own: theirs });
+    } catch (e) {
+      if (mine === asked.current) throw e;
     } finally {
-      setBusy(null);
+      if (mine === asked.current) setBusy(null);
     }
   }, [enter]);
+  const stopWaiting = useCallback(() => {
+    asked.current++;
+    setBusy(null);
+  }, []);
 
   const topUp = useCallback(async () => {
     if (!address) return;
@@ -204,8 +216,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [enter]);
 
   const value = useMemo<Wallet>(
-    () => ({ kind, address, sender, smart, balance, busy, step, makePasskey, findPasskey, makeTest, connect, topUp, forget, refresh, sign }),
-    [kind, address, sender, smart, balance, busy, step, makePasskey, findPasskey, makeTest, connect, topUp, forget, refresh, sign],
+    () => ({ kind, address, sender, smart, balance, busy, step, makePasskey, findPasskey, makeTest, connect, stopWaiting, topUp, forget, refresh, sign }),
+    [kind, address, sender, smart, balance, busy, step, makePasskey, findPasskey, makeTest, connect, stopWaiting, topUp, forget, refresh, sign],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
