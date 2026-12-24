@@ -20,6 +20,9 @@ const PHASE: Record<Receipt['state'], Phase> = {
 /** Receiving as one state machine. The browser keeps the secret and shows it only to the jar, in the claim that pays it. */
 export function useReceive() {
   const wallet = useWallet();
+  // Always the newest wallet, without starting anything again when its balance changes.
+  const purse = useRef(wallet);
+  purse.current = wallet;
   const [phase, setPhase] = useState<Phase>('amount');
   const [kept, setKept] = useState<Kept | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -54,7 +57,7 @@ export function useReceive() {
         if (why) throw new Error(why);
         setPhase('claiming');
         const built = await jar.claim(k.secret, k.offer.payee);
-        const signed = await wallet.sign(built.xdr);
+        const signed = await purse.current.sign(built.xdr);
         const claimTx = toHex(TransactionBuilder.fromXDR(signed, config.passphrase).hash());
         const next = { ...k, claimTx };
         keepReceipt(next);
@@ -72,7 +75,7 @@ export function useReceive() {
         keepReceipt({ ...next, done: true });
         setDoneAt(Date.now());
         setPhase('done');
-        void wallet.refresh();
+        void purse.current.refresh();
       } catch (e) {
         // Declined or failed: the dollars still wait in the jar, so show the time left and offer another try.
         setPhase((p) => (p === 'claiming' ? 'locked' : p));
@@ -81,7 +84,7 @@ export function useReceive() {
         claiming.current = false;
       }
     },
-    [wallet],
+    [],
   );
 
   const follow = useCallback(

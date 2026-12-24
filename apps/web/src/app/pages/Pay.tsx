@@ -26,6 +26,16 @@ export function PayPage() {
   const flow = usePay();
   const [params] = useSearchParams();
   const [rehearse, setRehearse] = useState(params.get('try') === 'refund');
+  // A link may carry the code and the dollars: /app?code=name@shop.com&amount=2. It only fills them in. Nothing is
+  // paid before the person has seen the price and approved it.
+  const linked = params.get('code');
+  const opened = useRef<string | null>(null);
+  const { open } = flow;
+  useEffect(() => {
+    if (!wallet.address || !linked || opened.current === linked) return;
+    opened.current = linked;
+    void open(linked);
+  }, [wallet.address, linked, open]);
   const at = wallet.address ? AT[flow.phase] : 0;
   const ended = flow.phase === 'done' || flow.phase === 'returned';
   return (
@@ -48,7 +58,7 @@ export function PayPage() {
               ) : flow.phase === 'price' || flow.phase === 'signing' ? (
                 <Price flow={flow} />
               ) : flow.target ? (
-                <HowMuch flow={flow} />
+                <HowMuch flow={flow} first={params.get('amount')} />
               ) : (
                 <Code flow={flow} rehearse={rehearse} />
               )}
@@ -216,9 +226,9 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
   );
 }
 
-function HowMuch({ flow }: { flow: Flow }) {
+function HowMuch({ flow, first }: { flow: Flow; first: string | null }) {
   const to = flow.target!;
-  const [text, setText] = useState('1');
+  const [text, setText] = useState(first && /^\d{1,5}(\.\d{1,2})?$/.test(first) ? first : '1');
   const { stroops } = useAmount(text);
   const busy = flow.phase === 'reading';
   return (

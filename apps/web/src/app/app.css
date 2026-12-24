@@ -973,7 +973,7 @@ span.purse.is-small {
   font-size: 60px;
 }
 .till__qr {
-  width: 100%;
+  width: min(100%, 320px);
   border-radius: 20px;
 }
 .till__code p {
@@ -1031,6 +1031,14 @@ span.purse.is-small {
 .sales {
   display: grid;
   gap: 18px;
+  padding: 28px 30px;
+}
+.sales .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  white-space: nowrap;
 }
 .sales header {
   display: flex;

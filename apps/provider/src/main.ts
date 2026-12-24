@@ -4,6 +4,7 @@ import { readConfig } from "./config.ts";
 import { postgres, sqlite } from "./databases.ts";
 import { Engine } from "./engine.ts";
 import { HealthDesk } from "./health.ts";
+import { takeOver } from "./handover.ts";
 import { Receiver } from "./inbound.ts";
 import { buildHttp } from "./http.ts";
 import { NodeDoor } from "./node.ts";
@@ -84,15 +85,27 @@ async function main(): Promise<void> {
     receiving,
   });
 
+  // The node stops after the workers, because their current step may still need its answer.
+  let resting: Promise<void> | null = null;
+  const rest = (): Promise<void> =>
+    (resting ??= Promise.all([scanner.stop(), engine.stop(), receiver.stop()]).then(() => child?.stop()));
+  const over = new AbortController();
+  takeOver(store, clock, over.signal, async () => {
+    log("a newer copy is here, handing over the node");
+    await rest();
+    log("handed over");
+  }).catch((e: unknown) => {
+    log("the handover was not clean", { reason: reasonOf(e) });
+  });
+
   let stopping = false;
   const stop = async (signal: string): Promise<void> => {
     if (stopping) return;
     stopping = true;
+    over.abort();
     log("stopping", { signal });
-    // The node stops after the workers, because their current step may still need its answer.
     await http.close();
-    await Promise.all([scanner.stop(), engine.stop(), receiver.stop()]);
-    await child?.stop();
+    await rest();
     await store.close();
     process.exit(0);
   };
