@@ -1,8 +1,9 @@
 import { sendAndWait, type SmartPayer } from '@leyden/pay';
-import { Asset, Contract, Horizon, Keypair, nativeToScVal, Operation, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, Asset, Contract, hash, Horizon, Keypair, nativeToScVal, Operation, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import { config } from './config';
 import { jar } from './jar';
+import { askPasskey, fromBase64Url, proves, toBase64Url } from './webauthn';
 
 /**
  * An account on Stellar that a fingerprint, a face or a device PIN opens. It is a contract account (OpenZeppelin's
@@ -20,8 +21,12 @@ const FEES = 'leyden.feepayer';
 /** The account code (stellar-accounts v0.8.0) and the passkey checker that the kit's authors deployed. */
 const CODE = 'c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1';
 const CHECKER = 'CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F';
+/** Signs only the birth of these accounts and is no part of them afterwards. Its key is public by design. */
+const MIDWIFE = 'GAAH4OT36RRCCAGKARGPN2HLHT2NOBVFHO4GUHA6CF7UKQ4MMV24WQ4N';
 /** The rule every new account starts with: this one passkey may do everything. */
 const OWNER_RULE = 0;
+const NOBODY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+const PUBLIC_KEY_BYTES = 65;
 
 const usdc = new Asset('USDC', config.usdcIssuer);
 const horizon = new Horizon.Server(config.horizon);
@@ -35,6 +40,8 @@ export const savedPasskey = (): PasskeyAccount | null => {
     return null;
   }
 };
+/** The kit speaks of Node's Buffer, but only ever reads bytes. */
+const bytes = (b: Uint8Array) => b as unknown as Buffer;
 const save = (a: PasskeyAccount) => localStorage.setItem(ACCOUNT, JSON.stringify(a));
 /** The passkey itself stays on the device. Signing in again finds the same account. */
 export const forgetPasskey = () => localStorage.removeItem(ACCOUNT);
@@ -187,17 +194,52 @@ export async function createPasskey(guest: Keypair | null, onStep: (s: Step) => 
   return account;
 }
 
-/** Signs in on a browser that does not know the account yet. The passkey says which one it is. */
+/** The account's address follows from the passkey alone, so no directory is needed to find it. */
+export function addressOf(credentialId: Uint8Array): string {
+  const place = new xdr.ContractIdPreimageFromAddress({ address: new Address(MIDWIFE).toScAddress(), salt: hash(credentialId) });
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({ networkId: hash(new TextEncoder().encode(config.passphrase)), contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(place) }),
+  );
+  return StrKey.encodeContract(hash(preimage.toXDR()));
+}
+
+async function read(address: string, name: string, ...args: xdr.ScVal[]): Promise<unknown> {
+  const tx = new TransactionBuilder(new Account(NOBODY, '0'), { fee: '100', networkPassphrase: config.passphrase }).addOperation(new Contract(address).call(name, ...args)).setTimeout(60).build();
+  const seen = await jar.server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(seen) || !seen.result) throw new Error('Stellar did not show this account. Please try again.');
+  return scValToNative(seen.result.retval);
+}
+
+/**
+ * Reads who may open an account, from the ledger itself: exactly one rule, one passkey and no extra policies.
+ * Anything else is not an account that Leyden made, and it is left alone.
+ */
+async function ownerOf(address: string, credentialId: Uint8Array): Promise<Uint8Array> {
+  const code = await jar.server.getContractWasmByContractId(address).then((w) => hash(w)).catch(() => null);
+  if (!code) throw new Error('This passkey has no Leyden account on the test network.');
+  if (Array.from(code, (b) => b.toString(16).padStart(2, '0')).join('') !== CODE) throw new Error('This account runs other code than Leyden expects.');
+  const [rule, rules] = await Promise.all([read(address, 'get_context_rule', nativeToScVal(OWNER_RULE, { type: 'u32' })), read(address, 'get_context_rules_count')]);
+  const { signers, policies } = rule as { signers: [string, string, Uint8Array][]; policies: unknown[] };
+  const [kind, checker, key] = signers[0] ?? [];
+  const mine = key && key.length === PUBLIC_KEY_BYTES + credentialId.length && credentialId.every((b, i) => key[PUBLIC_KEY_BYTES + i] === b);
+  if (rules !== 1 || signers.length !== 1 || policies.length !== 0 || kind !== 'External' || checker !== CHECKER || !mine) throw new Error('This account has other owners than this passkey.');
+  return Uint8Array.from(key);
+}
+
+/** Signs in on a browser that does not know the account yet: the passkey names it, and the ledger confirms the owner. */
 export async function findPasskey(): Promise<PasskeyAccount> {
   try {
-    const found = await (await kit()).connectWallet({ prompt: true });
-    if (!found) throw new Error('No Leyden account was found for this passkey.');
-    const account = { address: found.contractId, credentialId: found.credentialId };
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const answer = await askPasskey(challenge);
+    const address = addressOf(answer.id);
+    const key = await ownerOf(address, answer.id);
+    if (!(await proves(answer, challenge, key.slice(0, PUBLIC_KEY_BYTES)))) throw new Error('The passkey did not prove that this account is yours.');
     if (!feeKey()) {
-      const key = Keypair.random();
-      await friendbot(key.publicKey());
-      localStorage.setItem(FEES, key.secret());
+      const fees = Keypair.random();
+      await friendbot(fees.publicKey());
+      localStorage.setItem(FEES, fees.secret());
     }
+    const account = { address, credentialId: toBase64Url(answer.id) };
     save(account);
     return account;
   } catch (e) {
@@ -232,9 +274,20 @@ export function smartPayer(account: PasskeyAccount): SmartPayer {
     feePayer: fees,
     signAuth: async (entry) => {
       try {
-        const k = await kit();
-        if (k.contractId !== account.address) await k.connectWallet({ credentialId: account.credentialId, contractId: account.address });
-        return await k.signAuthEntry(entry, { contextRuleIds: Array.from({ length: callsIn(entry) }, () => OWNER_RULE) });
+        const id = fromBase64Url(account.credentialId);
+        const [{ signAuthEntryWithSigners, KNOWN_AUTH_DIGEST_SCHEMES }, key, { sequence }] = await Promise.all([loadKit(), ownerOf(account.address, id), jar.server.getLatestLedger()]);
+        const signAuthDigest = async (digest: Uint8Array) => {
+          const a = await askPasskey(digest, id);
+          const part = (name: string, value: Uint8Array) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(name), val: xdr.ScVal.scvBytes(value) });
+          return bytes(xdr.ScVal.scvMap([part('authenticator_data', a.authenticatorData), part('client_data', a.clientData), part('signature', a.signature)]).toXDR());
+        };
+        return await signAuthEntryWithSigners(entry, [{ signer: { tag: 'External', values: [CHECKER, bytes(key)] }, signAuthDigest }], {
+          networkPassphrase: config.passphrase,
+          authDigestScheme: KNOWN_AUTH_DIGEST_SCHEMES[CODE]!,
+          contextRuleIds: Array.from({ length: callsIn(entry) }, () => OWNER_RULE),
+          // About eight minutes: long enough to touch a sensor, too short to be useful to anybody later.
+          expiration: sequence + 100,
+        });
       } catch (e) {
         throw plain(e);
       }

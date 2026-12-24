@@ -37,6 +37,12 @@ test('a fingerprint opens an account, sells, pays, survives a reload, signs out 
   const address = await page.getByRole('link', { name: /On Stellar/ }).getAttribute('href');
   expect(address).toMatch(/\/contract\/C[A-Z2-7]{55}$/);
   await page.getByRole('button', { name: 'Sign out' }).click();
+  // As on another device that shares the passkey: nothing of this browser's memory is left.
+  await page.evaluate(async () => {
+    localStorage.clear();
+    for (const { name } of await indexedDB.databases()) if (name) indexedDB.deleteDatabase(name);
+  });
+  await page.reload();
   await page.getByRole('button', { name: 'I already have a Leyden passkey' }).click();
   await expect(balance(page)).toHaveText(/^\$[1-9]/);
   await page.getByRole('button', { name: 'Your account' }).filter({ visible: true }).click();
