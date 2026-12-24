@@ -1,0 +1,216 @@
+.machine {
+  --face: var(--paper);
+  --face-2: #f4f7fa;
+  --face-3: #e6ecf2;
+  --edge: var(--ink);
+  --quiet: var(--line-strong);
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.machine.is-night {
+  --face: #223049;
+  --face-2: #1b273c;
+  --face-3: #141e30;
+  --edge: #dfe8f5;
+  --quiet: #62748f;
+}
+.machine * {
+  vector-effect: non-scaling-stroke;
+}
+.machine .floor circle {
+  fill: var(--quiet);
+  opacity: 0.5;
+}
+.machine .road {
+  fill: none;
+  stroke: var(--quiet);
+  stroke-width: 1.6;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.machine .road.is-live {
+  stroke: var(--dollar);
+  stroke-width: 4;
+  stroke-dasharray: 10 9;
+  animation: road 0.7s linear infinite;
+}
+.machine.is-night .road.is-live {
+  stroke: #7ea6ff;
+}
+.machine .road.is-back {
+  animation-direction: reverse;
+}
+.machine .road.is-spark {
+  stroke: var(--charge-deep);
+}
+.machine.is-night .road.is-spark,
+.machine.is-night .road.is-promise {
+  stroke: var(--charge);
+}
+.machine .road.is-secret {
+  stroke: var(--ok);
+}
+.machine.is-night .road.is-secret {
+  stroke: #3ddc8b;
+}
+.machine .road.is-wrong,
+.machine.is-night .road.is-wrong {
+  stroke: #ff7a6b;
+}
+@keyframes road {
+  to {
+    stroke-dashoffset: -19;
+  }
+}
+.machine .part {
+  stroke: var(--edge);
+  stroke-width: 1.35;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: opacity 0.4s var(--ease);
+}
+.machine .iso-top {
+  fill: var(--face);
+}
+.machine .iso-front {
+  fill: var(--face-2);
+}
+.machine .iso-side {
+  fill: var(--face-3);
+}
+.machine .is-dark .iso-top {
+  fill: #35445a;
+}
+.machine .is-dark .iso-front {
+  fill: #17202b;
+}
+.machine .is-dark .iso-side {
+  fill: #26333f;
+}
+.machine .part.is-hot > .iso-solid:first-child .iso-top {
+  fill: var(--charge);
+}
+.machine .part.is-hot > .iso-solid:first-child .iso-front {
+  fill: var(--charge-deep);
+}
+.machine .part.is-hot > .iso-solid:first-child .iso-side {
+  fill: #d9a900;
+}
+.machine .screen {
+  fill: #ffffff;
+}
+.machine .screen.is-paid {
+  fill: var(--ok);
+}
+.machine .screen.is-failed {
+  fill: var(--bad);
+}
+.machine .paid {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 5;
+}
+.machine .qr rect {
+  fill: #17202b;
+  stroke: none;
+}
+.machine .bar {
+  fill: #17202b;
+  stroke: none;
+}
+.machine .bar.is-soft {
+  fill: #9fb0c0;
+}
+.machine .key {
+  fill: var(--charge);
+}
+.machine .pad {
+  fill: #46566a;
+  stroke: none;
+}
+.machine .panel {
+  fill: none;
+  stroke: var(--quiet);
+}
+.machine .vent {
+  stroke: var(--quiet);
+}
+.machine .bolt {
+  fill: var(--charge);
+}
+.machine .bolt.is-off {
+  fill: var(--face-3);
+}
+.machine .led {
+  fill: #18a35c;
+  stroke: none;
+  animation: led 1.4s steps(2) infinite;
+}
+.machine .led.is-off {
+  fill: var(--quiet);
+  animation: none;
+}
+@keyframes led {
+  50% {
+    opacity: 0.35;
+  }
+}
+.machine .is-off {
+  opacity: 0.55;
+}
+.machine .glass {
+  fill: rgb(150 214 236 / 0.24);
+}
+.machine .glass-back {
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.55;
+}
+.machine .shine {
+  stroke: #fff;
+  stroke-width: 5;
+  opacity: 0.85;
+}
+.machine.is-night .shine {
+  opacity: 0.35;
+}
+.machine .rod {
+  stroke-width: 4;
+}
+.machine .knob {
+  fill: #e3a63a;
+}
+.machine .token circle {
+  fill: var(--charge);
+  stroke: #17202b;
+  stroke-width: 1.6;
+}
+.machine .token.is-secret circle {
+  fill: var(--ok);
+}
+.machine .token.is-wrong circle {
+  fill: var(--bad);
+}
+.machine .token .mark {
+  fill: #17202b;
+}
+.machine .token .tick {
+  fill: none;
+  stroke: #17202b;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.machine .token.is-secret .tick,
+.machine .token.is-wrong .tick {
+  stroke: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .machine .road.is-live,
+  .machine .led {
+    animation: none;
+  }
+}
