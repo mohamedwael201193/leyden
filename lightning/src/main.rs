@@ -1,9 +1,18 @@
 //! A small Lightning node with a local HTTP door.
 //!
 //! The provider program talks to it on 127.0.0.1. It can pay an invoice once, tell what happened
-//! to a payment, and show what it can still send. It never decides anything about dollars.
+//! to a payment, and show what it can still send. For receiving it makes an invoice for a hash that
+//! somebody else chose, holds the incoming payment, and claims it only with that hash's secret.
+//! It never decides anything about dollars.
 
-use std::{env, str::FromStr, sync::Arc, thread, time::Duration};
+use std::{
+    collections::HashMap,
+    env,
+    str::FromStr,
+    sync::{Arc, LazyLock, Mutex},
+    thread,
+    time::Duration,
+};
 
 use axum::{
     extract::{Path, Request, State},
@@ -20,15 +29,34 @@ use ldk_node::{
     lightning::{
         ln::{channelmanager::PaymentId, msgs::SocketAddress},
         routing::router::RouteParametersConfig,
+        types::payment::{PaymentHash, PaymentPreimage},
     },
     lightning_invoice::{Bolt11Invoice, Bolt11InvoiceDescription, Description},
     payment::{PaymentKind, PaymentStatus},
-    Builder, Node,
+    Builder, Event, Node,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 type App = Arc<Node>;
+
+/// An incoming payment that waits for its secret: what it holds, and the block after which it fails back.
+#[derive(Clone, Copy)]
+struct Held {
+    amount_msat: u64,
+    claim_deadline: Option<u32>,
+}
+
+/// Held payments by hash. The provider writes each one to its database as soon as it sees it.
+static HELD: LazyLock<Mutex<HashMap<[u8; 32], Held>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn held(hash: &[u8; 32]) -> Option<Held> {
+    HELD.lock().ok().and_then(|m| m.get(hash).copied())
+}
+
+fn bytes32(text: &str) -> Result<[u8; 32], Refusal> {
+    hex::decode(text.trim()).map_err(bad)?.try_into().map_err(|_| bad("need 32 bytes in hex"))
+}
 type Answer = Result<Json<Value>, Refusal>;
 
 struct Refusal(StatusCode, String);
@@ -235,10 +263,18 @@ fn look(n: &Node, id: &PaymentId) -> Result<Value, Refusal> {
     };
     Ok(match p.status {
         PaymentStatus::Succeeded => {
-            json!({ "status": "succeeded", "secret": secret, "fee_msat": p.fee_paid_msat })
+            json!({ "status": "succeeded", "secret": secret, "fee_msat": p.fee_paid_msat, "amount_msat": p.amount_msat })
         }
         PaymentStatus::Failed => json!({ "status": "failed" }),
-        PaymentStatus::Pending => json!({ "status": "pending" }),
+        PaymentStatus::Pending => match held(&id.0) {
+            Some(h) => json!({
+                "status": "held",
+                "amount_msat": h.amount_msat,
+                "claim_deadline": h.claim_deadline,
+                "height": n.status().current_best_block.height,
+            }),
+            None => json!({ "status": "pending" }),
+        },
     })
 }
 
@@ -271,8 +307,70 @@ async fn pay(State(node): State<App>, Json(p): Json<Pay>) -> Answer {
 }
 
 async fn payment(State(node): State<App>, Path(hash): Path<String>) -> Answer {
-    let id: [u8; 32] = hex::decode(hash).map_err(bad)?.try_into().map_err(|_| bad("need 32 bytes"))?;
+    let id = bytes32(&hash)?;
     on_node(node, move |n| look(n, &PaymentId(id)).map(Json)).await
+}
+
+#[derive(Deserialize)]
+struct NewHold {
+    hash: String,
+    msat: u64,
+    note: String,
+    expiry: u32,
+    /// Blocks that the last hop must leave us to claim. More blocks give the receiver more time.
+    final_blocks: u16,
+}
+
+/// An invoice for a hash whose secret only the receiver knows. A payment to it waits until we claim it.
+async fn hold(State(node): State<App>, Json(h): Json<NewHold>) -> Answer {
+    let hash = bytes32(&h.hash)?;
+    on_node(node, move |n| {
+        if n.payment(&PaymentId(hash)).map_err(busy)?.is_some() {
+            return Err(bad("this hash was already used"));
+        }
+        let note = Bolt11InvoiceDescription::Direct(Description::new(h.note).map_err(bad)?);
+        let made = n
+            .bolt11_payment()
+            .receive_for_hash_with_min_final_cltv_expiry_delta(h.msat, &note, h.expiry, PaymentHash(hash), h.final_blocks)
+            .map_err(busy)?;
+        Ok(Json(json!({ "invoice": made.to_string() })))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct Claim {
+    secret: String,
+}
+
+/// Takes a held payment with its secret. Asking twice is harmless.
+async fn claim(State(node): State<App>, Json(c): Json<Claim>) -> Answer {
+    let secret = bytes32(&c.secret)?;
+    on_node(node, move |n| {
+        let id = PaymentId(PaymentHash::from(PaymentPreimage(secret)).0);
+        let seen = look(n, &id)?;
+        if seen["status"] == "held" {
+            n.bolt11_payment().claim_for_id(id, PaymentPreimage(secret)).map_err(busy)?;
+            return Ok(Json(json!({ "status": "claiming" })));
+        }
+        Ok(Json(seen))
+    })
+    .await
+}
+
+/// Sends a held payment back to its payer.
+async fn fail(State(node): State<App>, Path(hash): Path<String>) -> Answer {
+    let id = PaymentId(bytes32(&hash)?);
+    on_node(node, move |n| {
+        if look(n, &id)?["status"] == "held" {
+            n.bolt11_payment().fail_for_id(id).map_err(busy)?;
+            if let Ok(mut m) = HELD.lock() {
+                m.remove(&id.0);
+            }
+        }
+        look(n, &id).map(Json)
+    })
+    .await
 }
 
 async fn guard(State(token): State<Arc<String>>, req: Request, next: Next) -> Response {
@@ -301,6 +399,20 @@ async fn main() {
     thread::spawn(move || loop {
         let event = events.wait_next_event();
         println!("event {}", format!("{event:?}").split([' ', '{']).next().unwrap_or(""));
+        if let Ok(mut m) = HELD.lock() {
+            match &event {
+                Event::PaymentClaimable { payment_hash, claimable_amount_msat, claim_deadline, .. } => {
+                    m.insert(payment_hash.0, Held { amount_msat: *claimable_amount_msat, claim_deadline: *claim_deadline });
+                }
+                Event::PaymentReceived { payment_hash, .. } => {
+                    m.remove(&payment_hash.0);
+                }
+                Event::PaymentFailed { payment_hash: Some(h), .. } => {
+                    m.remove(&h.0);
+                }
+                _ => {}
+            }
+        }
         if events.event_handled().is_err() {
             thread::sleep(Duration::from_secs(1));
         }
@@ -314,6 +426,9 @@ async fn main() {
         .route("/invoice", post(invoice))
         .route("/pay", post(pay))
         .route("/payment/{hash}", get(payment))
+        .route("/hold", post(hold))
+        .route("/claim", post(claim))
+        .route("/fail/{hash}", post(fail))
         .layer(middleware::from_fn_with_state(token, guard))
         .with_state(node.clone());
     let at = var("LN_HTTP").unwrap_or("127.0.0.1:9740".into());
