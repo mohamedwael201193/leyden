@@ -26,9 +26,11 @@ export function Purse({ small = false }: { small?: boolean }) {
   const w = useWallet();
   const [open, setOpen] = useState(false);
   if (!w.address || !w.kind) return small ? <span className="purse is-small">Test network</span> : null;
+  // The rolling digits are only for the eye, so the button says the balance itself.
+  const spoken = w.balance ? `Your account, $${(w.balance.usdc ?? 0).toFixed(2)}` : 'Your account';
   return (
     <>
-      <button type="button" className={`purse ${small ? 'is-small' : ''}`} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Your account">
+      <button type="button" className={`purse ${small ? 'is-small' : ''}`} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={spoken}>
         <img src="/logos/usdc.svg" alt="" width="30" height="30" />
         <span>
           <b>{w.balance ? <Dollars value={w.balance.usdc ?? 0} /> : <i className="purse__wait" aria-label="Reading the balance" />}</b>
