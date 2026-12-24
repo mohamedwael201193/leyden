@@ -296,7 +296,7 @@ export class Engine {
       if (!(await checkReceipt(secret, row.hash))) throw new NotYet("the node has no matching secret yet");
       const fee = known.fee_msat ?? null;
       const step: NewStep = { name: "shop_paid", secret, ...(fee === null ? {} : { routingFeeMsat: fee }) };
-      await this.#save(row, { state: "shop_paid", secret }, step);
+      await this.#save(row, { state: "shop_paid", secret, tookMs: clock.now() - row.seenMs }, step);
       return NOW;
     }
     const waited = clock.now() - (row.askedAt ?? 0) * 1000;
@@ -312,9 +312,8 @@ export class Engine {
 
   async #claimed(row: PaymentRow, tx: string | undefined): Promise<Next> {
     const fresh = await this.#fresh(row);
-    const tookMs = this.#p.clock.now() - row.seenMs;
     const step: NewStep = { name: "claimed", ...(tx === undefined ? {} : { tx }) };
-    await this.#save(fresh, { state: "claimed", tookMs, error: null }, step);
+    await this.#save(fresh, { state: "claimed", error: null }, step);
     return DONE;
   }
 
