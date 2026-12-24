@@ -1,0 +1,61 @@
+{
+  "network": "testnet",
+  "horizon": "https://horizon-testnet.stellar.org",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "contract": "CDXVI4WJ2ZOZGRMPJEUR6ZNEDY3NHJUSUZTYULUS4CZ2I2BQQE7SZBCD",
+  "release": "https://github.com/mohamedwael201193/leyden/releases/download/jar-v1.0.0_contracts_jar_jar_pkg1.0.0_cli30.1.0/jar_v1.0.0.wasm",
+  "payments": [
+    {
+      "what": "Paid a Lightning address that belongs to somebody else",
+      "ends": "paid",
+      "steps": [
+        ["lock", "4aea757bf9b46198627e32e896e3c9f25abf5f5513ed9d28b122ad84049e7f6d"],
+        ["accept", "cb92411d20fe78c07ff63b9488222524a364c6cbd00403aa8cf119ce9ad8c7b6"],
+        ["claim", "47382752b8f9297db03167d77b2aa4d586b523d32fce0c20fbf1c849d41c6dd0"]
+      ],
+      "lightning": "https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/684054e582e385eb5537ac41f19f0ffdfe5a9659ef2909619425074865c3856e"
+    },
+    {
+      "what": "Bought two flat whites from a shop with a public Lightning wallet",
+      "ends": "paid",
+      "steps": [
+        ["lock", "245a83d841c927ac69a713fe68284e912de50c82b799921462b10e367377da75"],
+        ["accept", "803388c7032962bb167d1cda501c36158bd7162961fe46eac4e9355be6f6e3d1"],
+        ["claim", "e439d0e90b24ac49157119cb372f8f849b1c2b879732970914c8a2c00c69179d"]
+      ]
+    },
+    {
+      "what": "The provider stayed silent, so the payer took the dollars back",
+      "ends": "returned",
+      "steps": [
+        ["lock", "300b681c49a7d8f76f378a4020ba607a8b0732be3a40250b9d6216b189e7b47c"],
+        ["refund", "726c279c5ec5c47d419cdad1e609449968b5345f33c2356cf74fc43cb1a52984"]
+      ]
+    },
+    {
+      "what": "Received a Lightning payment as dollars on Stellar, and the payer's own wallet service confirms it",
+      "ends": "paid",
+      "steps": [
+        ["lock", "014891b1ade98139e509e257f92f083c4b8abb19854ecd3a3c8cc2b69492408d"],
+        ["claim", "11556af3f795d5fcbd04c09d11ab63944ad44f32fef1e158ce440273b5e3b674"]
+      ],
+      "lightning": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2a89b-a081-7303-b3f2-3399faf946e0"
+    },
+    {
+      "what": "Received a Lightning payment as dollars on Stellar",
+      "ends": "paid",
+      "steps": [
+        ["lock", "d44beda456ba728f66c2742b7c0086e5eaa8f98cf62a8481ddf896f74f07f0f6"],
+        ["claim", "429c07eed3eef730fb462188f006feec9956387ef4aa262467aa24411ceb375e"]
+      ]
+    },
+    {
+      "what": "Nobody took the received dollars, so they went back",
+      "ends": "returned",
+      "steps": [
+        ["lock", "d3036b3ef3fe8102940c40a2c2e4201c8e6081148fe6cb47cdf5bdadecb24517"],
+        ["refund", "477403cbc876fcfb7121f9b16e65664f689be45d2046e6fad3f5a63d1f483c84"]
+      ]
+    }
+  ]
+}

@@ -12,6 +12,9 @@
     "build": "pnpm -r run build",
     "test": "pnpm --filter @leyden/pay run build && pnpm -r run test",
     "typecheck": "pnpm --filter @leyden/pay run build && pnpm -r run typecheck",
-    "lint": "pnpm -r run lint"
+    "lint": "pnpm -r run lint",
+    "verify": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/verify.ts",
+    "demo": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/e2e-testnet.ts",
+    "demo:receive": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/receive-testnet.ts"
   }
 }

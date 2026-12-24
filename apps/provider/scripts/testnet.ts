@@ -6,6 +6,9 @@ import type { xdr } from "@stellar/stellar-sdk";
 export const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 export const server = new rpc.Server(RPC_URL);
 export const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+/** The jar and the provider that are live now. Point both somewhere else to test your own. */
+export const JAR = process.env.JAR_CONTRACT ?? "CDXVI4WJ2ZOZGRMPJEUR6ZNEDY3NHJUSUZTYULUS4CZ2I2BQQE7SZBCD";
+export const PROVIDER_URL = process.env.PROVIDER_URL ?? "https://leyden-provider.onrender.com";
 export const link = (tx: string): string => `https://stellar.expert/explorer/testnet/tx/${tx}`;
 
 /** Asks the test network's faucet for XLM unless the account is already there. */
@@ -33,6 +36,12 @@ export async function send(key: Keypair, ...operations: xdr.Operation[]): Promis
 }
 
 export const trustUsdc = (): xdr.Operation => Operation.changeTrust({ asset: USDC });
+
+/** The market price, asked by this script itself. */
+export async function spotPrice(): Promise<string> {
+  const answer = (await (await fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot")).json()) as { data: { amount: string } };
+  return answer.data.amount;
+}
 
 /** A new payer with Circle's test USDC, bought with free XLM on the test network's own exchange. */
 export async function newPayer(xlm: string): Promise<{ key: Keypair; tx: string }> {

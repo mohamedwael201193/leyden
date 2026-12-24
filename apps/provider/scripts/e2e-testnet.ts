@@ -1,18 +1,17 @@
-// One whole payment against a running provider, exactly as a wallet would do it.
-//   PROVIDER_URL=http://localhost:8787 JAR_CONTRACT=C... node scripts/e2e-testnet.ts            pays the shop
-//   ... node scripts/e2e-testnet.ts --refund     the provider stays silent, the payer takes the dollars back
-//   ... node scripts/e2e-testnet.ts --closed     the "browser" closes after signing, the provider finds the lock
+// One whole payment on the test networks, exactly as a wallet would do it, with a new account made on the spot.
+//   pnpm demo                pays the demo shop
+//   pnpm demo --refund       the provider stays silent, the payer takes the dollars back after two minutes
+//   pnpm demo --closed       the "browser" closes after signing, the provider finds the lock by itself
+// Uses the live provider. PROVIDER_URL and JAR_CONTRACT point it to your own.
 import { checkQuote, checkReceipt, decodeInvoice, Jar, ProviderClient } from "@leyden/pay";
 import { Networks } from "@stellar/stellar-sdk";
-import { link, newPayer, RPC_URL, USDC } from "./testnet.ts";
+import { JAR, link, newPayer, PROVIDER_URL, RPC_URL, spotPrice, USDC } from "./testnet.ts";
 
-const contract = process.env.JAR_CONTRACT;
-if (!contract) throw new Error("Set JAR_CONTRACT to the jar's address");
-const provider = new ProviderClient(process.env.PROVIDER_URL ?? "http://localhost:8787");
+const provider = new ProviderClient(PROVIDER_URL);
 const jar = new Jar({
   rpcUrl: RPC_URL,
   networkPassphrase: Networks.TESTNET,
-  contract,
+  contract: JAR,
   token: USDC.contractId(Networks.TESTNET),
 });
 const refund = process.argv.includes("--refund");
@@ -30,9 +29,8 @@ const shop = await provider.shopInvoice({ stroops: String(Math.round(Number(doll
 const invoice = decodeInvoice(shop.invoice);
 console.log(`${shop.wallet} asks for ${invoice.msat ?? 0n} msat, hash ${invoice.hash}`);
 
-const spot = (await (await fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot")).json()) as { data: { amount: string } };
 const quote = refund ? await provider.rehearsal(shop.invoice) : await provider.quote(shop.invoice);
-const check = checkQuote(invoice, quote, spot.data.amount);
+const check = checkQuote(invoice, quote, await spotPrice());
 if (!check.ok) throw new Error(check.problems.map((p) => p.message).join(" "));
 console.log(`quote: ${Number(quote.stroops) / 1e7} USDC, ${check.percent}% above the market`);
 
