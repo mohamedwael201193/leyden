@@ -10,6 +10,7 @@ export interface Health {
   /** Null when everything needed for a payment works. */
   reason: string | null;
   canSendMsat: bigint;
+  canReceiveMsat: bigint;
   height: number | null;
   nodeId: string | null;
 }
@@ -32,8 +33,9 @@ export class HealthDesk {
         log("the Lightning node did not answer", { reason: reasonOf(e) });
         return null;
       });
-      if (!info) return { reason: "The Lightning node is not running.", canSendMsat: 0n, height: null, nodeId: null };
-      const seen = { canSendMsat: BigInt(info.can_send_msat), height: info.height, nodeId: info.node_id };
+      if (!info) return { reason: "The Lightning node is not running.", canSendMsat: 0n, canReceiveMsat: 0n, height: null, nodeId: null };
+      const canReceiveMsat = info.channels.filter((c) => c.usable).reduce((sum, c) => sum + BigInt(c.can_receive_msat ?? 0), 0n);
+      const seen = { canSendMsat: BigInt(info.can_send_msat), canReceiveMsat, height: info.height, nodeId: info.node_id };
       const age = seconds(clock.now()) - (info.synced_at ?? 0);
       if (!info.running || age > SYNC_SECONDS) {
         return { ...seen, reason: "The Lightning node is still catching up with Bitcoin." };
@@ -77,7 +79,9 @@ export async function readStatus(config: Config, health: HealthDesk, prices: Pri
     provider: stellar.key.publicKey(),
     token: stellar.token,
     canSendSats: Number(now.canSendMsat / 1000n),
+    canReceiveSats: Number(now.canReceiveMsat / 1000n),
     height: now.height,
+    nodeId: now.nodeId,
     price: fresh,
     limits: {
       minStroops: String(limits.minStroops),

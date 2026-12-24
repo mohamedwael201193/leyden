@@ -13,6 +13,28 @@ export interface Seen {
   /** What the lock holds, when the event says it. */
   amount?: bigint;
 }
+/** The dollars that the provider puts in the jar for a receiver. */
+export interface LockOrder {
+  payee: string;
+  hash: string;
+  stroops: string;
+  acceptBy: number;
+  refundAt: number;
+}
+
+/** What the receiving side needs from the ledger. */
+export interface ReceiveLedger {
+  readLock(hash: string): Promise<Lock | null>;
+  now(): Promise<number>;
+  lockFor(order: LockOrder, remember: Remember): Promise<string>;
+  /** The way back after the receiver's time ran out. Anyone may send it. */
+  refund(hash: string, remember: Remember): Promise<string>;
+  landed(tx: string): Promise<boolean>;
+  /** The secret that opened a lock for this payee, read from the ledger's event. */
+  secretOf(hash: string, payee: string, since: number): Promise<{ secret: string; tx: string } | null>;
+  /** Our own balance of the token, in stroops. */
+  balance(): Promise<bigint>;
+}
 /** Called with the transaction's hash after signing and before sending. */
 export type Remember = (tx: string) => Promise<void>;
 
@@ -42,7 +64,7 @@ const SCAN_LEDGERS = 10_000;
 /** Ledgers close about every five seconds. Four leaves some room. */
 const LEDGER_SECONDS = 4;
 
-export class Chain implements Ledger {
+export class Chain implements Ledger, ReceiveLedger {
   readonly #config: ChainConfig;
   readonly #server: rpc.Server;
   readonly #jar: Jar;
@@ -94,19 +116,76 @@ export class Chain implements Ledger {
     return this.#line.waiting;
   }
 
+  now(): Promise<number> {
+    return this.#jar.now();
+  }
+
+  lockFor(order: LockOrder, remember: Remember): Promise<string> {
+    const { contract, token } = this.#config;
+    const operation = this.#contract.call(
+      "lock",
+      new Address(this.#us).toScVal(),
+      new Address(order.payee).toScVal(),
+      new Address(token).toScVal(),
+      nativeToScVal(BigInt(order.stroops), { type: "i128" }),
+      hashArg(order.hash),
+      nativeToScVal(BigInt(order.acceptBy), { type: "u64" }),
+      nativeToScVal(BigInt(order.refundAt), { type: "u64" }),
+    );
+    // Only this exact transfer of our own token may be signed for.
+    const permission = { contract, function: "lock", inside: [{ contract: token, function: "transfer" }] };
+    return this.#line.add(true, () => this.#sign(operation, permission, remember));
+  }
+
+  refund(hash: string, remember: Remember): Promise<string> {
+    return this.#line.add(false, () => this.#sign(this.#contract.call("refund", hashArg(hash)), null, remember));
+  }
+
+  async secretOf(hash: string, payee: string, since: number): Promise<{ secret: string; tx: string } | null> {
+    const event = await this.#find("claimed", hash, since, payee);
+    if (!event) return null;
+    const data: unknown = scValToNative(event.value) as unknown;
+    const secret = typeof data === "object" && data !== null && "secret" in data ? data.secret : null;
+    if (!(secret instanceof Uint8Array)) return null;
+    return { secret: toHex(secret), tx: event.txHash };
+  }
+
+  async balance(): Promise<bigint> {
+    const value = await this.#view("balance", new Address(this.#us).toScVal());
+    return typeof value === "bigint" ? value : 0n;
+  }
+
+  async #sign(operation: ReturnType<Contract["call"]>, permission: Parameters<typeof prepareCall>[1]["permission"], remember: Remember): Promise<string> {
+    const tx = await prepareCall(this.#server, {
+      source: await this.#server.getAccount(this.#us),
+      operation,
+      networkPassphrase: this.#config.passphrase,
+      validUntil: (await this.#jar.now()) + VALID_SECONDS,
+      permission,
+    });
+    tx.sign(this.#config.key);
+    await remember(toHex(tx.hash()));
+    return sendAndWait(this.#server, tx);
+  }
+
   async landed(tx: string): Promise<boolean> {
     return (await this.#server.getTransaction(tx)).status === rpc.Api.GetTransactionStatus.SUCCESS;
   }
 
   async findEvent(event: JarEvent, hash: string, since: number): Promise<Seen | null> {
+    const found = await this.#find(event, hash, since, this.#us);
+    return found ? this.#seen(found) : null;
+  }
+
+  async #find(event: JarEvent, hash: string, since: number, payee: string): Promise<rpc.Api.EventResponse | null> {
     const { latestLedger, oldestLedger } = await this.#server.getHealth();
     const age = Math.max(0, Math.floor(Date.now() / 1000) - since);
     let from = Math.max(oldestLedger + 10, latestLedger - Math.ceil(age / LEDGER_SECONDS) - 20);
-    const filters = [this.#filter(event, hashArg(hash).toXdr("base64"))];
+    const filters = [this.#filter(event, hashArg(hash).toXdr("base64"), payee)];
     for (; from <= latestLedger; from += SCAN_LEDGERS) {
       const page = await this.#server.getEvents({ filters, startLedger: from, limit: 1 });
       const [first] = page.events;
-      if (first) return this.#seen(first);
+      if (first) return first;
     }
     return null;
   }
@@ -135,10 +214,10 @@ export class Chain implements Ledger {
     return this.#server.getEvents({ filters, startLedger, limit: PAGE });
   }
 
-  #filter(event: JarEvent, hash: string): rpc.Api.EventFilter {
+  #filter(event: JarEvent, hash: string, payee = this.#us): rpc.Api.EventFilter {
     const name = nativeToScVal(event, { type: "symbol" }).toXdr("base64");
-    const us = new Address(this.#us).toScVal().toXdr("base64");
-    return { type: "contract", contractIds: [this.#config.contract], topics: [[name, us, hash]] };
+    const who = new Address(payee).toScVal().toXdr("base64");
+    return { type: "contract", contractIds: [this.#config.contract], topics: [[name, who, hash]] };
   }
 
   #seen(e: rpc.Api.EventResponse): Seen {

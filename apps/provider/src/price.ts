@@ -95,3 +95,10 @@ export function toStroops(msat: bigint, usdPerBtc: string, feeBps: number): { st
 }
 
 export const toSats = (stroops: bigint, usdPerBtc: string): bigint => (stroops * 1000n) / cents(usdPerBtc);
+
+/** What a Lightning wallet sends so that the receiver gets `stroops`. Rounds up, so dust never costs the provider. */
+export function toSatsFor(stroops: bigint, usdPerBtc: string, feeBps: number): { sats: bigint; feeStroops: bigint } {
+  const feeStroops = upward(stroops * BigInt(feeBps), 10_000n);
+  // (stroops + fee) / 1e7 dollars, at cents / 100 dollars per bitcoin, times 1e8 sats
+  return { sats: upward((stroops + feeStroops) * 1000n, cents(usdPerBtc)), feeStroops };
+}

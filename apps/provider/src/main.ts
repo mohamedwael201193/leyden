@@ -4,6 +4,7 @@ import { readConfig } from "./config.ts";
 import { postgres, sqlite } from "./databases.ts";
 import { Engine } from "./engine.ts";
 import { HealthDesk } from "./health.ts";
+import { Receiver } from "./inbound.ts";
 import { buildHttp } from "./http.ts";
 import { NodeDoor } from "./node.ts";
 import { PriceDesk } from "./price.ts";
@@ -41,11 +42,33 @@ async function main(): Promise<void> {
       maxOpenStroops: limits.maxOpenStroops,
     },
   });
+  const receiver = new Receiver({
+    store,
+    ledger,
+    node,
+    prices,
+    clock,
+    log,
+    config: {
+      provider: stellar.key.publicKey(),
+      contract: stellar.contract,
+      token: stellar.token,
+      minStroops: limits.minStroops,
+      maxStroops: limits.maxStroops,
+      maxOpenStroops: limits.maxOpenStroops,
+      feeBps: limits.feeBps,
+      windowSeconds: config.receive.windowSeconds,
+      invoiceSeconds: config.receive.invoiceSeconds,
+      finalBlocks: config.receive.finalBlocks,
+      blockSeconds: lightning.blockSeconds,
+    },
+  });
   const scanner = new Scanner({ feed: ledger, store, engine, clock, log });
   const shop = new Shop(config, prices, log);
-  const http = await buildHttp({ config, store, ledger, node, engine, health, prices, shop, clock, log });
+  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, clock, log });
 
   const open = await engine.resume();
+  const receiving = await receiver.resume();
   scanner.start();
   await http.listen({ host: config.host, port: config.port });
   log("the provider is running", {
@@ -56,6 +79,7 @@ async function main(): Promise<void> {
     contract: stellar.contract,
     feeBps: limits.feeBps,
     continued: open,
+    receiving,
   });
 
   let stopping = false;
@@ -65,7 +89,7 @@ async function main(): Promise<void> {
     log("stopping", { signal });
     // The node stops after the workers, because their current step may still need its answer.
     await http.close();
-    await Promise.all([scanner.stop(), engine.stop()]);
+    await Promise.all([scanner.stop(), engine.stop(), receiver.stop()]);
     await child?.stop();
     await store.close();
     process.exit(0);

@@ -11,12 +11,13 @@ const TESTNET_RPC = "https://soroban-testnet.stellar.org";
 
 /** What each Lightning network is called in an invoice, how fast its blocks come and how long we wait. */
 const LIGHTNING = {
-  mainnet: { invoice: "mainnet", node: "bitcoin", blockSeconds: 600, maxBlocks: 144 },
+  mainnet: { invoice: "mainnet", node: "bitcoin", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72 },
   // 288 blocks of 30 seconds: a held payment ends within 2.4 hours. A real route here needs about 160.
-  mutinynet: { invoice: "signet", node: "signet", blockSeconds: 30, maxBlocks: 288 },
-  signet: { invoice: "signet", node: "signet", blockSeconds: 600, maxBlocks: 144 },
-  testnet: { invoice: "testnet", node: "testnet", blockSeconds: 600, maxBlocks: 144 },
-  regtest: { invoice: "regtest", node: "regtest", blockSeconds: 600, maxBlocks: 144 },
+  // A held incoming payment lasts at least `finalBlocks`: 144 here is 72 minutes.
+  mutinynet: { invoice: "signet", node: "signet", blockSeconds: 30, maxBlocks: 288, finalBlocks: 144 },
+  signet: { invoice: "signet", node: "signet", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72 },
+  testnet: { invoice: "testnet", node: "testnet", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72 },
+  regtest: { invoice: "regtest", node: "regtest", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72 },
 } as const;
 
 const whole = (fallback: number): z.ZodDefault<z.ZodCoercedNumber> => z.coerce.number().int().nonnegative().default(fallback);
@@ -56,6 +57,11 @@ const Env = z.object({
   ACCEPT_SECONDS: whole(120),
   REFUND_SECONDS: whole(172_800),
 
+  /** After the dollars are in the jar, the receiver has this long to take them. */
+  RECEIVE_WINDOW_SECONDS: whole(300),
+  RECEIVE_INVOICE_SECONDS: whole(600),
+  RECEIVE_FINAL_BLOCKS: whole(0),
+
   SHOP_MINT_URL: url.default("https://cashu.mutinynet.com"),
   SHOP_LN_URL: url.optional(),
   SHOP_LN_TOKEN: z.string().optional(),
@@ -89,6 +95,7 @@ export function readConfig(env: Record<string, string | undefined>) {
   const blockSeconds = e.LN_BLOCK_SECONDS || line.blockSeconds;
   const maxBlocks = e.LN_MAX_BLOCKS || line.maxBlocks;
   const paymentRoom = roomFor(maxBlocks, blockSeconds);
+  const finalBlocks = e.RECEIVE_FINAL_BLOCKS || line.finalBlocks;
 
   // Real dollars for worthless test bitcoin, or the reverse, would cheat one side.
   check((stellar === "mainnet") === (e.LIGHTNING === "mainnet"), "STELLAR_NETWORK and LIGHTNING must both be mainnet or both be test networks");
@@ -96,6 +103,10 @@ export function readConfig(env: Record<string, string | undefined>) {
   check(e.REFUND_SECONDS <= 7 * 86_400, "REFUND_SECONDS cannot be more than seven days");
   check(e.ACCEPT_SECONDS >= 60 && e.ACCEPT_SECONDS <= 3600, "ACCEPT_SECONDS must be between 60 and 3600");
   check(e.MIN_STROOPS > 0 && e.MIN_STROOPS <= e.MAX_STROOPS, "MIN_STROOPS must be above zero and below MAX_STROOPS");
+  check(e.RECEIVE_WINDOW_SECONDS >= 60 && e.RECEIVE_WINDOW_SECONDS <= 1800, "RECEIVE_WINDOW_SECONDS must be between 60 and 1800");
+  check(e.RECEIVE_INVOICE_SECONDS >= 120 && e.RECEIVE_INVOICE_SECONDS <= 3600, "RECEIVE_INVOICE_SECONDS must be between 120 and 3600");
+  // Half the blocks, in case they come fast, must still cover the receiver's time and ten minutes more.
+  check((finalBlocks * blockSeconds) / 2 >= e.RECEIVE_WINDOW_SECONDS + 600, "RECEIVE_FINAL_BLOCKS is too short for RECEIVE_WINDOW_SECONDS");
   check(e.MAX_OPEN_STROOPS >= e.MAX_STROOPS, "MAX_OPEN_STROOPS must be at least MAX_STROOPS");
   check(e.SHOP_LN_URL === undefined || e.SHOP_LN_TOKEN !== undefined, "SHOP_LN_URL needs SHOP_LN_TOKEN");
 
@@ -124,7 +135,13 @@ export function readConfig(env: Record<string, string | undefined>) {
       token: e.LN_TOKEN,
       maxBlocks,
       paymentRoom,
+      blockSeconds,
       binary: e.LN_BIN,
+    },
+    receive: {
+      windowSeconds: e.RECEIVE_WINDOW_SECONDS,
+      invoiceSeconds: e.RECEIVE_INVOICE_SECONDS,
+      finalBlocks,
     },
     limits: {
       minStroops: e.MIN_STROOPS,

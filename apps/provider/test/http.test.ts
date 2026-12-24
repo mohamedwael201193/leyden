@@ -13,6 +13,7 @@ import { Scanner } from "../src/scanner.ts";
 import { Shop } from "../src/shop.ts";
 import { Engine } from "../src/engine.ts";
 import { makeWorld, sha } from "./fakes.ts";
+import { makeReceiving } from "./receiving.ts";
 import type { World } from "./fakes.ts";
 import { shopNodeId, writeInvoice } from "./invoice.ts";
 
@@ -55,7 +56,8 @@ beforeEach(async () => {
     config: { ...w.parts.config, provider: config.stellar.key.publicKey(), token: config.stellar.token },
   });
   const shop = new Shop(config, priceDesk, log);
-  app = await buildHttp({ config, store, ledger, node, engine, health, prices: priceDesk, shop, clock, log });
+  const { receiver } = makeReceiving(store, clock, { provider: config.stellar.key.publicKey(), token: config.stellar.token });
+  app = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices: priceDesk, shop, clock, log });
 });
 afterEach(() => app.close());
 
@@ -253,4 +255,16 @@ test("quotes have a limit for each visitor", async () => {
   expect(codes.slice(0, 20).every((c) => c === 400)).toBe(true);
   expect(codes[20]).toBe(429);
   expect((await post("/api/quote", { invoice: "x" })).body.error).toBe("too_many_requests");
+});
+
+test("receiving: an offer for the receiver's hash, then its receipt", async () => {
+  const hash = sha("22".repeat(32));
+  const payee = Keypair.random().publicKey();
+  const { status, body } = await post("/api/receive", { hash, stroops: "100000000", payee });
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ hash, sats: 20_868, stroops: "100000000", payee, windowSeconds: 300 });
+  const receipt = await app.inject({ method: "GET", url: `/api/receive/${hash}` });
+  expect(receipt.json()).toMatchObject({ hash, state: "invoiced", payee, takeBy: null });
+  expect((await post("/api/receive", { hash, stroops: "100000000", payee })).body).toMatchObject({ error: "already_used" });
+  expect((await post("/api/receive", { hash: "zz", stroops: "1", payee })).status).toBe(400);
 });

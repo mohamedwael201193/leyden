@@ -1,15 +1,17 @@
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
-import { isFinal, PayRequestSchema, QuoteRequestSchema, ShopRequestSchema } from "@leyden/pay";
+import { isFinal, isReceiptFinal, PayRequestSchema, QuoteRequestSchema, ReceiveRequestSchema, ShopRequestSchema } from "@leyden/pay";
 import type { ErrorCode, Payment } from "@leyden/pay";
 import Fastify from "fastify";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { once } from "node:events";
 import { Readable } from "node:stream";
 import { z } from "zod";
 import type { Config } from "./config.ts";
 import { turnedAway } from "./engine.ts";
 import type { Engine } from "./engine.ts";
+import { receiptView } from "./inbound.ts";
+import type { Receiver } from "./inbound.ts";
 import { readStatus } from "./health.ts";
 import type { HealthDesk } from "./health.ts";
 import type { PriceDesk } from "./price.ts";
@@ -24,6 +26,7 @@ export interface HttpParts extends QuoteParts {
   config: Config;
   store: Store;
   engine: Engine;
+  receiver: Receiver;
   health: HealthDesk;
   prices: PriceDesk;
   shop: Shop;
@@ -165,13 +168,19 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
 
   let streams = 0;
   const streamsFrom = new Map<string, number>();
-  app.get("/api/payments/:hash/stream", async (request, reply) => {
-    const { hash } = parse(Hash, request.params);
+  /** One view that follows a payment or a receipt until it is finished. The app reconnects by itself. */
+  async function follow(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    hash: string,
+    changes: Engine["changes"],
+    look: () => Promise<{ value: unknown; final: boolean; idle: boolean } | null>,
+  ) {
     const address = request.ip;
     if (streams >= MAX_STREAMS || (streamsFrom.get(address) ?? 0) >= MAX_STREAMS_PER_ADDRESS) {
       throw new Refusal("too_many_requests", "Too many open views. Close a few and try again.");
     }
-    if (!(await find(hash))) throw missing();
+    if (!(await look())) throw missing();
     streams++;
     streamsFrom.set(address, (streamsFrom.get(address) ?? 0) + 1);
     const gone = new AbortController();
@@ -186,17 +195,16 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     async function* events(): AsyncGenerator<string> {
       let last = "";
       while (!gone.signal.aborted && !life.aborted) {
-        const payment = await find(hash);
-        const idle = payment?.state === "quoted" && clock.now() / 1000 > (await quoteEnd(hash));
+        const seen = await look();
         // Listen before waiting, so a change is not missed. The regular look also covers changes made
         // by another copy of this program.
-        const wait = AbortSignal.timeout(idle ? IDLE_LOOK_MS : STREAM_LOOK_MS);
-        const change = once(engine.changes, hash, { signal: AbortSignal.any([gone.signal, life, wait]) });
+        const wait = AbortSignal.timeout(seen?.idle ? IDLE_LOOK_MS : STREAM_LOOK_MS);
+        const change = once(changes, hash, { signal: AbortSignal.any([gone.signal, life, wait]) });
         change.catch(() => undefined);
-        const text = JSON.stringify(payment);
+        const text = JSON.stringify(seen?.value ?? null);
         yield text === last ? ": still here\n\n" : `data: ${text}\n\n`;
         last = text;
-        if (!payment || isFinal(payment.state)) return;
+        if (!seen || seen.final) return;
         await change.catch(() => undefined);
       }
     }
@@ -205,6 +213,38 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
       .header("cache-control", "no-cache, no-transform")
       .header("x-accel-buffering", "no")
       .send(Readable.from(events(), { objectMode: false }));
+  }
+
+  app.get("/api/payments/:hash/stream", async (request, reply) => {
+    const { hash } = parse(Hash, request.params);
+    return follow(request, reply, hash, engine.changes, async () => {
+      const payment = await find(hash);
+      if (!payment) return null;
+      const idle = payment.state === "quoted" && clock.now() / 1000 > (await quoteEnd(hash));
+      return { value: payment, final: isFinal(payment.state), idle };
+    });
+  });
+
+  app.post("/api/receive", perMinute(10), (request) => parts.receiver.offer(parse(ReceiveRequestSchema, request.body)));
+
+  async function findReceipt(hash: string) {
+    const row = await store.receipt(hash);
+    if (row && !isReceiptFinal(row.state)) parts.receiver.start(row.hash);
+    return row ? receiptView(row) : null;
+  }
+
+  app.get("/api/receive/:hash", async (request) => {
+    const receipt = await findReceipt(parse(Hash, request.params).hash);
+    if (!receipt) throw missing();
+    return receipt;
+  });
+
+  app.get("/api/receive/:hash/stream", async (request, reply) => {
+    const { hash } = parse(Hash, request.params);
+    return follow(request, reply, hash, parts.receiver.changes, async () => {
+      const receipt = await findReceipt(hash);
+      return receipt ? { value: receipt, final: isReceiptFinal(receipt.state), idle: false } : null;
+    });
   });
 
   app.post("/api/shop/invoice", perMinute(10), (request) => parts.shop.invoice(parse(ShopRequestSchema, request.body)));

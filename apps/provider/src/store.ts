@@ -1,6 +1,6 @@
 // Everything the provider must remember. One implementation speaks to SQLite and to Postgres.
-import type { PaymentState, Quote, Step } from "@leyden/pay";
-import { isFinal } from "@leyden/pay";
+import type { PaymentState, Quote, ReceiptState, ReceiptStep, Step } from "@leyden/pay";
+import { isFinal, isReceiptFinal } from "@leyden/pay";
 
 export interface QuoteRow extends Quote {
   silent: boolean;
@@ -46,6 +46,38 @@ export interface PaymentRow {
   version: number;
 }
 
+/** One payment from a Lightning wallet to a receiver's Stellar account. */
+export interface ReceiptRow {
+  hash: string;
+  payee: string;
+  invoice: string;
+  /** What the invoice asks for, and what really arrived. */
+  msat: string;
+  heldMsat: string | null;
+  sats: number;
+  /** What the receiver gets in the jar, and the fee inside the sats. */
+  stroops: string;
+  feeStroops: string;
+  usdPerBtc: string;
+  invoiceExpiresAt: number;
+  windowSeconds: number;
+  state: ReceiptState;
+  /** The block after which the held Lightning payment fails back by itself. */
+  claimDeadline: number | null;
+  /** The last moment for the receiver to take the dollars, once they are in the jar. */
+  takeBy: number | null;
+  /** Our last transaction, written before it is sent. */
+  sent: { call: "lock" | "refund"; tx: string; at: number } | null;
+  secret: string | null;
+  steps: ReceiptStep[];
+  error: string | null;
+  /** The receiver while this receipt is open. The database allows each receiver once. */
+  slot: string | null;
+  createdAt: number;
+  updatedAt: number;
+  version: number;
+}
+
 export interface Totals {
   paid: number;
   returned: number;
@@ -75,6 +107,14 @@ export interface Store {
   totals(): Promise<Totals>;
   note(name: string): Promise<string | null>;
   setNote(name: string, value: string): Promise<void>;
+  /** "busy" when the receiver already has an open receipt. */
+  addReceipt(row: ReceiptRow): Promise<"added" | "known" | "busy">;
+  receipt(hash: string): Promise<ReceiptRow | null>;
+  /** Saves only if nobody saved in between, otherwise throws a StaleRow. */
+  saveReceipt(row: ReceiptRow): Promise<ReceiptRow>;
+  openReceipts(): Promise<string[]>;
+  /** Stroops that open receipts have in the jar or are about to put there. */
+  receiptStroops(): Promise<bigint>;
   close(): Promise<void>;
 }
 
@@ -112,6 +152,10 @@ const TABLES = [
     took_ms BIGINT, updated_at BIGINT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS provider_payments_state ON provider_payments (state, updated_at)`,
   `CREATE TABLE IF NOT EXISTS provider_notes (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS provider_receipts (
+    hash TEXT PRIMARY KEY, slot TEXT UNIQUE, state TEXT NOT NULL, stroops BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS provider_receipts_state ON provider_receipts (state, updated_at)`,
 ];
 
 const text = (v: unknown): string => (typeof v === "string" ? v : String(v));
@@ -229,6 +273,45 @@ export class SqlStore implements Store {
   async setNote(name: string, value: string): Promise<void> {
     const sql = "INSERT INTO provider_notes (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = $2";
     await this.#db.run(sql, [name, value]);
+  }
+
+  async addReceipt(r: ReceiptRow): Promise<"added" | "known" | "busy"> {
+    const added = await this.#db.run(
+      `INSERT INTO provider_receipts (hash, slot, state, stroops, updated_at, version, body)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+      [r.hash, r.slot, r.state, r.stroops, r.updatedAt, r.version, JSON.stringify(r)],
+    );
+    if (added === 1) return "added";
+    return (await this.receipt(r.hash)) ? "known" : "busy";
+  }
+
+  async receipt(hash: string): Promise<ReceiptRow | null> {
+    const [row] = await this.#db.all("SELECT body FROM provider_receipts WHERE hash = $1", [hash]);
+    return body(row) as ReceiptRow | null;
+  }
+
+  async saveReceipt(r: ReceiptRow): Promise<ReceiptRow> {
+    const next: ReceiptRow = { ...r, version: r.version + 1, slot: isReceiptFinal(r.state) ? null : r.slot };
+    const saved = await this.#db.run(
+      `UPDATE provider_receipts SET slot = $2, state = $3, stroops = $4, updated_at = $5, version = $6, body = $7
+       WHERE hash = $1 AND version = $8`,
+      [next.hash, next.slot, next.state, next.stroops, next.updatedAt, next.version, JSON.stringify(next), r.version],
+    );
+    if (saved !== 1) throw new StaleRow("another writer changed this receipt");
+    return next;
+  }
+
+  async openReceipts(): Promise<string[]> {
+    const sql = `SELECT hash FROM provider_receipts
+      WHERE state NOT IN ('settled', 'returned', 'expired', 'failed') ORDER BY updated_at`;
+    return (await this.#db.all(sql)).map((r) => text(r.hash));
+  }
+
+  async receiptStroops(): Promise<bigint> {
+    const [row] = await this.#db.all(
+      "SELECT COALESCE(SUM(stroops), 0) AS open FROM provider_receipts WHERE state IN ('held', 'locked', 'opened', 'returning')",
+    );
+    return BigInt(text(row?.open ?? 0));
   }
 
   close(): Promise<void> {
