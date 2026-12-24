@@ -74,6 +74,9 @@ export const StatusSchema = z.object({
   token: contract,
   canSendSats: z.number().int().nonnegative(),
   height: z.number().int().nonnegative().nullable(),
+  /** The provider's Lightning node, so a receiver can check whose invoice it gets. */
+  nodeId: z.string().nullable().optional(),
+  canReceiveSats: z.number().int().nonnegative().optional(),
   price: z.object({ usdPerBtc: dollars, sources: z.array(z.string()), at: seconds }).nullable(),
   limits: z.object({
     minStroops: stroops,

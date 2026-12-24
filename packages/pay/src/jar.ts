@@ -142,6 +142,22 @@ export class Jar {
     return this.#send(signedXdr);
   }
 
+  /** Opens a lock with its secret. The dollars go to the lock's payee, whoever sends it. */
+  async claim(secret: string, caller: string): Promise<Unsigned> {
+    const transaction = await prepareCall(this.server, {
+      source: await this.#account(caller),
+      operation: this.#contract.call("claim", hashArg(secret)),
+      networkPassphrase: this.#config.networkPassphrase,
+      validUntil: (await this.now()) + SIGNING_SECONDS,
+      permission: null,
+    });
+    return { transaction, xdr: transaction.toXdr() };
+  }
+
+  async sendClaim(signedXdr: string): Promise<string> {
+    return this.#send(signedXdr);
+  }
+
   async #send(signedXdr: string): Promise<string> {
     const tx = TransactionBuilder.fromXdr(signedXdr, this.#config.networkPassphrase);
     if (!("timeBounds" in tx)) throw new LedgerError("refused", "This kind of transaction is not supported.");

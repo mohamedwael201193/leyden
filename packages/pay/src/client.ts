@@ -10,6 +10,8 @@ import {
   StatusSchema,
 } from "./schemas.ts";
 import type { ErrorCode, Payment, Quote, ShopInvoice, ShopRequest, Status } from "./schemas.ts";
+import { isReceiptFinal, OfferSchema, ReceiptSchema } from "./receive.ts";
+import type { Offer, Receipt, ReceiveRequest } from "./receive.ts";
 
 export class ProviderError extends Error {
   readonly code: ErrorCode | "unreachable" | "bad_answer";
@@ -91,11 +93,28 @@ export class ProviderClient {
     return ShopCheckSchema.parse(await answer.json()).state !== "UNPAID";
   }
 
+  /** Asks for a Lightning invoice that pays the receiver in dollars. Only the secret's hash is sent. */
+  receive(request: ReceiveRequest): Promise<Offer> {
+    return this.#ask(OfferSchema, "/api/receive", request);
+  }
+  receipt(hash: string): Promise<Receipt> {
+    return this.#ask(ReceiptSchema, `/api/receive/${hash}`);
+  }
+
   /** Yields the payment each time it changes and ends when it is finished. Reconnects by itself. */
-  async *follow(hash: string, signal?: AbortSignal): AsyncGenerator<Payment> {
+  follow(hash: string, signal?: AbortSignal): AsyncGenerator<Payment> {
+    return this.#follow(`/api/payments/${hash}/stream`, PaymentSchema, (p) => isFinal(p.state), signal);
+  }
+
+  /** The same for a receipt. */
+  followReceipt(hash: string, signal?: AbortSignal): AsyncGenerator<Receipt> {
+    return this.#follow(`/api/receive/${hash}/stream`, ReceiptSchema, (r) => isReceiptFinal(r.state), signal);
+  }
+
+  async *#follow<T>(path: string, schema: z.ZodType<T>, done: (value: T) => boolean, signal?: AbortSignal): AsyncGenerator<T> {
     let last = "";
     for (let wait = 500; !signal?.aborted; wait = Math.min(wait * 2, 10_000)) {
-      const answer = await fetch(`${this.#base}/api/payments/${hash}/stream`, {
+      const answer = await fetch(this.#base + path, {
         headers: { accept: "text/event-stream" },
         ...(signal ? { signal } : {}),
       }).catch(() => null);
@@ -106,18 +125,18 @@ export class ProviderClient {
             wait = 500;
             if (text === last) continue;
             last = text;
-            const payment = PaymentSchema.parse(JSON.parse(text));
-            yield payment;
-            if (isFinal(payment.state)) return;
+            const value = schema.parse(JSON.parse(text));
+            yield value;
+            if (done(value)) return;
           }
         } catch (e) {
-          // A dropped line is normal. An unreadable payment is not.
+          // A dropped line is normal. An unreadable answer is not.
           if (e instanceof SyntaxError || (e instanceof Error && e.name === "ZodError")) {
             throw new ProviderError("bad_answer", "The provider gave an answer that we cannot read.");
           }
         }
       }
-      await new Promise((done) => setTimeout(done, wait));
+      await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
 
