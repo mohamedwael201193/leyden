@@ -992,6 +992,93 @@ span.purse.is-small {
 .till__paid h2 {
   font-size: 76px;
 }
+.till__note {
+  font-weight: 600;
+}
+.till__code > p,
+.till__code .demo-pay {
+  max-width: 34ch;
+}
+.till__code .demo-pay .small {
+  color: #c9d3dc;
+}
+.till__code .ring {
+  color: #fff;
+}
+.till-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 430px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.till-desk .till {
+  margin: 0;
+}
+.till-wallet {
+  max-width: 640px;
+}
+.demo-pay {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.till__code .demo-pay {
+  justify-items: center;
+}
+.paste--one > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sales {
+  display: grid;
+  gap: 18px;
+}
+.sales header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+}
+.sales__sum {
+  font: 800 48px/1 var(--display);
+  letter-spacing: -0.03em;
+}
+.sales ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sales li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 52px;
+  border-top: 1px solid var(--line);
+}
+.sales li b {
+  font: 750 20px/1 var(--display);
+}
+.sales .btn {
+  justify-self: start;
+}
+@media (max-width: 920px) {
+  .till-desk {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .till-desk .sales {
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .sales li {
+    grid-template-columns: 1fr auto auto;
+  }
+  .sales__sats {
+    display: none;
+  }
+}
 .till__paid p {
   font: 700 30px/1 var(--display);
 }
@@ -1336,4 +1423,13 @@ span.purse.is-small {
   .ask {
     flex-wrap: wrap;
   }
+}
+.till .count circle {
+  stroke: #41525f;
+}
+.till .count .is-left {
+  stroke: var(--charge);
+}
+.till .count b {
+  font-size: 15px;
 }

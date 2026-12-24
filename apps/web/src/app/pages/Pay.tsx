@@ -8,6 +8,7 @@ import { txLink } from '../../lib/config';
 import { dollars, sats, short } from '../../lib/format';
 import { stepOf, useStatus } from '../../lib/live';
 import { receiverSaysPaid } from '../../lib/shop';
+import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Printer } from '../parts/Printer';
 import { Ring, useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';
@@ -215,23 +216,17 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
   );
 }
 
-const AMOUNTS = ['10000000', '20000000', '50000000'];
-
 function HowMuch({ flow }: { flow: Flow }) {
   const to = flow.target!;
   const [text, setText] = useState('1');
-  const status = useStatus().data;
+  const { stroops } = useAmount(text);
   const busy = flow.phase === 'reading';
-  const typed = /^\d{1,5}(\.\d{1,2})?$/.test(text.trim()) ? BigInt(Math.round(Number(text) * 100)) * 100_000n : 0n;
-  const least = BigInt(status?.limits.minStroops ?? '5000000');
-  const most = BigInt(status?.limits.maxStroops ?? '1000000000');
-  const fits = typed >= least && typed <= most;
   return (
     <form
       className="stack"
       onSubmit={(e) => {
         e.preventDefault();
-        if (fits) void flow.payAddress(to, typed.toString());
+        if (stroops) void flow.payAddress(to, stroops);
       }}
     >
       <h2>How much should it get?</h2>
@@ -239,23 +234,10 @@ function HowMuch({ flow }: { flow: Flow }) {
         <b className="wrap-any">{to.name}</b>
         {to.text && <> says: {to.text}</>}
       </p>
-      <div className="amounts" role="group" aria-label="Quick amounts">
-        {AMOUNTS.map((a) => (
-          <button key={a} type="button" aria-pressed={typed === BigInt(a)} className={typed === BigInt(a) ? 'is-on' : ''} onClick={() => setText(String(Number(a) / 1e7))}>
-            <b className="num">{dollars(a)}</b>
-          </button>
-        ))}
-      </div>
-      <div className="paste">
-        <label htmlFor="much">Or type the dollars it should get</label>
-        <div>
-          <input id="much" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-invalid={!fits} />
-        </div>
-      </div>
-      {!fits && <p className="small">One payment can be from {dollars(least)} to {dollars(most)}.</p>}
+      <AmountPicker text={text} onText={setText} label="Or type the dollars it should get" />
       <div className="row">
-        <button className="btn" disabled={!fits || busy}>
-          {busy ? 'Asking for an invoice' : `Get a price for ${fits ? dollars(typed) : 'it'}`}
+        <button className="btn" disabled={!stroops || busy}>
+          {busy ? 'Asking for an invoice' : `Get a price for ${stroops ? dollars(stroops) : 'it'}`}
         </button>
         <button type="button" className="btn btn--line" onClick={flow.reset}>
           Back

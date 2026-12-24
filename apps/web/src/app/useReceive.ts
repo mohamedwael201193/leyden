@@ -45,6 +45,7 @@ export function useReceive() {
     async (k: Kept) => {
       if (claiming.current || k.claimTx) return;
       claiming.current = true;
+      setProblem(null);
       try {
         const [lock, ledgerNow] = await Promise.all([jar.readLock(k.offer.hash), jar.now()]);
         if (lock?.state === 'paid') return;
@@ -72,6 +73,8 @@ export function useReceive() {
         setPhase('done');
         void wallet.refresh();
       } catch (e) {
+        // Declined or failed: the dollars still wait in the jar, so show the time left and offer another try.
+        setPhase((p) => (p === 'claiming' ? 'locked' : p));
         setProblem(say(e));
       } finally {
         claiming.current = false;

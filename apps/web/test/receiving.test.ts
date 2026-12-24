@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 
-import { allKept, findKept, keepReceipt, openKept } from '../src/lib/receiving';
+import { allKept, findKept, keepReceipt, openKept, salesCsv, taken, type Kept } from '../src/lib/receiving';
 
 // A plain stand-in for the browser's storage, so the test runs in Node.
 const store = new Map<string, string>();
@@ -31,4 +31,16 @@ test('keeping the same receipt twice keeps one copy, the newest first', () => {
   keepReceipt({ ...k, claimTx: 'ab' });
   expect(allKept()).toHaveLength(1);
   expect(allKept()[0].claimTx).toBe('ab');
+});
+
+test('sales are only what the ledger confirmed for this account, and the CSV has one line for each', () => {
+  const sale = (hash: string, change: Partial<Kept> = {}): Kept => ({ secret: 's', offer: offer(hash, 1000), at: 400, claimTx: 'cc'.repeat(32), done: true, ...change });
+  for (const k of [sale('a'), sale('b', { claimTx: undefined }), sale('c', { done: false })]) keepReceipt(k);
+  const mine = taken(sale('a').offer.payee);
+  expect(mine.map((k) => k.offer.hash)).toEqual(['a']);
+  expect(taken('GSOMEBODYELSE')).toEqual([]);
+  const [head, line, end] = salesCsv(mine).split('\n');
+  expect(head!.split(',')).toHaveLength(line!.split(',').length);
+  expect(line).toContain('cc'.repeat(32));
+  expect(end).toBe('');
 });

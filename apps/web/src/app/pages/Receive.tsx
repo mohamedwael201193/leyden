@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { txLink } from '../../lib/config';
 import { dollars, sats } from '../../lib/format';
 import { useStatus } from '../../lib/live';
+import { AmountPicker, useAmount } from '../parts/AmountPicker';
+import { DemoPay } from '../parts/DemoPay';
 import { CopyButton, QrCode } from '../parts/Qr';
 import { Ring, useNow } from '../parts/Ring';
 import { useReceive, type Phase, type Receive } from '../useReceive';
@@ -12,7 +14,6 @@ import { useWallet } from '../wallet';
 import { Problem, WalletStep } from './Pay';
 
 const FAUCET = 'https://faucet.mutinynet.com';
-const AMOUNTS = ['10000000', '20000000', '50000000'];
 
 const STAGES = [
   { name: 'A Lightning wallet pays the code', at: 'held' },
@@ -73,28 +74,29 @@ function Line() {
 
 function Amount({ flow }: { flow: Receive }) {
   const status = useStatus().data;
-  const [picked, setPicked] = useState(AMOUNTS[0]);
+  const [text, setText] = useState('1');
+  const { stroops } = useAmount(text);
   const asking = flow.phase === 'asking';
   const room = status?.canReceiveSats ?? null;
   const down = status && !status.ready;
   return (
-    <div className="stack">
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (stroops) void flow.ask(stroops);
+      }}
+    >
       <h2>How much should arrive?</h2>
       <p>You pick the dollars. The code asks the payer for the sats, with the provider&rsquo;s 1% inside.</p>
-      <div className="amounts" role="radiogroup" aria-label="Amount to receive">
-        {AMOUNTS.map((a) => (
-          <button key={a} type="button" role="radio" aria-checked={picked === a} className={picked === a ? 'is-on' : ''} onClick={() => setPicked(a)}>
-            <b className="num">{dollars(a)}</b>
-          </button>
-        ))}
-      </div>
-      <button type="button" className="btn" disabled={asking || !!down} onClick={() => void flow.ask(picked)}>
-        {asking ? 'Asking the provider for a code' : `Make a code for ${dollars(picked)}`}
+      <AmountPicker text={text} onText={setText} label="Or type the dollars you want" />
+      <button className="btn" disabled={asking || !!down || !stroops}>
+        {asking ? 'Asking the provider for a code' : `Make a code for ${stroops ? dollars(stroops) : 'it'}`}
       </button>
       {room !== null && room > 0 && <p className="small">The provider can take up to {sats(room)} over Lightning right now.</p>}
       {down && <Problem text={status.reason ?? 'The provider is not ready.'} />}
       <Problem text={flow.problem} />
-    </div>
+    </form>
   );
 }
 
@@ -129,14 +131,17 @@ function Offer({ flow }: { flow: Receive }) {
       {gone ? (
         <p className="busy" role="status">The code has run out. Nothing was paid.</p>
       ) : (
-        <div className="row">
-          <CopyButton text={offer.invoice} className="btn" />
-          <a className="btn btn--line" href={FAUCET} target="_blank" rel="noreferrer">
-            <Zap size={19} aria-hidden /> Pay it from the faucet <ExternalLink size={16} aria-hidden />
-          </a>
-        </div>
+        <>
+          <DemoPay offer={offer} />
+          <div className="row">
+            <CopyButton text={offer.invoice} className="btn btn--line" />
+            <a className="btn btn--line" href={FAUCET} target="_blank" rel="noreferrer">
+              <Zap size={19} aria-hidden /> Pay it from the faucet <ExternalLink size={16} aria-hidden />
+            </a>
+          </div>
+        </>
       )}
-      <p className="small">On the faucet, sign in and paste the code under Lightning. Any other Mutinynet wallet works too.</p>
+      <p className="small">Any Mutinynet wallet can pay it too. On the faucet, sign in and paste the code under Lightning.</p>
       <Problem text={flow.problem} />
     </div>
   );

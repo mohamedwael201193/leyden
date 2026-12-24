@@ -9,6 +9,7 @@ import { ago, clock, dollars, sats, short } from '../../lib/format';
 import { stepOf, useLatest } from '../../lib/live';
 import { allMine, findMine, keep, type Mine } from '../../lib/memory';
 import { useNow } from '../parts/Ring';
+import { Sales } from '../parts/Sales';
 import { useWallet } from '../wallet';
 
 const WORD: Record<Lock['state'], [string, string]> = { waiting: ['Waiting', 'is-wait'], accepted: ['Being paid', 'is-wait'], paid: ['Paid', 'is-ok'], returned: ['Came back', 'is-back'] };
@@ -16,21 +17,26 @@ const WORD: Record<Lock['state'], [string, string]> = { waiting: ['Waiting', 'is
 export function PaymentsPage() {
   const [params, setParams] = useSearchParams();
   const everyone = params.get('of') === 'everyone';
+  const received = params.get('of') === 'received';
+  const wallet = useWallet();
   return (
     <div>
       <header className="head">
         <h1>Payments</h1>
-        <p>{everyone ? 'The latest payments this provider finished, straight from its record.' : 'What this browser paid. Every state below comes from the ledger.'}</p>
+        <p>{everyone ? 'The latest payments this provider finished, straight from its record.' : received ? 'What this account received here, each with the transaction that paid it.' : 'What this browser paid. Every state below comes from the ledger.'}</p>
       </header>
       <div className="tabs" role="tablist" aria-label="Whose payments">
-        <button type="button" role="tab" aria-selected={!everyone} onClick={() => setParams({})}>
-          Mine
+        <button type="button" role="tab" aria-selected={!everyone && !received} onClick={() => setParams({})}>
+          Paid
+        </button>
+        <button type="button" role="tab" aria-selected={received} onClick={() => setParams({ of: 'received' })}>
+          Received
         </button>
         <button type="button" role="tab" aria-selected={everyone} onClick={() => setParams({ of: 'everyone' })}>
           Everyone
         </button>
       </div>
-      {everyone ? <Everyone /> : <MineList />}
+      {everyone ? <Everyone /> : received ? <Sales scope="all" address={wallet.address ?? ''} /> : <MineList />}
     </div>
   );
 }
