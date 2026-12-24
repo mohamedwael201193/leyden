@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from 'react';
 export function Scanner({ onCode, onClose }: { onCode: (text: string) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // The parent renders often. The camera must not restart each time it does.
+  const said = useRef({ onCode, onClose });
+  said.current = { onCode, onClose };
   useEffect(() => {
     let raf = 0;
     let stream: MediaStream | undefined;
@@ -20,7 +23,7 @@ export function Scanner({ onCode, onClose }: { onCode: (text: string) => void; o
         canvas.height = v.videoHeight * k;
         x.drawImage(v, 0, 0, canvas.width, canvas.height);
         const found = jsQR(x.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
-        if (found?.data) return onCode(found.data);
+        if (found?.data) return said.current.onCode(found.data);
       }
       raf = requestAnimationFrame(look);
     };
@@ -35,7 +38,7 @@ export function Scanner({ onCode, onClose }: { onCode: (text: string) => void; o
       })
       .catch(() => setProblem('The camera did not open. Allow it in your browser, or paste the code.'));
     if (!navigator.mediaDevices) setProblem('This browser has no camera access. Paste the code instead.');
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && said.current.onClose();
     addEventListener('keydown', esc);
     return () => {
       gone = true;
@@ -43,7 +46,7 @@ export function Scanner({ onCode, onClose }: { onCode: (text: string) => void; o
       stream?.getTracks().forEach((t) => t.stop());
       removeEventListener('keydown', esc);
     };
-  }, [onCode, onClose]);
+  }, []);
   return (
     <div className="scan" role="dialog" aria-modal="true" aria-label="Scan a Lightning code">
       <button type="button" className="scan__x" onClick={onClose} aria-label="Close the camera" autoFocus>

@@ -31,7 +31,7 @@ export function PayPage() {
     <div className="pay">
       <header className="head">
         <h1>{rehearse ? 'Try the refund' : 'Pay a code'}</h1>
-        <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning code from the test network works, also your own.'}</p>
+        <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning code from the Mutinynet test network works, also your own.'}</p>
       </header>
       <Steps at={Math.min(at, 4)} />
       <div className="pay__grid">
@@ -66,6 +66,9 @@ export function PayPage() {
   );
 }
 
+/** A shop's code is a plain invoice, or a bitcoin address that carries one. */
+const fromQr = (text: string) => decodeURIComponent(/[?&]lightning=([^&]+)/i.exec(text)?.[1] ?? text);
+
 const group = (p: Phase) => (['code', 'reading'].includes(p) ? 'code' : ['price', 'signing'].includes(p) ? 'price' : ['done', 'returned'].includes(p) ? 'end' : 'move');
 
 const SAY: Record<Phase, string> = {
@@ -78,10 +81,10 @@ const SAY: Record<Phase, string> = {
   accepted: 'The provider promised to pay. It is paying the shop now.',
   claiming: 'The shop is paid. Its receipt is opening the jar.',
   done: 'Done.',
-  waiting: 'The provider is silent. Nobody can take these dollars.',
+  waiting: 'The provider is silent. After the wait, the dollars can only go back to you.',
   refunding: 'The jar is sending your dollars home.',
   returned: 'Your dollars are back in your wallet.',
-  stopped: 'Your dollars are still in the jar. Only you can get them back.',
+  stopped: 'Open the payment to see where the dollars are.',
 };
 
 function Problem({ text }: { text: string | null }) {
@@ -132,19 +135,22 @@ const MENU = [
 function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
   const [text, setText] = useState('');
   const [scan, setScan] = useState(false);
+  const [topProblem, setTopProblem] = useState<string | null>(null);
   const wallet = useWallet();
   const status = useStatus().data;
   const reading = flow.phase === 'reading';
-  const empty = wallet.balance && (wallet.balance.usdc ?? 0) < 1;
+  const least = Number(status?.limits.minStroops ?? 5_000_000) / 1e7;
+  const empty = wallet.balance && (wallet.balance.usdc ?? 0) < least;
   const down = status && !status.ready;
   if (empty) {
     return (
       <div className="stack">
         <h2>Your wallet has no test dollars</h2>
         <p>{wallet.balance!.xlm > 60 ? 'Swap 50 test XLM for USDC on Stellar’s own exchange.' : 'It needs some test XLM first. Fund it at friendbot, then come back.'}</p>
-        <button type="button" className="btn" disabled={!!wallet.busy || wallet.balance!.xlm <= 60} onClick={() => void wallet.topUp()}>
+        <button type="button" className="btn" disabled={!!wallet.busy || wallet.balance!.xlm <= 60} onClick={() => wallet.topUp().catch((e) => setTopProblem(e instanceof Error ? e.message : 'The swap did not go through.'))}>
           {wallet.busy ?? 'Get test dollars'}
         </button>
+        <Problem text={topProblem} />
       </div>
     );
   }
@@ -193,9 +199,10 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
         <Scanner
           onClose={() => setScan(false)}
           onCode={(t) => {
+            const code = fromQr(t);
             setScan(false);
-            setText(t);
-            void flow.read(t);
+            setText(code);
+            void flow.read(code);
           }}
         />
       )}
@@ -213,6 +220,7 @@ function Price({ flow }: { flow: Flow }) {
     'The price is for exactly this code',
     `It is ${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'} the market, fee included`,
     'The dollars can only go to the provider or back to you',
+    'If it promises and then stops, they can come back after 48 hours',
   ];
   return (
     <div className="stack">
@@ -264,7 +272,9 @@ function Moving({ flow }: { flow: Flow }) {
   const now = useNow(200);
   const at = STAGES.findIndex((s) => s.phase === flow.phase);
   const { quote, silent } = flow.priced!;
-  if (silent && flow.phase !== 'locking') return <Silent flow={flow} />;
+  // A provider that never promised leaves only one way: home, after its two minutes.
+  const quiet = silent ? flow.phase !== 'locking' : flow.phase === 'refunding' || (flow.phase === 'locked' && now > flow.acceptBy + 4);
+  if (quiet) return <Silent flow={flow} />;
   if (flow.phase === 'stopped') {
     return (
       <div className="stack">
@@ -313,7 +323,7 @@ function Silent({ flow }: { flow: Flow }) {
       <div className="price">
         <div>
           <h2>{open ? 'Time is up. Take it back.' : 'Nobody answers'}</h2>
-          <p>{open ? 'The contract now lets anyone send these dollars home. They can only go to you.' : 'The provider has two minutes to promise. Until then the jar stays shut for everybody.'}</p>
+          <p>{open ? 'The contract now lets anyone send these dollars home. They can only go to you.' : 'The provider has two minutes to promise. After that, the dollars can only go back to you.'}</p>
         </div>
         {!open && <Ring until={flow.acceptBy + 4} total={120} label="The refund opens in" size={96} />}
       </div>
@@ -328,14 +338,14 @@ function Silent({ flow }: { flow: Flow }) {
 function Finish({ flow }: { flow: Flow }) {
   const { quote, check } = flow.priced!;
   const title = useRef<HTMLHeadingElement>(null);
-  const [shop, setShop] = useState<'ask' | 'asking' | 'paid' | 'no'>('ask');
+  const [shop, setShop] = useState<'ask' | 'asking' | 'paid' | 'unpaid' | 'no'>('ask');
   const back = flow.phase === 'returned';
   const claim = flow.payment && stepOf(flow.payment, 'claimed')?.tx;
   useEffect(() => title.current?.focus(), []);
   const ask = async () => {
     setShop('asking');
     try {
-      setShop((await shopSaysPaid(check!)) ? 'paid' : 'no');
+      setShop((await shopSaysPaid(check!)) ? 'paid' : 'unpaid');
     } catch {
       setShop('no');
     }
@@ -349,7 +359,7 @@ function Finish({ flow }: { flow: Flow }) {
       {!back && check && (
         <div className={`ask ${shop === 'paid' ? 'is-ok' : ''}`}>
           <div>
-            <b>{shop === 'paid' ? 'The shop’s wallet says: paid' : shop === 'no' ? 'The shop’s wallet did not answer' : 'Do not take our word for it'}</b>
+            <b>{shop === 'paid' ? 'The shop’s wallet says: paid' : shop === 'unpaid' ? 'The shop’s wallet says: not paid yet' : shop === 'no' ? 'The shop’s wallet did not answer' : 'Do not take our word for it'}</b>
             <span>
               That wallet is run by somebody else.{' '}
               {shop === 'paid' && (
