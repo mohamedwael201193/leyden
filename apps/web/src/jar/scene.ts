@@ -280,14 +280,14 @@ export class JarScene {
   }
 
   private addJar() {
-    const v = (x: number, y: number) => new THREE.Vector2(x, y);
-    const outer = [v(0, 0), v(1.08, 0), v(1.18, 0.03), v(1.24, 0.1), v(1.26, 0.2), v(1.26, 2.5), v(1.24, 2.66), v(1.17, 2.8), v(1.07, 2.9), v(1.0, 2.98), v(0.98, 3.08), v(1.0, 3.13), v(1.07, 3.16), v(1.09, 3.23), v(1.06, 3.3), v(0.99, 3.32)];
-    const inner = [v(0.92, 3.3), v(0.9, 3.1), v(0.93, 2.94), v(1.0, 2.84), v(1.1, 2.72), v(1.17, 2.58), v(1.19, 2.46), v(1.19, 0.26), v(1.14, 0.16), v(1.04, 0.12), v(0, 0.12)];
+    // The outline runs up the outside and down the inside, so the glass has a real thickness.
+    const outer = profile([[0, 0], [1.26, 0, 0.16], [1.26, 2.82, 0.34], [0.99, 2.98, 0.12], [0.99, 3.14, 0.02], [1.09, 3.14, 0.06], [1.09, 3.32, 0.07], [0.92, 3.32, 0.05]]);
+    const inner = profile([[0.92, 3.32, 0.05], [0.92, 2.94, 0.12], [1.19, 2.78, 0.3], [1.19, 0.12, 0.14], [0, 0.12]]);
     const glass = new THREE.Mesh(
-      new THREE.LatheGeometry([...smooth(outer, 5), ...smooth(inner, 5)], 96),
+      new THREE.LatheGeometry([...outer, ...inner], 128),
       new THREE.MeshPhysicalMaterial({
         color: '#ffffff', roughness: 0.045, metalness: 0, transmission: 1, thickness: 0.22, ior: 1.34,
-        attenuationColor: '#8fd6ea', attenuationDistance: 1.7, specularIntensity: 1, envMapIntensity: 1.35, clearcoat: 1, clearcoatRoughness: 0.02,
+        attenuationColor: '#8fd6ea', attenuationDistance: 1.7, specularIntensity: 1, envMapIntensity: 1.3,
       }),
     );
     glass.renderOrder = 2;
@@ -415,10 +415,10 @@ export class JarScene {
     card('#ffffff', 7, 5, 9, [-9, 6, 5]);
     card('#ffffff', 5, 7, 3, [2, 11, 3]);
     card('#ffffff', 3.4, 2.4, 9, [10, 4, 2]);
-    card('#0c1622', 1, 1.6, 12, [-7.6, 2, -5]);
-    card('#0c1622', 1, 1.6, 12, [7.6, 2, -5]);
-    card('#0c1622', 1, 1.2, 12, [5.5, 2, 8.5]);
-    card('#0c1622', 1, 1.2, 12, [-3.8, 2, 9.4]);
+    card('#a8841c', 1, 2.4, 12, [-7.6, 2, -5]);
+    card('#a8841c', 1, 2.4, 12, [7.6, 2, -5]);
+    card('#4b5a4a', 1, 1.1, 12, [5.5, 2, 8.5]);
+    card('#4b5a4a', 1, 0.9, 12, [-3.8, 2, 9.4]);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const map = pmrem.fromScene(room, 0.02).texture;
     pmrem.dispose();
@@ -426,8 +426,22 @@ export class JarScene {
   }
 }
 
-function smooth(points: THREE.Vector2[], steps: number) {
-  return new THREE.SplineCurve(points).getPoints(points.length * steps);
+/** Straight walls joined by round corners: each point is [radius, height, corner size]. */
+function profile(points: [number, number, number?][]) {
+  const out: THREE.Vector2[] = [];
+  points.forEach(([x, y, r = 0], i) => {
+    const before = points[i - 1];
+    const after = points[i + 1];
+    const here = new THREE.Vector2(x, y);
+    if (!r || !before || !after) return out.push(here);
+    const from = new THREE.Vector2(before[0], before[1]).sub(here);
+    const to = new THREE.Vector2(after[0], after[1]).sub(here);
+    const size = Math.min(r, from.length() / 2, to.length() / 2);
+    const a = here.clone().add(from.setLength(size));
+    const b = here.clone().add(to.setLength(size));
+    out.push(...new THREE.QuadraticBezierCurve(a, here, b).getPoints(10));
+  });
+  return out;
 }
 
 function zigzag(a: THREE.Vector3, b: THREE.Vector3, depth: number, size: number): THREE.Vector3[] {

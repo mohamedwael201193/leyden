@@ -45,7 +45,10 @@ export function Hero() {
   return (
     <section className="hero" id="top" aria-labelledby="hero-title">
       <div className="hero__scene" ref={host}>
-        <img src="/hero-jar.webp" alt="" className={live ? 'is-gone' : ''} width="1100" height="860" />
+        <picture className={live ? 'is-gone' : ''}>
+          <source media="(max-width: 1000px)" srcSet="/hero-phone.webp" />
+          <img src="/hero-wide.webp" alt="" width="1254" height="1350" />
+        </picture>
         <canvas ref={canvas} className={live ? 'is-live' : ''} role="img" aria-label="A glass jar of blue dollars sends a spark to a shop's card machine, and the machine turns green" />
       </div>
       <div className="wrap hero__copy">

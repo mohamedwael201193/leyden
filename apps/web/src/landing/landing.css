@@ -179,9 +179,8 @@
 }
 .hero__scene img {
   object-fit: contain;
-  object-position: 50% 58%;
 }
-.hero__scene img.is-gone,
+.hero__scene .is-gone,
 .hero__scene canvas {
   opacity: 0;
 }
