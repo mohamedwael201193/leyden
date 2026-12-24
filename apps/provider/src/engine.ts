@@ -101,6 +101,8 @@ export class Engine {
       if (!lock) return null;
       // A wrong claim in the request must not touch the real payer's lock.
       if (payer !== undefined && lock.payer !== payer) throw wrongPayer();
+      // A lock for another provider or in a token we do not hold is never stored or touched.
+      if (lock.payee !== this.#p.config.provider || lock.token !== this.#p.config.token) throw foreign();
       const seen = await ledger.findEvent("locked", quote.hash, quote.createdAt).catch(() => null);
       const now = clock.now();
       const fresh: PaymentRow = {
@@ -296,7 +298,7 @@ export class Engine {
       if (!(await checkReceipt(secret, row.hash))) throw new NotYet("the node has no matching secret yet");
       const fee = known.fee_msat ?? null;
       const step: NewStep = { name: "shop_paid", secret, ...(fee === null ? {} : { routingFeeMsat: fee }) };
-      await this.#save(row, { state: "shop_paid", secret, tookMs: clock.now() - row.seenMs }, step);
+      await this.#save(row, { state: "shop_paid", secret, tookMs: clock.now() - lockedMs(row) }, step);
       return NOW;
     }
     const waited = clock.now() - (row.askedAt ?? 0) * 1000;
@@ -393,5 +395,14 @@ export class Engine {
 export const turnedAway = (row: PaymentRow): boolean => row.state === "returning" && row.slot === null;
 
 type NewStep = Omit<Step, "at">;
+
+const foreign = (): Refusal =>
+  new Refusal("bad_request", "This lock names another provider or another token. The payer can take it back after the wait.");
+
+/** When the lock reached the ledger, or else when we first saw it. */
+const lockedMs = (row: PaymentRow): number => {
+  const at = row.steps.find((s) => s.name === "locked")?.at;
+  return at ? at * 1000 : row.seenMs;
+};
 
 const wrongPayer = (): Refusal => new Refusal("wrong_payer", "This lock was made by another account.");

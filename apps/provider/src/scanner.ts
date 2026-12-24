@@ -3,7 +3,7 @@
 import type { Seen } from "./chain.ts";
 import type { Engine } from "./engine.ts";
 import type { QuoteRow, Store } from "./store.ts";
-import { reasonOf } from "./tools.ts";
+import { reasonOf, Refusal } from "./tools.ts";
 import type { Clock, Log } from "./tools.ts";
 
 export interface LockFeed {
@@ -42,12 +42,19 @@ export class Scanner {
 
   /** One page. The cursor moves only after every lock on the page is safely stored. */
   async look(): Promise<boolean> {
-    const { feed, store, engine } = this.#parts;
+    const { feed, store, engine, log } = this.#parts;
     const before = await store.note(CURSOR);
     const page = await feed.newLocks(before);
     for (const seen of page.locks) {
       const quote = quoteFor(await store.quotesFor(seen.hash), seen.at);
-      if (quote && !(await engine.begin(quote))) throw new Error("the ledger does not show a new lock yet");
+      if (!quote) continue;
+      try {
+        if (!(await engine.begin(quote))) throw new Error("the ledger does not show a new lock yet");
+      } catch (e) {
+        // One lock that is not ours must not stop the search for everybody else's.
+        if (!(e instanceof Refusal)) throw e;
+        log("a lock was skipped", { hash: seen.hash, reason: e.message });
+      }
     }
     if (page.cursor !== before) await store.setNote(CURSOR, page.cursor);
     return page.more;

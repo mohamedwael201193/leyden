@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { Engine, maxFeeMsat } from "../src/engine.ts";
+import { Scanner } from "../src/scanner.ts";
 import type { PaymentRow, QuoteRow } from "../src/store.ts";
 import { dieAt, makeWorld, PAYER } from "./fakes.ts";
 import type { World } from "./fakes.ts";
@@ -107,7 +108,8 @@ describe("a lock that does not fit", () => {
     for (const change of [{ payee: OTHER }, { token: `C${"Z".repeat(55)}` }]) {
       const quote = await w.quote();
       w.ledger.lock(quote.hash, change);
-      expect((await finish(quote)).state).toBe("failed");
+      await expect(w.engine.begin(quote, PAYER)).rejects.toMatchObject({ code: "bad_request" });
+      expect(await w.store.payment(quote.hash)).toBeNull();
     }
     expect(w.ledger.calls).toEqual([]);
     expect(w.node.orders).toEqual([]);
@@ -300,4 +302,22 @@ describe("a crash at any point", () => {
       });
     }
   }
+});
+
+test("a lock in a foreign token does not stop the search for other locks", async () => {
+  const bad = await w.quote();
+  w.ledger.lock(bad.hash, { token: `C${"Z".repeat(55)}`, amount: 2n ** 127n - 1n });
+  const good = await w.quote();
+  w.ledger.lock(good.hash);
+  const feed = {
+    newLocks: (cursor: string | null) => {
+      const locks = w.ledger.events.slice(Number(cursor ?? 0)).filter((e) => e.event === "locked");
+      return Promise.resolve({ locks, cursor: String(w.ledger.events.length), more: false });
+    },
+  };
+  const scanner = new Scanner({ feed, store: w.store, engine: w.engine, clock: w.clock, log: () => undefined });
+  await scanner.look();
+  await w.engine.settled(good.hash);
+  expect((await w.store.payment(good.hash))?.state).toBe("claimed");
+  expect(await w.store.payment(bad.hash)).toBeNull();
 });
