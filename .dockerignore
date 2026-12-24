@@ -7,3 +7,9 @@
 apps/web
 contracts
 docs
+**/data
+*.pem
+*.key
+**/.stellar
+*.local.*
+*.sqlite
