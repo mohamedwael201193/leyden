@@ -2,7 +2,7 @@ import tailwind from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
-import ask from './api/ask';
+import ask from './api/ask.ts';
 
 /** Runs api/ask.ts in development the way the host runs it in production. */
 const api: Plugin = {
@@ -22,5 +22,11 @@ export default defineConfig({
   server: {
     proxy: { '/shop-wallet': { target: 'https://cashu.mutinynet.com', changeOrigin: true, rewrite: (p) => p.replace('/shop-wallet', '/v1/mint/quote/bolt11') } },
   },
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  build: {
+    target: 'es2022',
+    // The physics engine is one 4 MB file (1.7 MB on the wire), loaded after the page for the falling coins.
+    chunkSizeWarningLimit: 4400,
+    // Its own file, so that the landing page never loads it.
+    rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: 'stellar', test: /[\\/]\.pnpm[\\/]@stellar\+|[\\/]pay[\\/]dist[\\/](jar|ledger)\.js/ }] } } },
+  },
 });

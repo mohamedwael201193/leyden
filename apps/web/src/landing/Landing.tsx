@@ -12,6 +12,7 @@ import { Receipt } from './Receipt';
 import { Route } from './Route';
 import { Safe } from './Safe';
 import { Wallets } from './Wallets';
+import { Who } from './Who';
 
 export default function Landing() {
   useEffect(() => {
@@ -37,6 +38,7 @@ export default function Landing() {
         <Route />
         <How />
         <Counter />
+        <Who />
         <Both />
         <Safe />
         <Receipt />

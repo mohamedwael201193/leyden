@@ -5,7 +5,8 @@ import { useCallback, useRef, useState } from 'react';
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 
 import { nowSeconds, syncClock } from '../lib/clock';
-import { config, jar, provider } from '../lib/config';
+import { config, provider } from '../lib/config';
+import { jar } from '../lib/jar';
 import { stepOf } from '../lib/live';
 import { marketPrice } from '../lib/market';
 import { reach } from '../lib/reach';

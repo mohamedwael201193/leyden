@@ -1,4 +1,4 @@
-import { Jar, ProviderClient } from '@leyden/pay';
+import { ProviderClient } from '@leyden/pay';
 
 /** Addresses come from the build, never from the provider, so a bad answer cannot redirect money. */
 export const config = {
@@ -13,7 +13,6 @@ export const config = {
 } as const;
 
 export const provider = new ProviderClient(config.api);
-export const jar = new Jar({ rpcUrl: config.rpc, networkPassphrase: config.passphrase, contract: config.jar, token: config.usdc });
 
 export const txLink = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const contractLink = `https://stellar.expert/explorer/testnet/contract/${config.jar}`;

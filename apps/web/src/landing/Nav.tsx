@@ -6,6 +6,7 @@ import { Logo } from '../ui/Logo';
 
 const LINKS: [string, string][] = [
   ['How it works', '#how'],
+  ['Who it is for', '#who'],
   ['Get paid', '#receive'],
   ['If it fails', '#safe'],
   ['The receipt', '#receipt'],

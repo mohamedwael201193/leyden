@@ -9,6 +9,7 @@ import {
   TransactionBuilder,
   type xdr,
 } from "@stellar/stellar-sdk";
+import { toHex } from "./hex.ts";
 
 export type LedgerErrorCode =
   | "bad_amount"
@@ -128,8 +129,6 @@ export async function prepareCall(server: rpc.Server, plan: CallPlan): Promise<T
   checkPermission(seen.result?.auth ?? [], plan.permission);
   return rpc.assembleTransaction(draft, seen).build();
 }
-
-export const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 

@@ -2,7 +2,7 @@
 // so the provider can only take the Lightning payment after the receiver has taken the dollars.
 import { z } from "zod";
 import { decodeInvoice, InvoiceError } from "./bolt11.ts";
-import { toHex } from "./ledger.ts";
+import { toHex } from "./hex.ts";
 import { MAX_PERCENT } from "./quote.ts";
 
 const hex32 = z.string().regex(/^[0-9a-f]{64}$/, "must be 32 bytes in hex");

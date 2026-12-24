@@ -4,7 +4,8 @@ import { ArrowRight, Check, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
-import { jar, provider, txLink } from '../../lib/config';
+import { provider, txLink } from '../../lib/config';
+import { jar } from '../../lib/jar';
 import { ago, clock, dollars, sats, short } from '../../lib/format';
 import { stepOf, useLatest } from '../../lib/live';
 import { allMine, findMine, keep, type Mine } from '../../lib/memory';

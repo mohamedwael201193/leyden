@@ -35,7 +35,7 @@ export function Footer() {
         </div>
         <nav aria-label="Product">
           <Link to="/app">Pay a code</Link>
-          <Link to="/app/shop">Open a shop screen</Link>
+          <Link to="/app/shop">Open a till</Link>
           <Link to="/app/provider">Provider, live</Link>
         </nav>
         <nav aria-label="Proof">

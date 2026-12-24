@@ -14,7 +14,7 @@ const PLACES = [
   { to: '/app', label: 'Pay', title: 'Pay a code', icon: ScanLine, end: true },
   { to: '/app/receive', label: 'Receive', title: 'Receive dollars', icon: ArrowDownToLine, end: false },
   { to: '/app/payments', label: 'Payments', title: 'Payments', icon: History, end: false },
-  { to: '/app/shop', label: 'Shop', title: 'Shop screen', icon: Store, end: false },
+  { to: '/app/shop', label: 'Shop', title: 'Your till', icon: Store, end: false },
   { to: '/app/provider', label: 'Provider', title: 'Provider, live', icon: Radio, end: false },
   { to: '/app/proof', label: 'Proof', title: 'Check it yourself', icon: ShieldCheck, end: false },
 ];

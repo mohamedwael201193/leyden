@@ -3,7 +3,8 @@ import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { nowSeconds, syncClock } from '../lib/clock';
-import { config, jar, provider } from '../lib/config';
+import { config, provider } from '../lib/config';
+import { jar } from '../lib/jar';
 import { marketPrice } from '../lib/market';
 import { findKept, keepReceipt, openKept, type Kept } from '../lib/receiving';
 import { useWallet } from './wallet';

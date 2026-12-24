@@ -2,7 +2,8 @@ import { Account, Contract, nativeToScVal, rpc, TransactionBuilder } from '@stel
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { config, contractLink, jar } from '../../lib/config';
+import { config, contractLink } from '../../lib/config';
+import { jar } from '../../lib/jar';
 import { useLatest } from '../../lib/live';
 
 const NOBODY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';

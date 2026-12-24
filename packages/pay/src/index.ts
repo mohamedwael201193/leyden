@@ -1,6 +1,7 @@
 export * from "./address.ts";
 export * from "./bolt11.ts";
 export * from "./client.ts";
+export * from "./hex.ts";
 export * from "./jar.ts";
 export * from "./ledger.ts";
 export * from "./quote.ts";

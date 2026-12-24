@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 const ledgerNow = vi.fn<() => Promise<number>>();
-vi.mock('../src/lib/config', () => ({ jar: { now: ledgerNow } }));
+vi.mock('../src/lib/jar', () => ({ jar: { now: ledgerNow } }));
 
 afterEach(() => {
   vi.resetModules();
