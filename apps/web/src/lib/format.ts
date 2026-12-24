@@ -1,3 +1,5 @@
+import { nowSeconds } from './clock';
+
 /** Stroops are the smallest part of a dollar on Stellar: seven decimals. */
 export const dollars = (stroops: string | bigint, digits = 2) => {
   const n = Number(BigInt(stroops)) / 1e7;
@@ -8,7 +10,7 @@ export const seconds = (ms: number) => `${(ms / 1000).toFixed(ms < 9950 ? 1 : 0)
 export const short = (s: string, a = 6, b = 6) => (s.length > a + b + 1 ? `${s.slice(0, a)}…${s.slice(-b)}` : s);
 export const clock = (unix: number) => new Date(unix * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 export const day = (unix: number) => new Date(unix * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-export const ago = (unix: number, now = Date.now() / 1000) => {
+export const ago = (unix: number, now = nowSeconds()) => {
   const s = Math.max(0, Math.round(now - unix));
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;

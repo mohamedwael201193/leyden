@@ -7,6 +7,7 @@ import { provider } from '../../lib/config';
 import { dollars } from '../../lib/format';
 import { useStatus } from '../../lib/live';
 import { shopSaysPaid } from '../../lib/shop';
+import { nowSeconds } from '../../lib/clock';
 import { useNow } from '../parts/Ring';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
@@ -39,7 +40,7 @@ export function ShopPage() {
     setProblem(null);
     try {
       const stroops = String(cents * 100_000);
-      setBill({ ...(await provider.shopInvoice({ stroops })), stroops, at: Date.now() / 1000 });
+      setBill({ ...(await provider.shopInvoice({ stroops })), stroops, at: nowSeconds() });
       setState('open');
     } catch (e) {
       setProblem(e instanceof Error ? e.message : 'The shop’s wallet did not answer.');

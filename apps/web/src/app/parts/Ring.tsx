@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 
+import { nowSeconds } from '../../lib/clock';
+
 export function useNow(every = 250) {
-  const [now, setNow] = useState(() => Date.now() / 1000);
+  const [now, setNow] = useState(nowSeconds);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now() / 1000), every);
+    const t = setInterval(() => setNow(nowSeconds()), every);
     return () => clearInterval(t);
   }, [every]);
   return now;

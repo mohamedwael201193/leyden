@@ -26,7 +26,7 @@ export function PayPage() {
   const [params] = useSearchParams();
   const [rehearse, setRehearse] = useState(params.get('try') === 'refund');
   const at = wallet.address ? AT[flow.phase] : 0;
-  const ended = flow.phase === 'done' || (flow.phase === 'returned' && !!flow.homeTx);
+  const ended = flow.phase === 'done' || flow.phase === 'returned';
   return (
     <div className="pay">
       <header className="head">
@@ -341,6 +341,8 @@ function Finish({ flow }: { flow: Flow }) {
   const [shop, setShop] = useState<'ask' | 'asking' | 'paid' | 'unpaid' | 'no'>('ask');
   const back = flow.phase === 'returned';
   const claim = flow.payment && stepOf(flow.payment, 'claimed')?.tx;
+  // The provider sent the dollars back by itself, and says why.
+  const why = back && !flow.homeTx && flow.payment?.state === 'returned' ? flow.payment.error : null;
   useEffect(() => title.current?.focus(), []);
   const ask = async () => {
     setShop('asking');
@@ -355,7 +357,13 @@ function Finish({ flow }: { flow: Flow }) {
       <h2 ref={title} tabIndex={-1}>
         {back ? 'Your dollars are home' : `Shop paid in ${((flow.shopAt - flow.started) / 1000).toFixed(1)} seconds`}
       </h2>
-      <p>{back ? `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.` : 'Nobody held your money on the way. The shop’s own secret opened the jar.'}</p>
+      <p>
+        {!back
+          ? 'Nobody held your money on the way. The shop’s own secret opened the jar.'
+          : why
+            ? `The provider sent ${dollars(quote.stroops)} back to your wallet. ${why}`
+            : `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.`}
+      </p>
       {!back && check && (
         <div className={`ask ${shop === 'paid' ? 'is-ok' : ''}`}>
           <div>
@@ -380,10 +388,14 @@ function Finish({ flow }: { flow: Flow }) {
         <button type="button" className="btn" onClick={flow.reset}>
           Pay another
         </button>
-        {(claim || flow.homeTx) && (
+        {claim || flow.homeTx ? (
           <a className="btn btn--line" href={txLink((claim ?? flow.homeTx)!)} target="_blank" rel="noreferrer">
             See it on Stellar <ExternalLink size={18} aria-hidden />
           </a>
+        ) : (
+          <Link className="btn btn--line" to={`/app/payments/${quote.hash}`}>
+            Open the payment
+          </Link>
         )}
       </div>
     </div>

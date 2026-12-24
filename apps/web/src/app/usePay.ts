@@ -1,8 +1,10 @@
 import { checkQuote, checkReceipt, decodeInvoice, toHex, type Invoice, type Payment, type Quote } from '@leyden/pay';
+
 import { useCallback, useRef, useState } from 'react';
 
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 
+import { nowSeconds, syncClock } from '../lib/clock';
 import { config, jar, provider } from '../lib/config';
 import { stepOf } from '../lib/live';
 import { marketPrice } from '../lib/market';
@@ -48,7 +50,8 @@ export function usePay() {
     try {
       const invoice = decodeInvoice(text);
       const [quote, market] = await Promise.all([options.silent ? provider.rehearsal(invoice.text) : provider.quote(invoice.text), marketPrice()]);
-      const seen = checkQuote(invoice, quote, market);
+      await syncClock();
+      const seen = checkQuote(invoice, quote, market, Math.floor(nowSeconds()));
       if (!seen.ok) throw new Error(seen.problems.map((p) => p.message).join(' '));
       setPriced({ invoice, quote, percent: seen.percent, market, check: options.check, silent: !!options.silent });
       setPhase('price');
@@ -92,7 +95,7 @@ export function usePay() {
     }
     // Remembered before it leaves, so a closed tab still finds its way back to these dollars.
     const lockTx = toHex(TransactionBuilder.fromXDR(signed, config.passphrase).hash());
-    keep({ quote, payer, lockTx, acceptBy: acceptAt, check: priced.check, memo: priced.invoice.description ?? '', at: Math.floor(Date.now() / 1000), silent: priced.silent });
+    keep({ quote, payer, lockTx, acceptBy: acceptAt, check: priced.check, memo: priced.invoice.description ?? '', at: Math.floor(nowSeconds()), silent: priced.silent });
     setAcceptBy(acceptAt);
     setStarted(Date.now());
     setPhase('locking');

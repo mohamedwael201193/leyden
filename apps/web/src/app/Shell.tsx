@@ -3,6 +3,7 @@ import { Coins, History, Radio, ScanLine, ShieldCheck, Store } from 'lucide-reac
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
+import { syncClock } from '../lib/clock';
 import { short } from '../lib/format';
 import { useStatus } from '../lib/live';
 import { Logo } from '../ui/Logo';
@@ -21,6 +22,9 @@ export function Shell() {
   const { pathname } = useLocation();
   const here = [...PLACES].reverse().find((p) => (p.end ? pathname === p.to : pathname.startsWith(p.to))) ?? PLACES[0]!;
   const status = useStatus();
+  useEffect(() => {
+    void syncClock();
+  }, []);
   useEffect(() => {
     document.title = `${here.title} | Leyden`;
     scrollTo(0, 0);
