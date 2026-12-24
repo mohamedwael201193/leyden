@@ -1,6 +1,7 @@
 import { checkOffer, newSecret } from "@leyden/pay";
 import { beforeEach, describe, expect, test } from "vitest";
 import { Receiver } from "../src/inbound.ts";
+import type { Incoming } from "../src/node.ts";
 import { toSatsFor } from "../src/price.ts";
 import type { ReceiptRow } from "../src/store.ts";
 import { Refusal } from "../src/tools.ts";
@@ -157,4 +158,34 @@ test("a crash right after the lock: the next run finds it, locks nothing twice a
   await next.settled(hash);
   expect((await row(hash)).state).toBe("settled");
   expect(r.timeline).toEqual(["lock", "receiver claims", "node takes"]);
+});
+
+test("a node that forgot the payment in a restart never makes the provider call it returned", async () => {
+  const { hash } = await ask();
+  r.node.pay(hash);
+  const release = r.node.release.bind(r.node);
+  const answers: Incoming["status"][] = ["pending", "held", "claiming"];
+  r.node.release = async (h) => {
+    const wrong = answers.shift();
+    if (wrong) expect((await row(hash)).state).toBe("returning");
+    return wrong ? { status: wrong } : release(h);
+  };
+  await r.receiver.settled(hash);
+  expect((await row(hash)).state).toBe("returned");
+  expect(answers).toEqual([]);
+  expect(r.timeline).toEqual(["lock", "refund", "node releases"]);
+});
+
+test("a payment that the network took back before the provider's claim ends as an honest loss, not as a wait forever", async () => {
+  const { secret, hash } = await ask();
+  r.ledger.onLock = () => r.ledger.receiverClaims(secret);
+  r.node.take = () => {
+    r.node.height += 50;
+    return Promise.resolve({ status: "claiming" });
+  };
+  r.node.pay(hash);
+  await r.receiver.settled(hash);
+  const done = await row(hash);
+  expect(done.state).toBe("failed");
+  expect(done.error).toMatch(/ran out before the provider took it/);
 });

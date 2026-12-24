@@ -56,6 +56,10 @@ const MARGIN_SECONDS = 600;
 /** Unpaid invoices are kept a little past their end, in case the last block is slow. */
 const EXPIRY_GRACE = 120;
 
+/** Blocks after the deadline before a payment that we tried to take counts as lost. */
+const PAST_DEADLINE = 6;
+const RAN_OUT = "The receiver has the dollars, but the Lightning payment ran out before the provider took it.";
+
 class NotYet extends Error {}
 
 const dollars = (stroops: bigint | string): string => `$${(Number(stroops) / 1e7).toFixed(2)}`;
@@ -307,14 +311,19 @@ export class Receiver {
     if (seen.status === "failed" || seen.status === "none") {
       // The honest worst case: our claim came after the held payment ran out. The loss is ours, not the receiver's.
       log("the receiver was paid but the Lightning payment ran out", { hash: row.hash });
-      return this.#end(row, "failed", "The receiver has the dollars, but the Lightning payment ran out before the provider took it.");
+      return this.#end(row, "failed", RAN_OUT);
+    }
+    // After its deadline the network has taken the payment back, even if the node still lists it.
+    if (seen.status === "held" && row.claimDeadline !== null && (await node.info()).height > row.claimDeadline + PAST_DEADLINE) {
+      log("the receiver was paid but the Lightning payment ran out", { hash: row.hash });
+      return this.#end(row, "failed", RAN_OUT);
     }
     return 1000;
   }
 
   /** The receiver did not take the dollars in time. First the jar, then the Lightning payment, in that order. */
   async #returning(row: ReceiptRow): Promise<Next> {
-    const { ledger, node, clock } = this.#p;
+    const { ledger, clock } = this.#p;
     const lock = await this.#lockOf(row);
     if (lock.state === "paid") {
       // The receiver made it at the last moment. Read the secret as usual.
@@ -335,8 +344,7 @@ export class Receiver {
       return NOW;
     }
     // The dollars are back with the provider on the ledger. Only now may the Lightning payment go back.
-    const after = await node.release(row.hash);
-    if (after.status === "held") throw new NotYet("the node still holds the payment");
+    await this.#release(row);
     const tx = row.sent?.call === "refund" ? row.sent.tx : undefined;
     await this.#save(row, { state: "returned" }, { name: "returned", ...(tx === undefined ? {} : { tx }) });
     return DONE;
@@ -346,9 +354,14 @@ export class Receiver {
   async #refuse(row: ReceiptRow, error: string): Promise<Next> {
     const lock = await this.#p.ledger.readLock(row.hash);
     if (lock && this.#ours(lock, row)) throw new NotYet("our lock is on the ledger after all");
-    const after = await this.#p.node.release(row.hash);
-    if (after.status === "held") throw new NotYet("the node still holds the payment");
+    await this.#release(row);
     return this.#end(row, "failed", error);
+  }
+
+  /** Done only when the node says that nothing is held any more. Any other answer means asking again. */
+  async #release(row: ReceiptRow): Promise<void> {
+    const { status } = await this.#p.node.release(row.hash);
+    if (status !== "failed" && status !== "none") throw new NotYet("the node still holds the payment");
   }
 
   async #end(row: ReceiptRow, state: "failed" | "expired", error: string | null): Promise<Next> {

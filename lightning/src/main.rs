@@ -32,7 +32,7 @@ use ldk_node::{
         types::payment::{PaymentHash, PaymentPreimage},
     },
     lightning_invoice::{Bolt11Invoice, Bolt11InvoiceDescription, Description},
-    payment::{PaymentDirection, PaymentKind, PaymentStatus},
+    payment::{PaymentDetails, PaymentDirection, PaymentKind, PaymentStatus},
     Builder, Event, Node,
 };
 use serde::Deserialize;
@@ -40,15 +40,16 @@ use serde_json::{json, Value};
 
 type App = Arc<Node>;
 
-/// An incoming payment that waits for its secret: what it holds, and the block after which it fails back.
+/// What the node said when an incoming payment arrived: its amount, and the block after which it fails back.
 #[derive(Clone, Copy)]
 struct Held {
-    id: PaymentId,
     amount_msat: u64,
     claim_deadline: Option<u32>,
 }
 
-/// Held payments by hash. The provider writes each one to its database as soon as it sees it.
+/// Arrivals this process saw itself. A restart empties this list, and the node does not announce a payment
+/// twice, so whether a payment is held is always read from the node's own database (see `look`). The provider
+/// keeps the deadline in its database as soon as it sees it.
 static HELD: LazyLock<Mutex<HashMap<[u8; 32], Held>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn held(hash: &[u8; 32]) -> Option<Held> {
@@ -59,7 +60,7 @@ fn held(hash: &[u8; 32]) -> Option<Held> {
 static INBOUND: LazyLock<Mutex<HashMap<[u8; 32], PaymentId>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn inbound_id(hash: &[u8; 32]) -> Option<PaymentId> {
-    held(hash).map(|h| h.id).or_else(|| INBOUND.lock().ok().and_then(|m| m.get(hash).copied()))
+    INBOUND.lock().ok().and_then(|m| m.get(hash).copied())
 }
 
 /// Reads the incoming payments the node already knows, once at start.
@@ -281,9 +282,11 @@ async fn invoice(State(node): State<App>, Json(i): Json<NewInvoice>) -> Answer {
     .await
 }
 
-fn hash_of(kind: &PaymentKind) -> Option<[u8; 32]> {
-    match kind {
-        PaymentKind::Bolt11 { hash, .. } => Some(hash.0),
+/// The hash of an incoming payment that waits for a secret we do not have. The node files such a payment only
+/// when it arrives, so a pending one is a held one. An invoice of our own already has its secret on file.
+fn waiting_for_secret(p: &PaymentDetails) -> Option<[u8; 32]> {
+    match &p.kind {
+        PaymentKind::Bolt11 { hash, preimage: None, .. } if p.direction == PaymentDirection::Inbound => Some(hash.0),
         _ => None,
     }
 }
@@ -310,13 +313,16 @@ fn look(n: &Node, id: &PaymentId) -> Result<Value, Refusal> {
             json!({ "status": "succeeded", "secret": secret, "fee_msat": p.fee_paid_msat, "amount_msat": p.amount_msat })
         }
         PaymentStatus::Failed => json!({ "status": "failed" }),
-        PaymentStatus::Pending => match held(&hash_of(&p.kind).unwrap_or(id.0)) {
-            Some(h) => json!({
-                "status": "held",
-                "amount_msat": h.amount_msat,
-                "claim_deadline": h.claim_deadline,
-                "height": n.status().current_best_block.height,
-            }),
+        PaymentStatus::Pending => match waiting_for_secret(&p) {
+            Some(hash) => {
+                let seen = held(&hash);
+                json!({
+                    "status": "held",
+                    "amount_msat": seen.map(|h| h.amount_msat).or(p.amount_msat),
+                    "claim_deadline": seen.and_then(|h| h.claim_deadline),
+                    "height": n.status().current_best_block.height,
+                })
+            }
             None => json!({ "status": "pending" }),
         },
     })
@@ -393,8 +399,8 @@ async fn claim(State(node): State<App>, Json(c): Json<Claim>) -> Answer {
     on_node(node, move |n| {
         let hash = PaymentHash::from(PaymentPreimage(secret)).0;
         let seen = look_hash(n, &hash)?;
-        if let (Some(h), "held") = (held(&hash), seen["status"].as_str().unwrap_or("")) {
-            n.bolt11_payment().claim_for_id(h.id, PaymentPreimage(secret)).map_err(busy)?;
+        if let (Some(id), Some("held")) = (inbound_id(&hash), seen["status"].as_str()) {
+            n.bolt11_payment().claim_for_id(id, PaymentPreimage(secret)).map_err(busy)?;
             return Ok(Json(json!({ "status": "claiming" })));
         }
         Ok(Json(seen))
@@ -406,8 +412,8 @@ async fn claim(State(node): State<App>, Json(c): Json<Claim>) -> Answer {
 async fn fail(State(node): State<App>, Path(hash): Path<String>) -> Answer {
     let hash = bytes32(&hash)?;
     on_node(node, move |n| {
-        if let (Some(h), "held") = (held(&hash), look_hash(n, &hash)?["status"].as_str().unwrap_or("")) {
-            n.bolt11_payment().fail_for_id(h.id).map_err(busy)?;
+        if let (Some(id), Some("held")) = (inbound_id(&hash), look_hash(n, &hash)?["status"].as_str()) {
+            n.bolt11_payment().fail_for_id(id).map_err(busy)?;
             if let Ok(mut m) = HELD.lock() {
                 m.remove(&hash);
             }
@@ -447,7 +453,7 @@ async fn main() {
         if let Ok(mut m) = HELD.lock() {
             match &event {
                 Event::PaymentClaimable { payment_id, payment_hash, claimable_amount_msat, claim_deadline, .. } => {
-                    m.insert(payment_hash.0, Held { id: *payment_id, amount_msat: *claimable_amount_msat, claim_deadline: *claim_deadline });
+                    m.insert(payment_hash.0, Held { amount_msat: *claimable_amount_msat, claim_deadline: *claim_deadline });
                     if let Ok(mut ids) = INBOUND.lock() {
                         ids.insert(payment_hash.0, *payment_id);
                     }

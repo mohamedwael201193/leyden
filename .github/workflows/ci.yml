@@ -1,7 +1,7 @@
 name: checks
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
   pull_request:
 permissions:
   contents: read
@@ -45,3 +45,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: lightning }
       - run: cargo clippy --locked -- -D warnings
+      - run: cargo build --locked
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: get Bitcoin Core and check its hash
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO https://bitcoincore.org/bin/bitcoin-core-29.0/bitcoin-29.0-x86_64-linux-gnu.tar.gz
+          echo "a681e4f6ce524c338a105f214613605bac6c33d58c31dc5135bbc02bc458bb6c  bitcoin-29.0-x86_64-linux-gnu.tar.gz" | sha256sum -c
+          tar -xzf bitcoin-29.0-x86_64-linux-gnu.tar.gz && echo "$PWD/bitcoin-29.0/bin" >> "$GITHUB_PATH"
+      - name: hold, take, send back and survive a sudden stop, with real payments
+        run: node test/regtest.mjs target/debug/leyden-lightning
