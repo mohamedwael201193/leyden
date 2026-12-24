@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://leyden-pay.vercel.app"><img src="https://img.shields.io/badge/Live_app-open-FFD21F?style=for-the-badge&labelColor=17202B" alt="Live app"></a>
   <a href="https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/leyden/ci.yml?branch=main&style=for-the-badge&label=Checks&labelColor=17202B" alt="Checks"></a>
-  <a href="https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml"><img src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/leyden/live.yml?branch=main&style=for-the-badge&label=Live_payments&labelColor=17202B" alt="Live payments"></a>
-  <a href="https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml"><img src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/leyden/clone.yml?branch=main&style=for-the-badge&label=Fresh_clone&labelColor=17202B" alt="Fresh clone"></a>
+  <a href="https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml"><img src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/leyden/live.yml?branch=main&style=for-the-badge&label=Live%20payments&labelColor=17202B" alt="Live payments"></a>
+  <a href="https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml"><img src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/leyden/clone.yml?branch=main&style=for-the-badge&label=Fresh%20clone&labelColor=17202B" alt="Fresh clone"></a>
   <a href="https://stellar.expert/explorer/testnet/contract/CDXVI4WJ2ZOZGRMPJEUR6ZNEDY3NHJUSUZTYULUS4CZ2I2BQQE7SZBCD"><img src="https://img.shields.io/badge/Contract-Stellar_testnet-8797A6?style=for-the-badge&labelColor=17202B" alt="Contract on Stellar testnet"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8797A6?style=for-the-badge&labelColor=17202B" alt="MIT licence"></a>
 </p>
@@ -65,7 +65,7 @@ A missing tool or network is named and **skipped, never counted as passed**. The
 |---|---|
 | Docker, nothing installed on your computer | `docker build -f sandbox/Dockerfile -t leyden . && docker run --rm leyden` |
 | The same with no network at all | `docker run --rm --network none leyden --offline` |
-| GitHub Codespaces | **Code**, then **Codespaces**. The box has Node 24 and rustup, and `node scripts/judge.mjs` works at once |
+| GitHub Codespaces | **Code**, then **Codespaces**. The box comes with Node 24 and rustup |
 | Only the site | `pnpm install && pnpm dev`, then http://localhost:5190. It uses the live provider |
 
 The [fresh clone workflow](https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml) does exactly this on Linux, macOS, Windows and in the Docker sandbox, after every push and every day.
@@ -144,7 +144,7 @@ sequenceDiagram
 
 Every picture was taken on [the live site](https://leyden-pay.vercel.app) on 24 December 2026, at 1440 and 390 px, with new accounts and real test payments.
 
-### 1 · Start with a finger, a guess or your own wallet
+### 1 · Start with a finger, one press or your own wallet
 
 <table>
 <tr>
@@ -356,7 +356,7 @@ https://leyden-pay.vercel.app/app?code=refund@lnurl.mutinynet.com&amount=2
 ## Architecture
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#17202B','primaryTextColor':'#FFFFFF','primaryBorderColor':'#FFD21F','lineColor':'#8797A6','clusterBkg':'#FFF3C4','clusterBorder':'#F2BD00','titleColor':'#17202B','edgeLabelBackground':'#EDF2F6','tertiaryTextColor':'#17202B'}}}%%
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#17202B','primaryTextColor':'#FFFFFF','primaryBorderColor':'#FFD21F','lineColor':'#8797A6','clusterBkg':'#FFF3C4','clusterBorder':'#F2BD00','titleColor':'#17202B','edgeLabelBackground':'#17202B','tertiaryTextColor':'#17202B'}}}%%
 flowchart LR
     subgraph yours [On your side]
         web[Site and app<br/>apps/web]
