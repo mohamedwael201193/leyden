@@ -217,3 +217,19 @@ fn anyone_can_refund_but_only_the_payer_is_paid() {
     w.jar.refund(&w.hash);
     assert_eq!(w.balances(), (TEN * 10, 0, 0));
 }
+
+#[test]
+fn the_secret_also_works_before_the_promise() {
+    let w = world();
+    w.lock();
+    w.jar.claim(&w.secret);
+    assert_eq!(w.balances(), (TEN * 9, 0, TEN));
+}
+
+#[test]
+fn the_provider_can_give_back_before_promising() {
+    let w = world();
+    w.lock();
+    w.jar.give_back(&w.hash);
+    assert_eq!(w.balances(), (TEN * 10, 0, 0));
+}
