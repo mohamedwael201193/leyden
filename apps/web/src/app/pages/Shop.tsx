@@ -12,9 +12,9 @@ import { DemoPay } from '../parts/DemoPay';
 import { CopyButton, QrCode } from '../parts/Qr';
 import { Ring, useNow } from '../parts/Ring';
 import { Sales } from '../parts/Sales';
+import { WalletStep } from '../parts/SignIn';
 import { useReceive } from '../useReceive';
 import { useWallet } from '../wallet';
-import { WalletStep } from './Pay';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
 

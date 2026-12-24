@@ -1,0 +1,55 @@
+.finger {
+  width: 100%;
+  overflow: visible;
+}
+.finger path {
+  fill: none;
+  stroke-width: 5.5;
+  stroke-linecap: round;
+}
+.finger .finger__ridge {
+  stroke: var(--ridge, var(--line));
+}
+.finger .finger__ink {
+  stroke: var(--ridge-ink, var(--ink));
+  transition: stroke 0.5s ease;
+}
+.finger .finger__wave {
+  stroke: var(--charge-deep);
+  opacity: 0;
+  animation: finger-wave 1.7s ease-in-out infinite;
+}
+@keyframes finger-wave {
+  0%,
+  70%,
+  100% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+.finger .finger__spark {
+  fill: var(--spark, var(--charge));
+  stroke: var(--spark-edge, var(--ink));
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+  transform-origin: 80px 88px;
+  transition: fill 0.5s ease;
+}
+.finger.is-touch .finger__spark {
+  animation: finger-spark 1.7s ease-in-out infinite;
+}
+@keyframes finger-spark {
+  50% {
+    transform: scale(1.14);
+  }
+}
+.finger.is-done .finger__ink {
+  stroke: var(--ok);
+}
+@media (prefers-reduced-motion: reduce) {
+  .finger.is-touch .finger__spark {
+    animation: none;
+  }
+}

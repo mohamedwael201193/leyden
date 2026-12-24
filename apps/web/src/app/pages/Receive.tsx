@@ -9,9 +9,10 @@ import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { DemoPay } from '../parts/DemoPay';
 import { CopyButton, QrCode } from '../parts/Qr';
 import { Ring, useNow } from '../parts/Ring';
+import { WalletStep } from '../parts/SignIn';
 import { useReceive, type Phase, type Receive } from '../useReceive';
 import { useWallet } from '../wallet';
-import { Problem, WalletStep } from './Pay';
+import { Problem } from './Pay';
 
 const FAUCET = 'https://faucet.mutinynet.com';
 
@@ -179,7 +180,7 @@ function Moving({ flow }: { flow: Receive }) {
 const SAY: Partial<Record<Phase, string>> = {
   held: 'The payment arrived and waits at the provider. It cannot take it without your secret.',
   locked: 'Your dollars are in the jar. Your browser checks the ledger and opens it.',
-  claiming: 'Approve the claim in your wallet. It shows your secret and pays you.',
+  claiming: 'The claim shows your secret to the jar, and the jar pays you.',
 };
 
 function Finish({ flow }: { flow: Receive }) {

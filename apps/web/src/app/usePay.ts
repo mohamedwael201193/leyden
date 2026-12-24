@@ -123,7 +123,7 @@ export function usePay() {
     let signed: string;
     let acceptAt: number;
     try {
-      const built = await jar.buildLock(payer, quote);
+      const built = await jar.buildLock(payer, quote, wallet.smart);
       signed = await wallet.sign(built.xdr);
       acceptAt = built.acceptBy;
     } catch (e) {
@@ -200,12 +200,12 @@ export function usePay() {
   }, [priced, wallet]);
 
   const sendHome = useCallback(async () => {
-    if (!priced || !wallet.address) return;
+    if (!priced || !wallet.sender) return;
     const { hash } = priced.quote;
     setProblem(null);
     setPhase('refunding');
     try {
-      const { xdr } = await jar.refund(hash, wallet.address);
+      const { xdr } = await jar.refund(hash, wallet.sender);
       const tx = await jar.sendRefund(await wallet.sign(xdr));
       stop.current?.abort();
       const mine = findMine(hash);

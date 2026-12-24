@@ -1,4 +1,5 @@
 import { useReducedMotion } from 'framer-motion';
+import { Fingerprint } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -57,11 +58,11 @@ export function Hero() {
         </div>
         <p>Your dollars wait in a jar on Stellar. Only the shop&rsquo;s own receipt can open it.</p>
         <div className="hero__doors">
-          <Link className="btn" to="/app">
+          <Link className="btn" to="/app?start=guest">
             Try it, no wallet
           </Link>
-          <Link className="btn btn--line" to="/app?wallet=own">
-            Use your wallet
+          <Link className="btn btn--line" to="/app">
+            <Fingerprint size={22} aria-hidden /> Sign in
           </Link>
         </div>
       </div>

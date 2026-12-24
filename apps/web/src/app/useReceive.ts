@@ -47,16 +47,22 @@ export function useReceive() {
   /** Opens the jar with the secret, once the ledger shows our dollars in it and there is time. */
   const claim = useCallback(
     async (k: Kept) => {
-      if (claiming.current || k.claimTx) return;
+      if (claiming.current) return;
       claiming.current = true;
       setProblem(null);
       try {
         const [lock, ledgerNow] = await Promise.all([jar.readLock(k.offer.hash), jar.now()]);
-        if (lock?.state === 'paid') return;
+        if (lock?.state === 'paid') {
+          // An earlier claim of ours landed, for example just before this page was closed.
+          keepReceipt({ ...k, done: true });
+          setDoneAt((t) => t || Date.now());
+          setPhase('done');
+          return;
+        }
         const why = whyNotTake(lock, k.offer, ledgerNow);
         if (why) throw new Error(why);
         setPhase('claiming');
-        const built = await jar.claim(k.secret, k.offer.payee);
+        const built = await jar.claim(k.secret, purse.current.sender ?? k.offer.payee);
         const signed = await purse.current.sign(built.xdr);
         const claimTx = toHex(TransactionBuilder.fromXDR(signed, config.passphrase).hash());
         const next = { ...k, claimTx };

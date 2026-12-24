@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { AtSign, Camera, Check, Coffee, ExternalLink, Undo2, WalletCards } from 'lucide-react';
+import { AtSign, Camera, Check, Coffee, ExternalLink, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -12,6 +12,7 @@ import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Printer } from '../parts/Printer';
 import { Ring, useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';
+import { WalletStep } from '../parts/SignIn';
 import { Steps } from '../parts/Steps';
 import { usePay, type Pay as Flow, type Phase } from '../usePay';
 import { useWallet } from '../wallet';
@@ -107,37 +108,6 @@ export function Problem({ text }: { text: string | null }) {
     <p className="problem" role="alert">
       {text}
     </p>
-  );
-}
-
-export function WalletStep() {
-  const wallet = useWallet();
-  const [params] = useSearchParams();
-  const [problem, setProblem] = useState<string | null>(null);
-  const own = params.get('wallet') === 'own';
-  const go = (job: () => Promise<void>) => async () => {
-    setProblem(null);
-    try {
-      await job();
-    } catch (e) {
-      const text = e instanceof Error ? e.message : (e as { message?: string })?.message;
-      setProblem(text || 'The wallet did not answer. Please try again.');
-    }
-  };
-  return (
-    <div className="stack">
-      <h2>First, a wallet with test dollars</h2>
-      <p>One press opens an account on Stellar&rsquo;s test network and swaps test coins for Circle&rsquo;s test USDC. </p>
-      <div className="row">
-        <button type="button" className={own ? 'btn btn--line' : 'btn'} disabled={!!wallet.busy} onClick={go(wallet.makeTest)}>
-          {wallet.busy ?? 'Get a test wallet'}
-        </button>
-        <button type="button" className={own ? 'btn' : 'btn btn--line'} disabled={!!wallet.busy} onClick={go(wallet.connect)}>
-          <WalletCards size={20} aria-hidden /> Connect my own
-        </button>
-      </div>
-      <Problem text={problem} />
-    </div>
   );
 }
 

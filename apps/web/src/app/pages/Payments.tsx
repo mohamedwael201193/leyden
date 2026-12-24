@@ -253,7 +253,7 @@ function TakeBack({ lock, hash, mine, done }: { lock: Lock; hash: string; mine: 
     setBusy(true);
     setProblem(null);
     try {
-      const { xdr } = await jar.refund(hash, wallet.address!);
+      const { xdr } = await jar.refund(hash, wallet.sender!);
       const tx = await jar.sendRefund(await wallet.sign(xdr));
       if (mine) keep({ ...mine, refundTx: tx });
       done();

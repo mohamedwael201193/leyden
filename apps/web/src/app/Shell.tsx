@@ -1,14 +1,13 @@
 import { motion } from 'framer-motion';
-import { ArrowDownToLine, Coins, History, Radio, ScanLine, ShieldCheck, Store } from 'lucide-react';
+import { ArrowDownToLine, History, Radio, ScanLine, ShieldCheck, Store } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { syncClock } from '../lib/clock';
-import { short } from '../lib/format';
 import { useStatus } from '../lib/live';
 import { Logo } from '../ui/Logo';
 import './app.css';
-import { useWallet } from './wallet';
+import { Purse } from './parts/Account';
 
 const PLACES = [
   { to: '/app', label: 'Pay', title: 'Pay a code', icon: ScanLine, end: true },
@@ -81,32 +80,6 @@ export function Shell() {
           </NavLink>
         ))}
       </nav>
-    </div>
-  );
-}
-
-function Purse({ small = false }: { small?: boolean }) {
-  const w = useWallet();
-  if (!w.address) return small ? <span className="purse is-small">Test network</span> : null;
-  const amount = w.balance?.usdc;
-  return (
-    <div className={`purse ${small ? 'is-small' : ''}`}>
-      <img src="/logos/usdc.svg" alt="" width="30" height="30" />
-      <div>
-        <b className="num">{amount === null || amount === undefined ? (w.balance ? '$0.00' : '…') : `$${amount.toFixed(2)}`}</b>
-        {!small && <span>{w.kind === 'test' ? 'Test wallet' : short(w.address, 4, 4)}</span>}
-      </div>
-      {!small && (
-        <button
-          type="button"
-          onClick={() => {
-            if (w.kind !== 'test' || confirm('Remove this test wallet? Its key lives only in this browser, so its test dollars stay behind.')) w.forget();
-          }}
-          aria-label="Disconnect this wallet"
-        >
-          <Coins size={18} aria-hidden /> Change
-        </button>
-      )}
     </div>
   );
 }

@@ -1,20 +1,31 @@
-import { Asset, Horizon, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import type { SmartPayer } from '@leyden/pay';
+import { Horizon, Keypair, TransactionBuilder } from '@stellar/stellar-sdk';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { config } from '../lib/config';
+import { buildSwap, createPasskey, dollarsOf, feePayer, findPasskey as find, forgetPasskey, friendbot, savedPasskey, signAsFeePayer, smartPayer, topUpPasskey, type Step } from '../lib/passkey';
 
 const TEST = 'leyden.testwallet';
 const OWN = 'leyden.ownwallet';
-const USDC = new Asset('USDC', config.usdcIssuer);
 const horizon = new Horizon.Server(config.horizon);
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 export type Balance = { usdc: number | null; xlm: number };
 type Wallet = {
-  kind: 'test' | 'own' | null;
+  kind: 'test' | 'own' | 'passkey' | null;
+  /** Whose dollars move. An ordinary account (G...), or a contract account (C...) for a passkey. */
   address: string | null;
+  /** Who sends the transactions and pays the network fee. The same account, except for a passkey. */
+  sender: string | null;
+  /** Set for a passkey account: how it gives permission to lock its dollars. */
+  smart: SmartPayer | undefined;
   balance: Balance | null;
   /** What the wallet is doing right now, in words. */
   busy: string | null;
+  /** Where the opening of a passkey account is. */
+  step: Step | null;
+  makePasskey: () => Promise<void>;
+  findPasskey: () => Promise<void>;
   makeTest: () => Promise<void>;
   connect: () => Promise<void>;
   topUp: () => Promise<void>;
@@ -27,6 +38,11 @@ const Ctx = createContext<Wallet | null>(null);
 export const useWallet = () => useContext(Ctx)!;
 
 async function readBalance(address: string): Promise<Balance> {
+  if (address.startsWith('C')) {
+    const fees = feePayer();
+    const [usdc, account] = await Promise.all([dollarsOf(address), fees ? horizon.loadAccount(fees).catch(() => null) : null]);
+    return { usdc, xlm: Number(account?.balances.find((b) => b.asset_type === 'native')?.balance ?? 0) };
+  }
   const account = await horizon.loadAccount(address);
   let usdc: number | null = null;
   let xlm = 0;
@@ -35,15 +51,6 @@ async function readBalance(address: string): Promise<Balance> {
     if ('asset_code' in b && b.asset_code === 'USDC' && b.asset_issuer === config.usdcIssuer) usdc = Number(b.balance);
   }
   return { usdc, xlm };
-}
-
-/** Swaps test XLM for Circle's test dollars on Stellar's own exchange, and opens the trustline if needed. */
-async function buildTopUp(address: string) {
-  const [account, balance] = await Promise.all([horizon.loadAccount(address), readBalance(address)]);
-  const t = new TransactionBuilder(account, { fee: '100000', networkPassphrase: config.passphrase });
-  if (balance.usdc === null) t.addOperation(Operation.changeTrust({ asset: USDC }));
-  t.addOperation(Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: '50', destination: address, destAsset: USDC, destMin: '5', path: [] }));
-  return t.setTimeout(120).build();
 }
 
 const kit = async () => {
@@ -57,12 +64,16 @@ const kit = async () => {
 };
 
 export function WalletProvider({ children }: { children: ReactNode }) {
+  const [passkey, setPasskey] = useState(savedPasskey);
   const [secret, setSecret] = useState(() => localStorage.getItem(TEST));
   const [own, setOwn] = useState(() => localStorage.getItem(OWN));
   const [balance, setBalance] = useState<Balance | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const kind = secret ? 'test' : own ? 'own' : null;
-  const address = useMemo(() => (secret ? Keypair.fromSecret(secret).publicKey() : own), [secret, own]);
+  const [step, setStep] = useState<Step | null>(null);
+  const kind = passkey ? 'passkey' : secret ? 'test' : own ? 'own' : null;
+  const address = useMemo(() => passkey?.address ?? (secret ? Keypair.fromSecret(secret).publicKey() : own), [passkey, secret, own]);
+  const sender = passkey ? feePayer() : address;
+  const smart = useMemo(() => (passkey ? smartPayer(passkey) : undefined), [passkey]);
 
   const refresh = useCallback(async () => {
     if (!address) return;
@@ -82,72 +93,101 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [refresh]);
 
+  /** Signs the transaction itself. For a passkey account that is only the fee; its permission was signed before. */
   const sign = useCallback(
     async (xdr: string) => {
+      if (passkey) return signAsFeePayer(xdr);
       if (secret) {
         const tx = TransactionBuilder.fromXDR(xdr, config.passphrase);
         tx.sign(Keypair.fromSecret(secret));
         return tx.toXDR();
       }
-      if (!own) throw new Error('Connect a wallet first.');
+      if (!own) throw new Error('Open a wallet first.');
       const { signedTxXdr } = await (await kit()).signTransaction(xdr, { address: own, networkPassphrase: config.passphrase });
       return signedTxXdr;
     },
-    [secret, own],
+    [passkey, secret, own],
   );
+
+  /** Only one account is open at a time. */
+  const enter = useCallback((next: { passkey?: ReturnType<typeof savedPasskey>; secret?: string; own?: string }) => {
+    if (!next.passkey) forgetPasskey();
+    if (next.secret) localStorage.setItem(TEST, next.secret);
+    else localStorage.removeItem(TEST);
+    if (next.own) localStorage.setItem(OWN, next.own);
+    else localStorage.removeItem(OWN);
+    setPasskey(next.passkey ?? null);
+    setSecret(next.secret ?? null);
+    setOwn(next.own ?? null);
+  }, []);
+
+  const makePasskey = useCallback(async () => {
+    try {
+      const account = await createPasskey(secret ? Keypair.fromSecret(secret) : null, setStep);
+      // Long enough to see that it worked.
+      await pause(1100);
+      enter({ passkey: account });
+      // The finished picture stays while the page moves on.
+      setTimeout(() => setStep(null), 500);
+    } catch (e) {
+      setStep(null);
+      throw e;
+    }
+  }, [secret, enter]);
+
+  const findPasskey = useCallback(async () => {
+    setBusy('Looking for your account');
+    try {
+      enter({ passkey: await find() });
+    } finally {
+      setBusy(null);
+    }
+  }, [enter]);
 
   const makeTest = useCallback(async () => {
     try {
       setBusy('Opening an account');
       const pair = Keypair.random();
-      const r = await fetch(`https://friendbot.stellar.org/?addr=${pair.publicKey()}`, { signal: AbortSignal.timeout(30_000) });
-      if (!r.ok) throw new Error('The test network did not open an account. Please try again.');
+      await friendbot(pair.publicKey());
       setBusy('Getting test dollars');
-      const tx = await buildTopUp(pair.publicKey());
+      const tx = await buildSwap(pair.publicKey());
       tx.sign(pair);
       await horizon.submitTransaction(tx);
-      localStorage.setItem(TEST, pair.secret());
-      localStorage.removeItem(OWN);
-      setOwn(null);
-      setSecret(pair.secret());
+      enter({ secret: pair.secret() });
     } finally {
       setBusy(null);
     }
-  }, []);
+  }, [enter]);
 
   const connect = useCallback(async () => {
     setBusy('Waiting for your wallet');
     try {
-      const { address: a } = await (await kit()).authModal();
-      localStorage.setItem(OWN, a);
-      localStorage.removeItem(TEST);
-      setSecret(null);
-      setOwn(a);
+      enter({ own: (await (await kit()).authModal()).address });
     } finally {
       setBusy(null);
     }
-  }, []);
+  }, [enter]);
 
   const topUp = useCallback(async () => {
     if (!address) return;
     setBusy('Getting test dollars');
     try {
-      const tx = await buildTopUp(address);
-      await horizon.submitTransaction(TransactionBuilder.fromXDR(await sign(tx.toXDR()), config.passphrase));
+      if (passkey) await topUpPasskey(passkey.address);
+      else await horizon.submitTransaction(TransactionBuilder.fromXDR(await sign((await buildSwap(address)).toXDR()), config.passphrase));
       await refresh();
     } finally {
       setBusy(null);
     }
-  }, [address, sign, refresh]);
+  }, [address, passkey, sign, refresh]);
 
   const forget = useCallback(() => {
-    localStorage.removeItem(TEST);
-    localStorage.removeItem(OWN);
-    setSecret(null);
-    setOwn(null);
+    enter({});
     setBalance(null);
-  }, []);
+  }, [enter]);
 
-  const value = useMemo<Wallet>(() => ({ kind, address, balance, busy, makeTest, connect, topUp, forget, refresh, sign }), [kind, address, balance, busy, makeTest, connect, topUp, forget, refresh, sign]);
+  const value = useMemo<Wallet>(
+    () => ({ kind, address, sender, smart, balance, busy, step, makePasskey, findPasskey, makeTest, connect, topUp, forget, refresh, sign }),
+    [kind, address, sender, smart, balance, busy, step, makePasskey, findPasskey, makeTest, connect, topUp, forget, refresh, sign],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
