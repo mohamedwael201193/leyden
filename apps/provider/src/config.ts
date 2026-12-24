@@ -12,7 +12,8 @@ const TESTNET_RPC = "https://soroban-testnet.stellar.org";
 /** What each Lightning network is called in an invoice, how fast its blocks come and how long we wait. */
 const LIGHTNING = {
   mainnet: { invoice: "mainnet", node: "bitcoin", blockSeconds: 600, maxBlocks: 144 },
-  mutinynet: { invoice: "signet", node: "signet", blockSeconds: 30, maxBlocks: 1008 },
+  // 288 blocks of 30 seconds: a held payment ends within 2.4 hours. A real route here needs about 160.
+  mutinynet: { invoice: "signet", node: "signet", blockSeconds: 30, maxBlocks: 288 },
   signet: { invoice: "signet", node: "signet", blockSeconds: 600, maxBlocks: 144 },
   testnet: { invoice: "testnet", node: "testnet", blockSeconds: 600, maxBlocks: 144 },
   regtest: { invoice: "regtest", node: "regtest", blockSeconds: 600, maxBlocks: 144 },
@@ -49,6 +50,8 @@ const Env = z.object({
   FEE_BPS: whole(100).pipe(z.number().max(250)),
   MIN_STROOPS: whole(5_000_000),
   MAX_STROOPS: whole(250_000_000),
+  /** All promised payments together that are not settled yet. */
+  MAX_OPEN_STROOPS: whole(1_000_000_000),
   QUOTE_SECONDS: whole(60),
   ACCEPT_SECONDS: whole(120),
   REFUND_SECONDS: whole(172_800),
@@ -93,6 +96,7 @@ export function readConfig(env: Record<string, string | undefined>) {
   check(e.REFUND_SECONDS <= 7 * 86_400, "REFUND_SECONDS cannot be more than seven days");
   check(e.ACCEPT_SECONDS >= 60 && e.ACCEPT_SECONDS <= 3600, "ACCEPT_SECONDS must be between 60 and 3600");
   check(e.MIN_STROOPS > 0 && e.MIN_STROOPS <= e.MAX_STROOPS, "MIN_STROOPS must be above zero and below MAX_STROOPS");
+  check(e.MAX_OPEN_STROOPS >= e.MAX_STROOPS, "MAX_OPEN_STROOPS must be at least MAX_STROOPS");
   check(e.SHOP_LN_URL === undefined || e.SHOP_LN_TOKEN !== undefined, "SHOP_LN_URL needs SHOP_LN_TOKEN");
 
   return {
@@ -125,6 +129,7 @@ export function readConfig(env: Record<string, string | undefined>) {
     limits: {
       minStroops: e.MIN_STROOPS,
       maxStroops: e.MAX_STROOPS,
+      maxOpenStroops: e.MAX_OPEN_STROOPS,
       feeBps: e.FEE_BPS,
       quoteSeconds: e.QUOTE_SECONDS,
       acceptSeconds: e.ACCEPT_SECONDS,

@@ -17,9 +17,19 @@ const CLEAN_MS = 3_600_000;
 const QUOTE_DAYS = 8;
 const CURSOR = "events_cursor";
 
-/** The newest quote that was already there when the lock closed. */
-export function quoteFor(quotes: readonly QuoteRow[], lockedAt: number): QuoteRow | undefined {
-  return quotes.find((q) => q.createdAt <= lockedAt) ?? quotes[0];
+/** After its quote ends the payer still has this long to sign. The engine uses the same margin. */
+const LATE_SECONDS = 60;
+
+/**
+ * The newest quote that the lock can belong to: it existed when the lock closed, was still in time,
+ * and asks no more than the lock holds. A stranger's later quote for the same invoice cannot spoil it.
+ */
+export function quoteFor(quotes: readonly QuoteRow[], seen: Pick<Seen, "at" | "amount">): QuoteRow | undefined {
+  const fits = (q: QuoteRow): boolean =>
+    q.createdAt <= seen.at &&
+    seen.at <= q.expiresAt + LATE_SECONDS &&
+    (seen.amount === undefined || BigInt(q.stroops) <= seen.amount);
+  return quotes.find(fits) ?? quotes.find((q) => q.createdAt <= seen.at) ?? quotes[0];
 }
 
 export class Scanner {
@@ -43,10 +53,11 @@ export class Scanner {
   /** One page. The cursor moves only after every lock on the page is safely stored. */
   async look(): Promise<boolean> {
     const { feed, store, engine, log } = this.#parts;
-    const before = await store.note(CURSOR);
+    // An empty cursor means: start again from recent ledgers.
+    const before = (await store.note(CURSOR)) || null;
     const page = await feed.newLocks(before);
     for (const seen of page.locks) {
-      const quote = quoteFor(await store.quotesFor(seen.hash), seen.at);
+      const quote = quoteFor(await store.quotesFor(seen.hash), seen);
       if (!quote) continue;
       try {
         if (!(await engine.begin(quote))) throw new Error("the ledger does not show a new lock yet");

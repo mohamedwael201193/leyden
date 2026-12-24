@@ -67,12 +67,32 @@ export interface Store {
   payment(hash: string): Promise<PaymentRow | null>;
   /** Saves only if nobody saved in between, otherwise throws a StaleRow. */
   savePayment(row: PaymentRow): Promise<PaymentRow>;
-  unfinished(): Promise<string[]>;
+  /** Open payments to work on. Rehearsals untouched since `quietBefore` are left alone until somebody asks. */
+  unfinished(quietBefore?: number): Promise<string[]>;
+  /** Stroops of every real payment that is promised and not settled yet. */
+  openStroops(): Promise<bigint>;
   latest(limit: number): Promise<PaymentRow[]>;
   totals(): Promise<Totals>;
   note(name: string): Promise<string | null>;
   setNote(name: string, value: string): Promise<void>;
   close(): Promise<void>;
+}
+
+/**
+ * Open payments belong to the contract that held them. With another contract they could never be claimed,
+ * so a change waits until they are finished. The search for new locks starts again on the new contract.
+ */
+export async function checkContract(store: Store, contract: string): Promise<void> {
+  const before = await store.note("jar_contract");
+  if (before === contract) return;
+  if (before !== null) {
+    const open = await store.unfinished();
+    if (open.length > 0) {
+      throw new Error(`Wrong settings. ${open.length} payments of the contract ${before} are still open. Finish them first, or use a new database.`);
+    }
+    await store.setNote("events_cursor", "");
+  }
+  await store.setNote("jar_contract", contract);
 }
 
 export type Value = string | number | null;
@@ -160,9 +180,17 @@ export class SqlStore implements Store {
     return next;
   }
 
-  async unfinished(): Promise<string[]> {
-    const sql = "SELECT hash FROM provider_payments WHERE state NOT IN ('claimed', 'returned', 'failed') ORDER BY updated_at";
-    return (await this.#db.all(sql)).map((r) => text(r.hash));
+  async unfinished(quietBefore = 0): Promise<string[]> {
+    const sql = `SELECT hash FROM provider_payments WHERE state NOT IN ('claimed', 'returned', 'failed')
+      AND NOT (silent = 1 AND updated_at < $1) ORDER BY updated_at`;
+    return (await this.#db.all(sql, [quietBefore])).map((r) => text(r.hash));
+  }
+
+  async openStroops(): Promise<bigint> {
+    const [row] = await this.#db.all(
+      "SELECT COALESCE(SUM(stroops), 0) AS open FROM provider_payments WHERE silent = 0 AND state IN ('accepted', 'shop_paid')",
+    );
+    return BigInt(text(row?.open ?? 0));
   }
 
   async latest(limit: number): Promise<PaymentRow[]> {

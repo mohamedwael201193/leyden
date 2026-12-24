@@ -17,7 +17,7 @@ const env = {
 test("the defaults are Stellar testnet and Mutinynet", () => {
   const c = readConfig({ ...env, TOKEN_CONTRACT: "" });
   expect(c.stellar.token).toBe("CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
-  expect(c.lightning).toMatchObject({ name: "mutinynet", invoiceNetwork: "signet", maxBlocks: 1008, paymentRoom: 48_960 });
+  expect(c.lightning).toMatchObject({ name: "mutinynet", invoiceNetwork: "signet", maxBlocks: 288, paymentRoom: 16_560 });
   expect(readConfig({ ...env, LIGHTNING: "regtest" }).lightning.maxBlocks).toBe(144);
 });
 

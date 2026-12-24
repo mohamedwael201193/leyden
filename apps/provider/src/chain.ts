@@ -10,6 +10,8 @@ export interface Seen {
   hash: string;
   tx: string;
   at: number;
+  /** What the lock holds, when the event says it. */
+  amount?: bigint;
 }
 /** Called with the transaction's hash after signing and before sending. */
 export type Remember = (tx: string) => Promise<void>;
@@ -142,10 +144,19 @@ export class Chain implements Ledger {
   #seen(e: rpc.Api.EventResponse): Seen {
     const topic = e.topic[2];
     if (!topic) throw new Error("the event has no hash");
+    const data: unknown = (() => {
+      try {
+        return scValToNative(e.value);
+      } catch {
+        return null;
+      }
+    })();
+    const amount = typeof data === "object" && data !== null && "amount" in data ? data.amount : undefined;
     return {
       hash: toHex(scValToNative(topic) as Uint8Array),
       tx: e.txHash,
       at: Math.floor(Date.parse(e.ledgerClosedAt) / 1000),
+      ...(typeof amount === "bigint" ? { amount } : {}),
     };
   }
 

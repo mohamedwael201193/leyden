@@ -155,7 +155,7 @@ export async function makeWorld() {
   const parts: EngineParts = {
     store, ledger, node, clock,
     log: () => undefined,
-    config: { provider: US, token: TOKEN, maxBlocks: 1008, paymentRoom: 49_000 },
+    config: { provider: US, token: TOKEN, maxBlocks: 1008, paymentRoom: 49_000, maxOpenStroops: 1_000_000_000 },
   };
   return {
     clock, ledger, node, store, parts,

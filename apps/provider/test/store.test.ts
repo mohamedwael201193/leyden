@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, expect, test } from "vitest";
 import { sqlite } from "../src/databases.ts";
-import { SqlStore, StaleRow } from "../src/store.ts";
+import { checkContract, SqlStore, StaleRow } from "../src/store.ts";
 import type { Database, PaymentRow, QuoteRow } from "../src/store.ts";
 import { PAYER, TOKEN, US } from "./fakes.ts";
 
@@ -96,4 +96,40 @@ describe.each([
     await store.setNote("cursor", "2");
     expect(await store.note("cursor")).toBe("2");
   });
+  test("money in flight counts only real payments that are promised and not settled", async () => {
+    await open();
+    const rows: Partial<PaymentRow>[] = [
+      { state: "locked", stroops: "1" },
+      { state: "accepted", stroops: "20" },
+      { state: "shop_paid", stroops: "300" },
+      { state: "accepted", stroops: "4000", silent: true },
+      { state: "claimed", stroops: "50000" },
+    ];
+    for (const [i, r] of rows.entries()) await store.addPayment(payment(`f${i}`, { slot: null, ...r }));
+    expect(await store.openStroops()).toBe(320n);
+  });
+
+  test("a rehearsal left alone for a day drops out of the work list", async () => {
+    await open();
+    await store.addPayment(payment("old", { silent: true, slot: null, updatedAt: 100 }));
+    await store.addPayment(payment("new", { silent: true, slot: null, updatedAt: 900 }));
+    await store.addPayment(payment("real", { updatedAt: 50 }));
+    expect((await store.unfinished(500)).sort()).toEqual(["new", "real"]);
+    expect((await store.unfinished()).sort()).toEqual(["new", "old", "real"]);
+  });
+
+  test("another contract waits until the open payments are finished", async () => {
+    await open();
+    await checkContract(store, "CA");
+    await store.setNote("events_cursor", "77");
+    await checkContract(store, "CA");
+    expect(await store.note("events_cursor")).toBe("77");
+    await store.addPayment(payment("open"));
+    await expect(checkContract(store, "CB")).rejects.toThrow(/still open/);
+    await store.savePayment({ ...payment("open"), state: "claimed" });
+    await checkContract(store, "CB");
+    expect(await store.note("jar_contract")).toBe("CB");
+    expect(await store.note("events_cursor")).toBe("");
+  });
 });
+

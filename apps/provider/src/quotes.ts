@@ -77,6 +77,9 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   if (stroops > BigInt(limits.maxStroops)) {
     throw new Refusal("too_large", `The largest payment is ${dollars(limits.maxStroops)}.`);
   }
+  if (!silent && (await store.openStroops()) + stroops > BigInt(limits.maxOpenStroops)) {
+    throw new Refusal("not_ready", "The provider has a lot on its way right now. Try again in a few minutes.");
+  }
   if (health && health.canSendMsat < invoice.msat + BigInt(maxFeeMsat(invoice.msat))) {
     throw new Refusal("too_large", "The provider cannot send this much over Lightning right now.");
   }

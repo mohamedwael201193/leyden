@@ -27,6 +27,8 @@ export interface EngineConfig {
   maxBlocks: number;
   /** Seconds that a new Lightning payment needs before the payer's refund opens. */
   paymentRoom: number;
+  /** The most that all promised and unsettled payments may hold together. */
+  maxOpenStroops: number;
 }
 
 export interface EngineParts {
@@ -43,6 +45,8 @@ const LATE_SECONDS = 60;
 /** An accept that starts later than this could miss the ledger's deadline. */
 const ACCEPT_MARGIN = 15;
 const LONGEST_WAIT = 60_000;
+/** A rehearsal that nobody takes back for a day is no longer watched, until somebody opens it again. */
+const QUIET_REHEARSAL_MS = 86_400_000;
 
 const NOW = 0;
 const DONE = null;
@@ -67,7 +71,8 @@ export class Engine {
 
   /** Continues everything that an earlier run left open. */
   async resume(): Promise<number> {
-    const open = await this.#p.store.unfinished();
+    const quietBefore = seconds(this.#p.clock.now() - QUIET_REHEARSAL_MS);
+    const open = await this.#p.store.unfinished(quietBefore);
     for (const hash of open) this.start(hash);
     return open.length;
   }
@@ -189,7 +194,7 @@ export class Engine {
 
   /** The lock is on the ledger. Nothing is promised yet. */
   async #locked(row: PaymentRow): Promise<Next> {
-    const { node, config } = this.#p;
+    const { node, config, store } = this.#p;
     const lock = await this.#lockOf(row);
     if (lock.state === "paid" || lock.state === "returned") return this.#closedBy(row, lock);
     if (row.silent) return this.#rehearsal(row);
@@ -205,6 +210,9 @@ export class Engine {
     const problem = this.#whyNot(row, lock);
     if (problem !== null) return this.#sendBack(row, problem);
 
+    // Everything promised at once is capped, so one person with many accounts cannot tie up the whole channel.
+    const open = await store.openStroops();
+    if (open + BigInt(row.stroops) > BigInt(config.maxOpenStroops)) throw new NotYet("too much is on its way already");
     // Promise only what the node can do right now. Its trouble throws, and we ask again until it is too late.
     const info = await node.info();
     const need = BigInt(row.msat) + BigInt(maxFeeMsat(BigInt(row.msat)));
@@ -245,8 +253,8 @@ export class Engine {
 
   /** The provider stays silent on purpose and only watches how the payer takes the dollars back. */
   #rehearsal(row: PaymentRow): Next {
-    const age = this.#p.clock.now() - row.seenMs;
-    return age < 600_000 ? 3000 : age < 86_400_000 ? 60_000 : 600_000;
+    const age = this.#p.clock.now() - row.updatedAt * 1000;
+    return age < 600_000 ? 3000 : age < QUIET_REHEARSAL_MS ? 60_000 : DONE;
   }
 
   /** We promised, and we have not asked the node yet. This is the only place that decides to ask. */
