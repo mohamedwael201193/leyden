@@ -32,7 +32,8 @@ struct Expect {
 
 const PEOPLE: usize = 4;
 const HASHES: usize = 5;
-const START: i128 = 1_000_0000000;
+/// $1,000 with USDC's seven decimals.
+const START: i128 = 10_000_000_000;
 
 fn play(seed: u64, calls: usize) -> [usize; 4] {
     let mut dice = Dice(seed);
@@ -66,7 +67,7 @@ fn play(seed: u64, calls: usize) -> [usize; 4] {
         match dice.roll(7) {
             0 | 1 => {
                 let (payer, payee) = (dice.roll(PEOPLE as u64) as usize, dice.roll(PEOPLE as u64) as usize);
-                let amount = dice.roll(60_0000000) as i128 - 1_0000000;
+                let amount = dice.roll(600_000_000) as i128 - 10_000_000;
                 let accept_by = now + dice.roll(4_000);
                 let refund_at = accept_by + dice.roll(8 * 86_400);
                 let fine = amount > 0
