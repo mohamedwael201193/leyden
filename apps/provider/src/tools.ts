@@ -32,7 +32,17 @@ export const consoleLog: Log = (message, facts = {}) => {
   console.log(JSON.stringify({ at: new Date().toISOString(), message, ...facts }));
 };
 
-export const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 300);
+/**
+ * Why something failed, fit for a public log. Addresses and host names are removed, because a database
+ * driver's message can name the private host it tried to reach.
+ */
+export const reasonOf = (e: unknown): string =>
+  (e instanceof Error ? e.message : String(e))
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<address>")
+    .replace(/\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH)\b\s+\S+/g, "$1 <host>")
+    .replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, "<address>")
+    .replace(/\bhost "[^"]*"/gi, 'host "<host>"')
+    .slice(0, 300);
 
 /** Keeps the last answer for a while and lets callers who arrive together share one request. */
 export function remember<T>(ms: number, clock: Clock, ask: () => Promise<T>): () => Promise<T> {

@@ -9,7 +9,7 @@ import { NodeDoor } from "./node.ts";
 import { PriceDesk } from "./price.ts";
 import { Scanner } from "./scanner.ts";
 import { Shop } from "./shop.ts";
-import { SqlStore } from "./store.ts";
+import { checkContract, SqlStore } from "./store.ts";
 import { consoleLog as log, realClock as clock, reasonOf } from "./tools.ts";
 
 async function main(): Promise<void> {
@@ -17,6 +17,7 @@ async function main(): Promise<void> {
   const { stellar, lightning, limits } = config;
   const database = config.databaseUrl === undefined ? sqlite(config.sqlitePath) : postgres(config.databaseUrl, log);
   const store = await SqlStore.open(database);
+  await checkContract(store, stellar.contract);
   const ledger = new Chain(stellar);
   await ledger.checkNetwork();
 
@@ -37,6 +38,7 @@ async function main(): Promise<void> {
       token: stellar.token,
       maxBlocks: lightning.maxBlocks,
       paymentRoom: lightning.paymentRoom,
+      maxOpenStroops: limits.maxOpenStroops,
     },
   });
   const scanner = new Scanner({ feed: ledger, store, engine, clock, log });

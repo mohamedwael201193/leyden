@@ -45,6 +45,12 @@ const Limit = z.object({ limit: z.coerce.number().int().min(1).max(100).default(
 const LOOKS = 8;
 const LOOK_MS = 700;
 const STREAM_LOOK_MS = 5000;
+/** A quote that never became a lock is looked at rarely. */
+const IDLE_LOOK_MS = 30_000;
+/** The app opens a new stream by itself, so a long one can end and free its place. */
+const STREAM_LIFE_MS = 600_000;
+const MAX_STREAMS = 400;
+const MAX_STREAMS_PER_ADDRESS = 12;
 
 const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: 60_000 } } });
 
@@ -99,11 +105,18 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
 
   async function find(hash: string): Promise<Payment | null> {
     const row = await store.payment(hash);
+    // A quiet rehearsal is not watched any more. Somebody looking at it wakes its worker for a fresh read.
+    if (row && !isFinal(row.state)) engine.start(row.hash);
     if (row) return paymentView(row);
     const [quote] = await store.quotesFor(hash);
     return quote ? quotedView(quote) : null;
   }
   const missing = (): Refusal => new Refusal("not_found", "We do not know a payment with this hash.");
+  /** After this moment no lock can still arrive for the newest quote of this hash. */
+  async function quoteEnd(hash: string): Promise<number> {
+    const [quote] = await store.quotesFor(hash);
+    return quote ? quote.expiresAt + 120 : 0;
+  }
 
   app.get("/healthz", { config: { rateLimit: false } }, async () => {
     await store.note("healthz");
@@ -150,21 +163,36 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     return payment;
   });
 
+  let streams = 0;
+  const streamsFrom = new Map<string, number>();
   app.get("/api/payments/:hash/stream", async (request, reply) => {
     const { hash } = parse(Hash, request.params);
+    const address = request.ip;
+    if (streams >= MAX_STREAMS || (streamsFrom.get(address) ?? 0) >= MAX_STREAMS_PER_ADDRESS) {
+      throw new Refusal("too_many_requests", "Too many open views. Close a few and try again.");
+    }
     if (!(await find(hash))) throw missing();
+    streams++;
+    streamsFrom.set(address, (streamsFrom.get(address) ?? 0) + 1);
     const gone = new AbortController();
+    const life = AbortSignal.timeout(STREAM_LIFE_MS);
     reply.raw.once("close", () => {
       gone.abort();
+      streams--;
+      const left = (streamsFrom.get(address) ?? 1) - 1;
+      if (left > 0) streamsFrom.set(address, left);
+      else streamsFrom.delete(address);
     });
     async function* events(): AsyncGenerator<string> {
       let last = "";
-      while (!gone.signal.aborted) {
-        // Listen before reading, so a change in between is not missed. The regular look also covers
-        // changes made by another copy of this program.
-        const change = once(engine.changes, hash, { signal: AbortSignal.any([gone.signal, AbortSignal.timeout(STREAM_LOOK_MS)]) });
-        change.catch(() => undefined);
+      while (!gone.signal.aborted && !life.aborted) {
         const payment = await find(hash);
+        const idle = payment?.state === "quoted" && clock.now() / 1000 > (await quoteEnd(hash));
+        // Listen before waiting, so a change is not missed. The regular look also covers changes made
+        // by another copy of this program.
+        const wait = AbortSignal.timeout(idle ? IDLE_LOOK_MS : STREAM_LOOK_MS);
+        const change = once(engine.changes, hash, { signal: AbortSignal.any([gone.signal, life, wait]) });
+        change.catch(() => undefined);
         const text = JSON.stringify(payment);
         yield text === last ? ": still here\n\n" : `data: ${text}\n\n`;
         last = text;
