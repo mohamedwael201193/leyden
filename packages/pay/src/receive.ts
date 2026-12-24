@@ -8,12 +8,14 @@ import { MAX_PERCENT } from "./quote.ts";
 const hex32 = z.string().regex(/^[0-9a-f]{64}$/, "must be 32 bytes in hex");
 const stroops = z.string().regex(/^\d{1,19}$/, "must be a whole number of stroops");
 const account = z.string().regex(/^G[A-Z2-7]{55}$/, "must be a Stellar account");
+/** The receiver may also be a contract account (C...), such as one opened with a passkey. */
+const holder = z.string().regex(/^[GC][A-Z2-7]{55}$/, "must be a Stellar account");
 const contract = z.string().regex(/^C[A-Z2-7]{55}$/, "must be a Stellar contract");
 const seconds = z.number().int().nonnegative();
 const dollars = z.string().regex(/^\d+(\.\d+)?$/, "must be a price");
 
 /** The receiver keeps the secret. Only its hash leaves the browser. */
-export const ReceiveRequestSchema = z.strictObject({ hash: hex32, stroops, payee: account });
+export const ReceiveRequestSchema = z.strictObject({ hash: hex32, stroops, payee: holder });
 export type ReceiveRequest = z.infer<typeof ReceiveRequestSchema>;
 
 export const OfferSchema = z.object({
@@ -33,7 +35,7 @@ export const OfferSchema = z.object({
   contract,
   provider: account,
   token: contract,
-  payee: account,
+  payee: holder,
 });
 export type Offer = z.infer<typeof OfferSchema>;
 
@@ -71,7 +73,7 @@ export const ReceiptSchema = z.object({
   state: ReceiptStateSchema,
   sats: z.number().int().positive(),
   stroops,
-  payee: account,
+  payee: holder,
   /** The last moment to take the dollars from the jar, once they are there. */
   takeBy: seconds.nullable(),
   createdAt: seconds,

@@ -5,6 +5,8 @@ const hex32 = z.string().regex(/^[0-9a-f]{64}$/, "must be 32 bytes in hex");
 const stroops = z.string().regex(/^\d{1,19}$/, "must be a whole number of stroops");
 const account = z.string().regex(/^G[A-Z2-7]{55}$/, "must be a Stellar account");
 const contract = z.string().regex(/^C[A-Z2-7]{55}$/, "must be a Stellar contract");
+/** A person's account: a classic one (G...) or a contract account (C...), such as one opened with a passkey. */
+const holder = z.string().regex(/^[GC][A-Z2-7]{55}$/, "must be a Stellar account");
 const seconds = z.number().int().nonnegative();
 const dollars = z.string().regex(/^\d+(\.\d+)?$/, "must be a price");
 
@@ -55,7 +57,7 @@ export const PaymentSchema = z.object({
   sats: z.number().int().positive(),
   stroops,
   /** Null until the lock is on the ledger. Left out of the public list. */
-  payer: account.nullable().optional(),
+  payer: holder.nullable().optional(),
   memo: z.string(),
   createdAt: seconds,
   updatedAt: seconds,
@@ -100,7 +102,7 @@ export const StatusSchema = z.object({
 export type Status = z.infer<typeof StatusSchema>;
 
 export const QuoteRequestSchema = z.object({ invoice: z.string().min(1).max(7100) });
-export const PayRequestSchema = z.object({ quote: z.string().min(1).max(64), payer: account });
+export const PayRequestSchema = z.object({ quote: z.string().min(1).max(64), payer: holder });
 export const ShopRequestSchema = z.union([
   z.strictObject({ sats: z.number().int().positive().max(100_000_000) }),
   z.strictObject({ stroops }),

@@ -2,6 +2,7 @@ import { Account, Address, Contract, nativeToScVal, rpc, scValToNative, Transact
 import type { Transaction, xdr } from "@stellar/stellar-sdk";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { LedgerError, prepareCall, readContractError, sendAndWait } from "./ledger.ts";
+import type { SignAuth } from "./ledger.ts";
 import type { Quote } from "./schemas.ts";
 
 export type LockState = "waiting" | "accepted" | "paid" | "returned";
@@ -29,6 +30,15 @@ export interface JarConfig {
 export interface Unsigned {
   transaction: Transaction;
   xdr: string;
+}
+
+/**
+ * For a payer that is a contract account (C...), such as a passkey account. It cannot send transactions itself, so
+ * an ordinary account sends them and pays the network fee. That account can never move the payer's dollars.
+ */
+export interface SmartPayer {
+  feePayer: string;
+  signAuth: SignAuth;
 }
 
 /** Reading needs an account in the envelope, but not a real one. */
@@ -92,7 +102,7 @@ export class Jar {
   }
 
   /** The lock for this quote, simulated and ready for the payer's signature. */
-  async buildLock(payer: string, quote: Quote): Promise<Unsigned & { acceptBy: number; refundAt: number }> {
+  async buildLock(payer: string, quote: Quote, smart?: SmartPayer): Promise<Unsigned & { acceptBy: number; refundAt: number }> {
     const { contract, token } = this.#config;
     if (quote.contract !== contract || quote.token !== token) {
       throw new LedgerError("quote_mismatch", "The quote names another contract or another token.");
@@ -111,7 +121,8 @@ export class Jar {
       u64(refundAt),
     );
     const transaction = await prepareCall(this.server, {
-      source: await this.#account(payer),
+      source: await this.#account(smart?.feePayer ?? payer),
+      ...(smart ? { smart: { address: payer, signAuth: smart.signAuth } } : {}),
       operation,
       networkPassphrase: this.#config.networkPassphrase,
       // Past this moment the provider would refuse the lock, so the ledger should too.

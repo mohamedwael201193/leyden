@@ -1,13 +1,15 @@
 // Building, checking and sending Soroban transactions. Shared by wallets and the provider.
 import {
-  type Account,
+  Account,
+  Address,
   buildInvocationTree,
   type InvocationTree,
   type ExecuteInvocation,
+  Operation,
   rpc,
   type Transaction,
   TransactionBuilder,
-  type xdr,
+  xdr,
 } from "@stellar/stellar-sdk";
 import { toHex } from "./hex.ts";
 
@@ -88,19 +90,23 @@ function matches(tree: InvocationTree, wanted: CallShape): boolean {
   );
 }
 
+/** Whose permission an entry needs: null for the account that sends the transaction, else the contract account. */
+function asked(entry: xdr.SorobanAuthorizationEntry): string | null | undefined {
+  const c = entry.credentials;
+  if (c.type === "sorobanCredentialsSourceAccount") return null;
+  if (c.type === "sorobanCredentialsAddress") return Address.fromScAddress(c.address.address).toString();
+  if (c.type === "sorobanCredentialsAddressV2") return Address.fromScAddress(c.addressV2.address).toString();
+  return undefined;
+}
+
 /**
  * The simulation proposes what the signer would permit. A hostile contract could slip a second
  * transfer in there, so we sign only when the permission is exactly the call we meant.
  */
-export function checkPermission(auth: readonly xdr.SorobanAuthorizationEntry[], wanted: CallShape | null): void {
+export function checkPermission(auth: readonly xdr.SorobanAuthorizationEntry[], wanted: CallShape | null, signer: string | null = null): void {
   const good =
     auth.length === (wanted ? 1 : 0) &&
-    auth.every(
-      (a) =>
-        wanted !== null &&
-        a.credentials.type === "sorobanCredentialsSourceAccount" &&
-        matches(buildInvocationTree(a.rootInvocation), wanted),
-    );
+    auth.every((a) => wanted !== null && asked(a) === signer && matches(buildInvocationTree(a.rootInvocation), wanted));
   if (!good) {
     throw new LedgerError("strange_permission", "The contract asked for more permission than this step needs.");
   }
@@ -113,21 +119,44 @@ export interface CallPlan {
   /** Unix seconds. The ledger ignores the transaction after this moment. */
   validUntil: number;
   permission: CallShape | null;
+  /** Set when a contract account gives the permission, and `source` only sends the transaction and pays its fee. */
+  smart?: { address: string; signAuth: SignAuth };
 }
+
+/** Signs one permission for a contract account, for example with a passkey. Base64 XDR in, base64 XDR out. */
+export type SignAuth = (entry: string) => Promise<string>;
 
 /** Simulates one contract call and returns the transaction, complete except for the signature. */
 export async function prepareCall(server: rpc.Server, plan: CallPlan): Promise<Transaction> {
-  const draft = new TransactionBuilder(plan.source, {
-    fee: PLACE_FEE,
-    networkPassphrase: plan.networkPassphrase,
-    timebounds: { minTime: 0, maxTime: plan.validUntil },
-  })
-    .addOperation(plan.operation)
-    .build();
-  const seen = await server.simulateTransaction(draft);
-  if (rpc.Api.isSimulationError(seen)) throw readContractError(seen.error);
-  checkPermission(seen.result?.auth ?? [], plan.permission);
-  return rpc.assembleTransaction(draft, seen).build();
+  const sequence = plan.source.sequenceNumber();
+  const build = (operation: xdr.Operation): Transaction =>
+    new TransactionBuilder(new Account(plan.source.accountId(), sequence), {
+      fee: PLACE_FEE,
+      networkPassphrase: plan.networkPassphrase,
+      timebounds: { minTime: 0, maxTime: plan.validUntil },
+    })
+      .addOperation(operation)
+      .build();
+  const simulate = async (tx: Transaction) => {
+    const seen = await server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(seen)) throw readContractError(seen.error);
+    return seen;
+  };
+  const draft = build(plan.operation);
+  const seen = await simulate(draft);
+  const auth = seen.result?.auth ?? [];
+  checkPermission(auth, plan.permission, plan.smart?.address ?? null);
+  if (!plan.smart) return rpc.assembleTransaction(draft, seen).build();
+
+  // The person signs the permission itself. Checking that signature costs the ledger work too, so a second
+  // simulation with the signature in place measures the real price.
+  const { signAuth } = plan.smart;
+  const signed = await Promise.all(auth.map(async (a) => xdr.SorobanAuthorizationEntry.fromXdr(await signAuth(a.toXdr("base64")), "base64")));
+  checkPermission(signed, plan.permission, plan.smart.address);
+  const body = plan.operation.body;
+  if (body.type !== "invokeHostFunction") throw new LedgerError("refused", "This is not a contract call.");
+  const complete = build(Operation.invokeHostFunction({ func: body.invokeHostFunctionOp.hostFunction, auth: signed }));
+  return rpc.assembleTransaction(complete, await simulate(complete)).build();
 }
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
