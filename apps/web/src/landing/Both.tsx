@@ -15,7 +15,7 @@ export function Both() {
     <section className="both" id="receive" aria-labelledby="both-title">
       <div className="wrap both__grid">
         <Reveal className="both__copy">
-          <h2 id="both-title">Get paid back the same way</h2>
+          <h2 id="both-title">Get paid the same way</h2>
           <p>Show a Lightning code, and the payment lands in your Stellar wallet as dollars. Your browser keeps the secret. The provider can take the Lightning payment only after your claim makes that secret public.</p>
           <Link className="btn" to="/app/receive">
             Receive dollars <ArrowRight size={20} aria-hidden />

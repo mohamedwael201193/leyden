@@ -41,7 +41,12 @@ export function ProofPage() {
     <div>
       <header className="head">
         <h1>Check it yourself</h1>
-        <p>Three stops. Each one asks the real network while you watch.</p>
+        <p>
+          Three stops. Each one asks the real network while you watch.{' '}
+          <Link className="link" to="/app/provider">
+            See the provider at work
+          </Link>
+        </p>
       </header>
       <section className="card stop">
         <h2>

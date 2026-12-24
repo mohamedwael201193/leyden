@@ -73,7 +73,7 @@ export function Shell() {
         <Outlet />
       </main>
       <nav className="bottom" aria-label="App">
-        {PLACES.map(({ to, label, icon: Icon, end }) => (
+        {PLACES.filter((p) => p.to !== '/app/provider').map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end}>
             <Icon size={22} aria-hidden />
             <span>{label}</span>

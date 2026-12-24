@@ -46,7 +46,7 @@ export function PayPage() {
         <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning code from the Mutinynet test network works, also your own.'}</p>
       </header>
       <Steps at={Math.min(at, 4)} />
-      <div className="pay__grid">
+      <div className={`pay__grid${wallet.address && group(flow.phase) === 'move' ? ' is-moving' : ''}`}>
         <section className="card pay__do" aria-live="polite">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={wallet.address ? group(flow.phase) : 'wallet'} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
@@ -112,9 +112,9 @@ export function Problem({ text }: { text: string | null }) {
 }
 
 const MENU = [
-  { name: 'Two flat whites', stroops: '40000000', photo: '/photos/tray-960.webp' },
-  { name: 'An espresso', stroops: '15000000', photo: '/photos/espresso.webp' },
-];
+  { name: 'Two flat whites', item: 'flat_whites', stroops: '40000000', photo: '/photos/tray-960.webp' },
+  { name: 'An espresso', item: 'espresso', stroops: '15000000', photo: '/photos/espresso.webp' },
+] as const;
 
 function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
   const [text, setText] = useState('');
@@ -143,7 +143,7 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
       <h2>{rehearse ? 'Pick something to not pay for' : 'Buy a coffee, for real'}</h2>
       <div className="menu">
         {MENU.map((m) => (
-          <button key={m.name} type="button" disabled={reading || down} onClick={() => void flow.buyFromShop(m.stroops, rehearse)}>
+          <button key={m.name} type="button" disabled={reading || down} onClick={() => void flow.buyFromShop(m.stroops, m.item, rehearse)}>
             <img src={m.photo} alt="" width="480" height="320" />
             <span>
               <b>{m.name}</b>
@@ -239,7 +239,6 @@ function Price({ flow }: { flow: Flow }) {
     'For exactly this code',
     `${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'} the market, fee included`,
     'Only the provider or you can ever get it',
-    'If the provider stops, it can come back after 48 hours',
   ];
   return (
     <div className="stack">
@@ -271,6 +270,7 @@ function Price({ flow }: { flow: Flow }) {
           Cancel
         </button>
       </div>
+      <p className="small">Worst case: the provider promises and then stops. Then your dollars can come back after 48 hours.</p>
       {short_ && <Problem text={`Your wallet has ${wallet.balance?.usdc?.toFixed(2) ?? '0.00'} test dollars, which is not enough.`} />}
       <Problem text={flow.problem} />
     </div>
@@ -376,7 +376,7 @@ function Finish({ flow }: { flow: Flow }) {
       </h2>
       <p>
         {!back
-          ? `Nobody held your money on the way. The ${to ? 'receiver' : 'shop'}’s own secret opened the jar.`
+          ? `No company held your money on the way. The ${to ? 'receiver' : 'shop'}’s own secret opened the jar.`
           : why
             ? `The provider sent ${dollars(quote.stroops)} back to your wallet. ${why}`
             : `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.`}

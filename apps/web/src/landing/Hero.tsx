@@ -65,6 +65,7 @@ export function Hero() {
             <Fingerprint size={22} aria-hidden /> Sign in
           </Link>
         </div>
+        <p className="hero__net">On the Stellar and Bitcoin test networks today. Nothing here costs real money.</p>
       </div>
     </section>
   );

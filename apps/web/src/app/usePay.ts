@@ -100,11 +100,11 @@ export function usePay() {
   );
 
   const buyFromShop = useCallback(
-    async (stroops: string, silent = false) => {
+    async (stroops: string, item: 'flat_whites' | 'espresso', silent = false) => {
       setProblem(null);
       setPhase('reading');
       try {
-        const shop = await provider.shopInvoice({ stroops });
+        const shop = await provider.shopInvoice({ stroops, item });
         await read(shop.invoice, { check: shop.check, silent });
       } catch (e) {
         setProblem(say(e));

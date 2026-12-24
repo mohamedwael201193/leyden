@@ -64,14 +64,14 @@ export function ProviderPage() {
           <b>
             <Count to={s.totals.paid} format={(n) => Math.round(n).toLocaleString('en-US')} />
           </b>
-          <span>{dollars(s.totals.stroops)} in total</span>
+          <span>{dollars(s.totals.stroops)} in test dollars, our own tests included</span>
         </div>
         <div className="card tile">
           <h2>Sent back</h2>
           <b>
             <Count to={s.totals.returned} format={(n) => Math.round(n).toLocaleString('en-US')} />
           </b>
-          <span>Failed payments, returned in full</span>
+          <span>Failed payments. Refunds you rehearse are not counted</span>
         </div>
         <div className="card tile">
           <h2>Received from Lightning</h2>

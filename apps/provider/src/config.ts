@@ -65,7 +65,7 @@ const Env = z.object({
   SHOP_MINT_URL: url.default("https://cashu.mutinynet.com"),
   SHOP_LN_URL: url.optional(),
   SHOP_LN_TOKEN: z.string().optional(),
-  SHOP_NOTE: z.string().max(100).default("Two flat whites"),
+  SHOP_NOTE: z.string().max(100).default("Demo shop"),
   /** The largest receive code the demo customer pays. 0 turns it off. It never runs on mainnet. */
   DEMO_MAX_STROOPS: whole(20_000_000),
 });

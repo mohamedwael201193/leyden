@@ -105,7 +105,8 @@ export const QuoteRequestSchema = z.object({ invoice: z.string().min(1).max(7100
 export const PayRequestSchema = z.object({ quote: z.string().min(1).max(64), payer: holder });
 export const ShopRequestSchema = z.union([
   z.strictObject({ sats: z.number().int().positive().max(100_000_000) }),
-  z.strictObject({ stroops }),
+  // Only things on the demo shop's menu, because the name ends up on the public list of payments.
+  z.strictObject({ stroops, item: z.enum(["flat_whites", "espresso"]).optional() }),
 ]);
 export type ShopRequest = z.infer<typeof ShopRequestSchema>;
 

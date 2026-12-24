@@ -51,7 +51,8 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   const { limits, lightning, stellar } = config;
   const invoice = read(text);
   if (invoice.network !== lightning.invoiceNetwork) {
-    throw new Refusal("wrong_network", `This invoice is not for ${lightning.name}.`);
+    const theirs = invoice.network === "mainnet" ? "This code asks for real bitcoin, and Leyden runs on a test network for now." : "This code is for another Bitcoin test network.";
+    throw new Refusal("wrong_network", `${theirs} Codes for ${lightning.name[0]?.toUpperCase() ?? ""}${lightning.name.slice(1)} work here.`);
   }
   if (invoice.msat === null) throw new Refusal("no_amount", "The invoice has no amount. Ask the shop for one with an amount.");
   if (invoice.expiresAt - seconds(clock.now()) < LEFT_SECONDS) {

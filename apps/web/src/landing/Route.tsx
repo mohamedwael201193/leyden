@@ -19,7 +19,7 @@ export function Route() {
           <span className="route__logo is-stellar">
             <img src="/logos/stellar.svg" alt="" width="64" height="64" />
           </span>{' '}
-          Stellar now reach every shop that takes{' '}
+          Stellar can pay a shop that only knows{' '}
           <span className="route__logo is-btc">
             <img src="/logos/btc.svg" alt="" width="64" height="64" />
           </span>{' '}
@@ -28,7 +28,7 @@ export function Route() {
         <Reveal className="route__facts">
           <dl>
             <div>
-              <dt>Payments finished</dt>
+              <dt>Test payments finished</dt>
               <dd>{status ? <Count to={status.totals.paid} format={(n) => Math.round(n).toLocaleString('en-US')} /> : <span className="wait-bar" />}</dd>
             </div>
             <div>

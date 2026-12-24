@@ -22,7 +22,10 @@ export function Who() {
     <section className="who" id="who" aria-labelledby="who-title">
       <div className="wrap">
         <Reveal className="who__top">
-          <h2 id="who-title">Shops already take bitcoin</h2>
+          <div>
+            <h2 id="who-title">Shops already take bitcoin</h2>
+            <p>These are the tills Leyden is built for. Today it runs on test networks, so it cannot pay them yet.</p>
+          </div>
           <dl className="who__numbers">
             {NUMBERS.map((n) => (
               <div key={n.text}>

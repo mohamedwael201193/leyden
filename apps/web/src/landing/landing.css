@@ -279,7 +279,7 @@
 
 /* The pinned story */
 .how {
-  height: 420vh;
+  height: 300vh;
   background: var(--mist);
 }
 .how__pin {
@@ -1014,5 +1014,31 @@
 @media (max-width: 480px) {
   .who__numbers {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hero .hero__net {
+  margin-top: 18px;
+  max-width: 420px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.who__top p {
+  margin-top: 16px;
+  max-width: 40ch;
+  font-size: 18px;
+}
+/* Between a tablet and a laptop the words keep clear of the jar, and the menu folds. */
+@media (max-width: 1240px) {
+  .nav nav {
+    display: none;
+  }
+  .nav__menu {
+    display: grid;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1240px) {
+  .hero__copy > * {
+    max-width: 41vw;
   }
 }

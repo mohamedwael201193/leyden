@@ -4,6 +4,8 @@ Everything a Stellar wallet needs to pay any Lightning invoice with USDC, and to
 
 The library never trusts the provider's word. It reads the invoice itself, checks every quote and offer against a market price, and checks every receipt with SHA-256.
 
+It is part of this repository and not on npm yet. `pnpm --filter @leyden/pay build` makes it ready to use.
+
 ## Set up
 
 ```ts

@@ -12,6 +12,7 @@ import type { Log } from "./tools.ts";
 
 const MintQuote = z.object({ quote: z.string().regex(/^[\w-]{1,128}$/), request: z.string() });
 const EXPIRY_SECONDS = 3600;
+const MENU = { flat_whites: "Two flat whites", espresso: "An espresso" } as const;
 
 export class Shop {
   readonly #config: Pick<Config, "shop" | "lightning" | "publicUrl" | "limits">;
@@ -37,9 +38,10 @@ export class Shop {
     const sats = "sats" in request ? BigInt(request.sats) : toSats(BigInt(request.stroops), usdPerBtc);
     if (sats < least || sats < 1n) throw new Refusal("too_small", "The amount is too small for a payment.");
     if (sats > most) throw new Refusal("too_large", "The amount is too large for a payment.");
+    const note = "item" in request && request.item ? MENU[request.item] : this.#config.shop.note;
     let made: ShopInvoice;
     try {
-      made = this.#node ? await this.#fromNode(this.#node, Number(sats)) : await this.#fromMint(Number(sats));
+      made = this.#node ? await this.#fromNode(this.#node, Number(sats), note) : await this.#fromMint(Number(sats), note);
       const read = decodeInvoice(made.invoice);
       if (read.msat !== sats * 1000n || read.network !== this.#config.lightning.invoiceNetwork) {
         throw new Error("the shop's wallet answered with a different invoice");
@@ -58,12 +60,12 @@ export class Shop {
     return { state: status === "succeeded" ? "PAID" : "UNPAID" };
   }
 
-  async #fromMint(sats: number): Promise<ShopInvoice> {
+  async #fromMint(sats: number, note: string): Promise<ShopInvoice> {
     const url = `${this.#config.shop.mintUrl}/v1/mint/quote/bolt11`;
     const answer = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ amount: sats, unit: "sat", description: this.#config.shop.note }),
+      body: JSON.stringify({ amount: sats, unit: "sat", description: note }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!answer.ok) throw new Error(`the mint answered ${answer.status}`);
@@ -72,8 +74,8 @@ export class Shop {
     return { invoice: request, check: `${url}/${quote}`, wallet: new URL(url).host };
   }
 
-  async #fromNode(node: NodeDoor, sats: number): Promise<ShopInvoice> {
-    const invoice = await node.invoice(sats * 1000, this.#config.shop.note, EXPIRY_SECONDS);
+  async #fromNode(node: NodeDoor, sats: number, note: string): Promise<ShopInvoice> {
+    const invoice = await node.invoice(sats * 1000, note, EXPIRY_SECONDS);
     const { hash } = decodeInvoice(invoice);
     return { invoice, check: `${this.#config.publicUrl}/api/shop/check/${hash}`, wallet: "local shop" };
   }

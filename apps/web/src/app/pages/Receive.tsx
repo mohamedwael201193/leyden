@@ -40,7 +40,7 @@ export function ReceivePage() {
         <h1>Receive dollars</h1>
         <p>Any Lightning wallet on the Mutinynet test network can pay you.</p>
       </header>
-      <div className={`pay__grid${flow.phase === 'invoice' ? ' is-code' : ''}`}>
+      <div className={`pay__grid${flow.phase === 'invoice' ? ' is-code' : ['held', 'locked', 'claiming'].includes(flow.phase) ? ' is-moving' : ''}`}>
         <section className="card pay__do" aria-live="polite">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={['held', 'locked', 'claiming'].includes(view) ? 'move' : view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>

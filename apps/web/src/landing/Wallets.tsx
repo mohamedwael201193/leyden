@@ -44,7 +44,7 @@ export function Wallets() {
       <div className="wrap wallets__grid">
         <div>
           <h2 id="wallets-title">Put it inside your own wallet</h2>
-          <p>The library reads the invoice, checks the price against the market and never sees a key.</p>
+          <p>The library reads the invoice, checks the price against the market and never sees a key. It lives in our repository and is not on npm yet.</p>
           <a className="btn" href={`${config.repo}/tree/main/packages/pay`} target="_blank" rel="noreferrer">
             Read the library
           </a>
