@@ -1,6 +1,7 @@
 import Lenis from 'lenis';
 import { useEffect } from 'react';
 
+import { Both } from './Both';
 import { Close, Footer } from './Close';
 import { Counter } from './Counter';
 import { Hero } from './Hero';
@@ -36,6 +37,7 @@ export default function Landing() {
         <Route />
         <How />
         <Counter />
+        <Both />
         <Safe />
         <Receipt />
         <Wallets />
