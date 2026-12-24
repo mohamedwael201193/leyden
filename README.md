@@ -52,7 +52,7 @@ Locking money under a payment hash is an old and well-tested idea. What Leyden a
 |---|---|---|
 | **Fingerprint or face** | A real account of your own on Stellar, with test dollars, in a few seconds | One touch. No seed phrase, no extension, no email, no XLM |
 | **Just try it** | A test wallet in this browser | Nothing. One press on the landing page is enough |
-| **Your Stellar wallet** | LOBSTR, xBull and others, through Stellar Wallets Kit | An approval for each signature |
+| **Your Stellar wallet** | MetaMask, LOBSTR, xBull and more, through Stellar Wallets Kit | An approval for each signature |
 
 The fingerprint account is OpenZeppelin's smart account, through Stellar's [Smart Account Kit](https://github.com/stellar/smart-account-kit). Paying takes one touch. **Receiving takes none**, because the jar can only pay the account it was filled for. Your passkey is kept where your device keeps them, for example with Google, Apple or Windows, so signing in on another device that shares it finds the same account.
 

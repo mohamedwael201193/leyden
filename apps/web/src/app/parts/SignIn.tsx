@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Check, WalletCards, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, WalletCards, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { Finger } from '../../figures/Finger';
 import { loadKit, passkeysWork, prepareHelpers, type Step } from '../../lib/passkey';
-import { useWallet } from '../wallet';
+import { useWallet, walletChoices, type Choice } from '../wallet';
 
 const STEPS: { at: Step; name: string }[] = [
   { at: 'touch', name: 'Your device checks that it is you' },
@@ -38,6 +38,7 @@ export function WalletStep() {
   const { problem, go } = useDoor();
   const [params, setParams] = useSearchParams();
   const started = useRef(false);
+  const [picking, setPicking] = useState(false);
   const can = passkeysWork();
   useEffect(() => {
     // The fingerprint prompt must open right after the press, so its code has to be here before.
@@ -76,6 +77,18 @@ export function WalletStep() {
       </div>
     );
   }
+  if (picking) {
+    return (
+      <div className="doors">
+        <Pick onPick={(w) => void go(() => wallet.connect(w))()} onBack={() => setPicking(false)} />
+        {problem && (
+          <p className="problem" role="alert">
+            {problem}
+          </p>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="doors">
       <h2>Open your wallet</h2>
@@ -97,11 +110,11 @@ export function WalletStep() {
             <em>A test wallet in this browser</em>
           </span>
         </button>
-        <button type="button" className="door" onClick={go(wallet.connect)}>
+        <button type="button" className="door" onClick={() => setPicking(true)}>
           <WalletCards size={26} aria-hidden />
           <span>
-            <b>My Stellar wallet</b>
-            <em>LOBSTR, xBull and others</em>
+            <b>My own wallet</b>
+            <em>MetaMask, LOBSTR, xBull and more</em>
           </span>
         </button>
       </div>
@@ -116,6 +129,53 @@ export function WalletStep() {
         </p>
       )}
     </div>
+  );
+}
+
+/** The wallets by name and mark. Those this browser has can be used now, the others link to where they come from. */
+function Pick({ onPick, onBack }: { onPick: (w: Choice) => void; onBack: () => void }) {
+  const [list, setList] = useState<Choice[] | null>(null);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    walletChoices()
+      .then((l) => !gone && setList(l))
+      .catch(() => !gone && setBroken(true));
+    return () => {
+      gone = true;
+    };
+  }, []);
+  return (
+    <>
+      <button type="button" className="pick__back" onClick={onBack}>
+        <ArrowLeft size={20} aria-hidden /> Other ways in
+      </button>
+      <h2>Which wallet is yours?</h2>
+      {broken && <p className="problem">The list of wallets did not load. Please try again.</p>}
+      <ul className="pick" aria-busy={!list && !broken}>
+        {(list ?? []).map((w) => (
+          <li key={w.id}>
+            {w.here ? (
+              <button type="button" onClick={() => onPick(w)}>
+                <img src={w.icon} alt="" width="36" height="36" loading="lazy" />
+                <b>{w.name}</b>
+                <ArrowRight size={20} aria-hidden />
+              </button>
+            ) : (
+              <a href={w.url} target="_blank" rel="noreferrer">
+                <img src={w.icon} alt="" width="36" height="36" loading="lazy" />
+                <b>{w.name}</b>
+                <span>
+                  Get it <ArrowUpRight size={17} aria-hidden />
+                </span>
+              </a>
+            )}
+          </li>
+        ))}
+        {!list && !broken && [0, 1, 2, 3].map((i) => <li key={i} className="pick__wait" />)}
+      </ul>
+      <p className="small">Set it to Stellar&rsquo;s test network first. Leyden never sees its key.</p>
+    </>
   );
 }
 

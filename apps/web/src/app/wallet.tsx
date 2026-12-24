@@ -7,6 +7,8 @@ import { buildSwap, createPasskey, dollarsOf, feePayer, findPasskey as find, for
 
 const TEST = 'leyden.testwallet';
 const OWN = 'leyden.ownwallet';
+/** Which of the wallets it is, so that a reload asks the same one. */
+const OWN_KIND = 'leyden.ownwallet.kind';
 const horizon = new Horizon.Server(config.horizon);
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -27,7 +29,7 @@ type Wallet = {
   makePasskey: () => Promise<void>;
   findPasskey: () => Promise<void>;
   makeTest: () => Promise<void>;
-  connect: () => Promise<void>;
+  connect: (wallet: Choice) => Promise<void>;
   topUp: () => Promise<void>;
   forget: () => void;
   refresh: () => Promise<void>;
@@ -53,6 +55,8 @@ async function readBalance(address: string): Promise<Balance> {
   return { usdc, xlm };
 }
 
+export type Choice = { id: string; name: string; icon: string; url: string; here: boolean };
+
 const kit = async () => {
   const [{ StellarWalletsKit }, { defaultModules }, { Networks }] = await Promise.all([
     import('@creit.tech/stellar-wallets-kit/sdk'),
@@ -60,8 +64,16 @@ const kit = async () => {
     import('@creit.tech/stellar-wallets-kit/types'),
   ]);
   StellarWalletsKit.init({ modules: defaultModules(), network: Networks.TESTNET });
+  const chosen = localStorage.getItem(OWN_KIND);
+  if (chosen) StellarWalletsKit.setWallet(chosen);
   return StellarWalletsKit;
 };
+
+/** Every wallet we can talk to, the ones this browser already has first. */
+export async function walletChoices(): Promise<Choice[]> {
+  const all = await (await kit()).refreshSupportedWallets();
+  return all.map((w) => ({ id: w.id, name: w.name, icon: w.icon, url: w.url, here: w.isAvailable })).sort((a, b) => Number(b.here) - Number(a.here));
+}
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [passkey, setPasskey] = useState(savedPasskey);
@@ -159,10 +171,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, [enter]);
 
-  const connect = useCallback(async () => {
-    setBusy('Waiting for your wallet');
+  const connect = useCallback(async (wallet: Choice) => {
+    setBusy(`Waiting for ${wallet.name}`);
     try {
-      enter({ own: (await (await kit()).authModal()).address });
+      const k = await kit();
+      k.setWallet(wallet.id);
+      const { address: theirs } = await k.fetchAddress();
+      localStorage.setItem(OWN_KIND, wallet.id);
+      enter({ own: theirs });
     } finally {
       setBusy(null);
     }
