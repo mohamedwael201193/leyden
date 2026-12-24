@@ -151,8 +151,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setBusy('Looking for your account');
     try {
       enter({ passkey: await find() });
-    } finally {
+      setTimeout(() => setBusy(null), 500);
+    } catch (e) {
       setBusy(null);
+      throw e;
     }
   }, [enter]);
 

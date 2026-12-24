@@ -2070,3 +2070,57 @@ span.purse.is-small {
     width: min(100%, 226px);
   }
 }
+
+/* On a laptop with a low window the whole till fits: the price, the keys and the button. */
+@media (min-width: 821px) and (max-height: 800px) {
+  .till-page .head {
+    margin-bottom: 16px;
+  }
+  .till-page .tabs {
+    margin-bottom: 14px;
+  }
+  .till {
+    padding: 18px 20px;
+    border-radius: 32px;
+  }
+  .till__sum {
+    padding: 4px 6px 12px;
+    font-size: 54px;
+  }
+  .till__keys {
+    gap: 8px;
+  }
+  .till__keys button {
+    height: 54px;
+    border-radius: 16px;
+    font-size: 24px;
+  }
+  .till__go {
+    min-height: 58px;
+    margin-top: 10px;
+  }
+  .till__code {
+    gap: 8px;
+  }
+  .till__code h2 {
+    font-size: 36px;
+  }
+  .till__code p {
+    font-size: 17px;
+  }
+  .till__qr {
+    width: min(100%, 200px);
+    border-radius: 16px;
+  }
+  .till__paid {
+    gap: 12px;
+    padding: 24px 0 18px;
+  }
+  .till__paid svg {
+    width: 112px;
+    height: 112px;
+  }
+  .till__paid h2 {
+    font-size: 58px;
+  }
+}

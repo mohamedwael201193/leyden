@@ -140,7 +140,7 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
   }
   return (
     <div className="stack">
-      <h2>{rehearse ? 'Pick something to not pay for' : 'Buy a coffee, for real'}</h2>
+      <h2>{rehearse ? 'Pick a coffee for the rehearsal' : 'Buy a coffee, for real'}</h2>
       <div className="menu">
         {MENU.map((m) => (
           <button key={m.name} type="button" disabled={reading || down} onClick={() => void flow.buyFromShop(m.stroops, m.item, rehearse)}>
