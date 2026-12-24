@@ -4,8 +4,11 @@
   "type": "module",
   "license": "MIT",
   "packageManager": "pnpm@10.34.5",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
+    "dev": "pnpm --filter @leyden/pay build && pnpm --filter @leyden/web dev",
     "build": "pnpm -r run build",
     "test": "pnpm --filter @leyden/pay run build && pnpm -r run test",
     "typecheck": "pnpm --filter @leyden/pay run build && pnpm -r run typecheck",
