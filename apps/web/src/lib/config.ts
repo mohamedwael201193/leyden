@@ -2,7 +2,7 @@ import { Jar, ProviderClient } from '@leyden/pay';
 
 /** Addresses come from the build, never from the provider, so a bad answer cannot redirect money. */
 export const config = {
-  api: import.meta.env.VITE_API_URL ?? 'http://localhost:8787',
+  api: import.meta.env.VITE_API_URL ?? 'https://leyden-provider.onrender.com',
   rpc: import.meta.env.VITE_RPC_URL ?? 'https://soroban-testnet.stellar.org',
   horizon: 'https://horizon-testnet.stellar.org',
   passphrase: 'Test SDF Network ; September 2015',

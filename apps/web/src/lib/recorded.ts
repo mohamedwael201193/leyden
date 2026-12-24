@@ -1,7 +1,7 @@
-/** One real payment from the test network, shown when the provider cannot be reached. */
+/** One real payment through this contract on the test network, shown when the provider cannot be reached. */
 export const RECORDED = {
-  secret: 'd5675293cd038247848479871ea50e299eb8704ec3a6a91d28fbcab829ab6018',
-  hash: '0a52bf3133d27954dad0a4d7d7da26224a5e805bed6eea69cdba902cc5793d56',
-  tx: 'ae7d2087271719a8818cea469e7f503b60c67c73863442a9914b52b02dcb4d8c',
-  stroops: '40396665',
+  secret: '94471029d172f6e45417f518837329f2c01a4f41cb0f87e46398293631440fae',
+  hash: '68f7ba8ff7e00ef9d0fe44f0906d830f68f098ba777f124a276b2e61b1a02a78',
+  tx: 'e439d0e90b24ac49157119cb372f8f849b1c2b879732970914c8a2c00c69179d',
+  stroops: '40397526',
 };
