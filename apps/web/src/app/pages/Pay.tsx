@@ -1,0 +1,397 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import { Camera, Check, Coffee, ExternalLink, Undo2, WalletCards } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+
+import { Machine, type Moment } from '../../figures/Machine';
+import { txLink } from '../../lib/config';
+import { dollars, sats, short } from '../../lib/format';
+import { stepOf, useStatus } from '../../lib/live';
+import { Printer } from '../parts/Printer';
+import { Ring, useNow } from '../parts/Ring';
+import { Scanner } from '../parts/Scanner';
+import { Steps } from '../parts/Steps';
+import { usePay, type Pay as Flow, type Phase } from '../usePay';
+import { useWallet } from '../wallet';
+
+const MOMENT: Record<Phase, Moment> = {
+  code: 'rest', reading: 'rest', price: 'rest', signing: 'rest', locking: 'lock', locked: 'accept', accepted: 'pay', claiming: 'secret', done: 'open', waiting: 'silent', refunding: 'refund', returned: 'refund', stopped: 'silent',
+};
+const AT: Record<Phase, number> = { code: 1, reading: 1, price: 2, signing: 2, locking: 3, locked: 3, accepted: 3, claiming: 3, done: 5, waiting: 3, refunding: 3, returned: 5, stopped: 3 };
+
+export function PayPage() {
+  const wallet = useWallet();
+  const flow = usePay();
+  const [params] = useSearchParams();
+  const [rehearse, setRehearse] = useState(params.get('try') === 'refund');
+  const at = wallet.address ? AT[flow.phase] : 0;
+  const ended = flow.phase === 'done' || (flow.phase === 'returned' && !!flow.homeTx);
+  return (
+    <div className="pay">
+      <header className="head">
+        <h1>{rehearse ? 'Try the refund' : 'Pay a code'}</h1>
+        <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning code from the test network works, also your own.'}</p>
+      </header>
+      <Steps at={Math.min(at, 4)} />
+      <div className="pay__grid">
+        <section className="card pay__do" aria-live="polite">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={wallet.address ? group(flow.phase) : 'wallet'} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
+              {!wallet.address ? (
+                <WalletStep />
+              ) : ended ? (
+                <Finish flow={flow} />
+              ) : group(flow.phase) === 'move' ? (
+                <Moving flow={flow} />
+              ) : flow.phase === 'price' || flow.phase === 'signing' ? (
+                <Price flow={flow} />
+              ) : (
+                <Code flow={flow} rehearse={rehearse} />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </section>
+        <section className="card pay__see" aria-label="What is happening">
+          {flow.phase === 'done' && flow.priced ? <Paper flow={flow} /> : <Machine moment={wallet.address ? MOMENT[flow.phase] : 'rest'} label={SAY[flow.phase]} />}
+          {flow.phase !== 'done' && <p className="pay__say">{wallet.address ? SAY[flow.phase] : 'You, the jar, the provider and the shop.'}</p>}
+        </section>
+      </div>
+      {wallet.address && group(flow.phase) === 'code' && (
+        <button type="button" className="pay__other" onClick={() => setRehearse(!rehearse)}>
+          {rehearse ? 'Go back to a normal payment' : 'What if the provider disappears? Try the refund'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const group = (p: Phase) => (['code', 'reading'].includes(p) ? 'code' : ['price', 'signing'].includes(p) ? 'price' : ['done', 'returned'].includes(p) ? 'end' : 'move');
+
+const SAY: Record<Phase, string> = {
+  code: 'You, the jar, the provider and the shop.',
+  reading: 'Your browser reads the code and asks for a price.',
+  price: 'Nothing has moved yet.',
+  signing: 'Approve the exact amount in your wallet.',
+  locking: 'Your dollars are going into the jar.',
+  locked: 'The jar is full. The provider checks it on the ledger.',
+  accepted: 'The provider promised to pay. It is paying the shop now.',
+  claiming: 'The shop is paid. Its receipt is opening the jar.',
+  done: 'Done.',
+  waiting: 'The provider is silent. Nobody can take these dollars.',
+  refunding: 'The jar is sending your dollars home.',
+  returned: 'Your dollars are back in your wallet.',
+  stopped: 'Your dollars are still in the jar. Only you can get them back.',
+};
+
+function Problem({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <p className="problem" role="alert">
+      {text}
+    </p>
+  );
+}
+
+function WalletStep() {
+  const wallet = useWallet();
+  const [params] = useSearchParams();
+  const [problem, setProblem] = useState<string | null>(null);
+  const own = params.get('wallet') === 'own';
+  const go = (job: () => Promise<void>) => async () => {
+    setProblem(null);
+    try {
+      await job();
+    } catch (e) {
+      const text = e instanceof Error ? e.message : (e as { message?: string })?.message;
+      setProblem(text || 'The wallet did not answer. Please try again.');
+    }
+  };
+  return (
+    <div className="stack">
+      <h2>First, a wallet with test dollars</h2>
+      <p>One press opens an account on Stellar&rsquo;s test network and swaps test coins for Circle&rsquo;s test USDC. It takes about ten seconds.</p>
+      <div className="row">
+        <button type="button" className={own ? 'btn btn--line' : 'btn'} disabled={!!wallet.busy} onClick={go(wallet.makeTest)}>
+          {wallet.busy ?? 'Get a test wallet'}
+        </button>
+        <button type="button" className={own ? 'btn' : 'btn btn--line'} disabled={!!wallet.busy} onClick={go(wallet.connect)}>
+          <WalletCards size={20} aria-hidden /> Connect my own
+        </button>
+      </div>
+      <Problem text={problem} />
+    </div>
+  );
+}
+
+const MENU = [
+  { name: 'Two flat whites', stroops: '40000000', photo: '/photos/tray-960.webp' },
+  { name: 'An espresso', stroops: '15000000', photo: '/photos/espresso.webp' },
+];
+
+function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
+  const [text, setText] = useState('');
+  const [scan, setScan] = useState(false);
+  const wallet = useWallet();
+  const status = useStatus().data;
+  const reading = flow.phase === 'reading';
+  const empty = wallet.balance && (wallet.balance.usdc ?? 0) < 1;
+  const down = status && !status.ready;
+  if (empty) {
+    return (
+      <div className="stack">
+        <h2>Your wallet has no test dollars</h2>
+        <p>{wallet.balance!.xlm > 60 ? 'Swap 50 test XLM for USDC on Stellar’s own exchange.' : 'It needs some test XLM first. Fund it at friendbot, then come back.'}</p>
+        <button type="button" className="btn" disabled={!!wallet.busy || wallet.balance!.xlm <= 60} onClick={() => void wallet.topUp()}>
+          {wallet.busy ?? 'Get test dollars'}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="stack">
+      <h2>{rehearse ? 'Pick something to not pay for' : 'Buy a coffee, for real'}</h2>
+      <div className="menu">
+        {MENU.map((m) => (
+          <button key={m.name} type="button" disabled={reading || down} onClick={() => void flow.buyFromShop(m.stroops, rehearse)}>
+            <img src={m.photo} alt="" width="480" height="320" />
+            <span>
+              <b>{m.name}</b>
+              <em className="num">{dollars(m.stroops)}</em>
+            </span>
+          </button>
+        ))}
+      </div>
+      {!rehearse && (
+        <form
+          className="paste"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void flow.read(text);
+          }}
+        >
+          <label htmlFor="code">Or pay your own Lightning code</label>
+          <div>
+            <input id="code" value={text} onChange={(e) => setText(e.target.value)} placeholder="lntbs…" spellCheck={false} autoComplete="off" />
+            <button type="button" className="icon" onClick={() => setScan(true)} aria-label="Scan with the camera">
+              <Camera size={22} />
+            </button>
+            <button className="btn btn--sm" disabled={!text.trim() || reading}>
+              Read it
+            </button>
+          </div>
+        </form>
+      )}
+      {reading && (
+        <p className="busy" role="status">
+          <Coffee size={20} aria-hidden /> Getting a real code from the shop&rsquo;s wallet
+        </p>
+      )}
+      {down && <Problem text={`The provider cannot pay right now. ${status.reason ?? ''}`} />}
+      <Problem text={flow.problem} />
+      {scan && (
+        <Scanner
+          onClose={() => setScan(false)}
+          onCode={(t) => {
+            setScan(false);
+            setText(t);
+            void flow.read(t);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Price({ flow }: { flow: Flow }) {
+  const { quote, percent, invoice, silent } = flow.priced!;
+  const wallet = useWallet();
+  const now = useNow(1000);
+  const gone = now > quote.expiresAt;
+  const short_ = (wallet.balance?.usdc ?? 0) * 1e7 < Number(quote.stroops);
+  const checks = [
+    'The price is for exactly this code',
+    `It is ${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'} the market, fee included`,
+    'The dollars can only go to the provider or back to you',
+  ];
+  return (
+    <div className="stack">
+      <div className="price">
+        <div>
+          <h2 className="num">{dollars(quote.stroops)}</h2>
+          <p>
+            pays the shop <b className="num">{sats(quote.sats)}</b>
+            {invoice.description ? ` for ${invoice.description.toLowerCase()}` : ''}
+          </p>
+        </div>
+        <Ring until={quote.expiresAt} total={60} label="This price ends in" />
+      </div>
+      <ul className="ticks">
+        {checks.map((c) => (
+          <li key={c}>
+            <Check size={20} aria-hidden /> {c}
+          </li>
+        ))}
+      </ul>
+      <div className="row">
+        {gone ? (
+          <button type="button" className="btn" onClick={() => void flow.read(invoice.text, { check: flow.priced!.check, silent })}>
+            Get a new price
+          </button>
+        ) : (
+          <button type="button" className="btn" disabled={flow.phase === 'signing' || short_} onClick={() => void flow.lock()}>
+            {flow.phase === 'signing' ? 'Waiting for your approval' : `Put ${dollars(quote.stroops)} in the jar`}
+          </button>
+        )}
+        <button type="button" className="btn btn--line" onClick={flow.reset}>
+          Cancel
+        </button>
+      </div>
+      {short_ && <Problem text={`Your wallet has ${wallet.balance?.usdc?.toFixed(2) ?? '0.00'} test dollars, which is not enough.`} />}
+      <Problem text={flow.problem} />
+    </div>
+  );
+}
+
+const STAGES: { phase: Phase; name: string }[] = [
+  { phase: 'locking', name: 'Dollars go into the jar' },
+  { phase: 'locked', name: 'Provider promises to pay' },
+  { phase: 'accepted', name: 'Provider pays the shop' },
+  { phase: 'claiming', name: 'Shop’s receipt opens the jar' },
+];
+
+function Moving({ flow }: { flow: Flow }) {
+  const now = useNow(200);
+  const at = STAGES.findIndex((s) => s.phase === flow.phase);
+  const { quote, silent } = flow.priced!;
+  if (silent && flow.phase !== 'locking') return <Silent flow={flow} />;
+  if (flow.phase === 'stopped') {
+    return (
+      <div className="stack">
+        <h2>This one stopped</h2>
+        <Problem text={flow.problem} />
+        <div className="row">
+          <Link className="btn" to={`/app/payments/${quote.hash}`}>
+            See where the dollars are
+          </Link>
+          <button type="button" className="btn btn--line" onClick={flow.reset}>
+            Start again
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const paid = flow.payment && stepOf(flow.payment, 'shop_paid');
+  return (
+    <div className="stack">
+      <div className="clock">
+        <h2>Paying {dollars(quote.stroops)}</h2>
+        <b className="num">{Math.max(0, now - flow.started / 1000).toFixed(1)} s</b>
+      </div>
+      <ol className="stages">
+        {STAGES.map((s, i) => (
+          <li key={s.name} className={i < at ? 'is-done' : i === at ? 'is-now' : ''}>
+            <span aria-hidden>{i < at && <Check size={19} strokeWidth={3} />}</span>
+            {s.name}
+          </li>
+        ))}
+      </ol>
+      {paid && (
+        <p className="good" role="status">
+          The shop has its money.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Silent({ flow }: { flow: Flow }) {
+  const now = useNow(500);
+  const open = now >= flow.acceptBy + 4;
+  return (
+    <div className="stack">
+      <div className="price">
+        <div>
+          <h2>{open ? 'Time is up. Take it back.' : 'Nobody answers'}</h2>
+          <p>{open ? 'The contract now lets anyone send these dollars home. They can only go to you.' : 'The provider has two minutes to promise. Until then the jar stays shut for everybody.'}</p>
+        </div>
+        {!open && <Ring until={flow.acceptBy + 4} total={120} label="The refund opens in" size={96} />}
+      </div>
+      <button type="button" className="btn" disabled={!open || flow.phase === 'refunding'} onClick={() => void flow.sendHome()}>
+        <Undo2 size={20} aria-hidden /> {flow.phase === 'refunding' ? 'Sending your dollars home' : 'Send my dollars home'}
+      </button>
+      <Problem text={flow.problem} />
+    </div>
+  );
+}
+
+function Finish({ flow }: { flow: Flow }) {
+  const { quote, check } = flow.priced!;
+  const title = useRef<HTMLHeadingElement>(null);
+  const [shop, setShop] = useState<'ask' | 'asking' | 'paid' | 'no'>('ask');
+  const back = flow.phase === 'returned';
+  const claim = flow.payment && stepOf(flow.payment, 'claimed')?.tx;
+  useEffect(() => title.current?.focus(), []);
+  const ask = async () => {
+    setShop('asking');
+    try {
+      const r = await fetch(check!, { cache: 'no-store' });
+      setShop(((await r.json()) as { state: string }).state === 'UNPAID' ? 'no' : 'paid');
+    } catch {
+      setShop('no');
+    }
+  };
+  return (
+    <div className="stack">
+      <h2 ref={title} tabIndex={-1}>
+        {back ? 'Your dollars are home' : `Paid in ${((flow.ended - flow.started) / 1000).toFixed(1)} seconds`}
+      </h2>
+      <p>{back ? `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.` : 'Nobody held your money on the way. The shop’s own secret opened the jar.'}</p>
+      {!back && check && (
+        <div className={`ask ${shop === 'paid' ? 'is-ok' : ''}`}>
+          <div>
+            <b>{shop === 'paid' ? 'The shop’s wallet says: paid' : shop === 'no' ? 'The shop’s wallet did not answer' : 'Do not take our word for it'}</b>
+            <span>That wallet is run by somebody else.</span>
+          </div>
+          {shop !== 'paid' && (
+            <button type="button" className="btn btn--line btn--sm" onClick={() => void ask()} disabled={shop === 'asking'}>
+              {shop === 'asking' ? 'Asking' : 'Ask the shop'}
+            </button>
+          )}
+        </div>
+      )}
+      <div className="row">
+        <button type="button" className="btn" onClick={flow.reset}>
+          Pay another
+        </button>
+        {(claim || flow.homeTx) && (
+          <a className="btn btn--line" href={txLink((claim ?? flow.homeTx)!)} target="_blank" rel="noreferrer">
+            See it on Stellar <ExternalLink size={18} aria-hidden />
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Paper({ flow }: { flow: Flow }) {
+  const { quote, invoice } = flow.priced!;
+  const secret = (flow.payment && stepOf(flow.payment, 'shop_paid')?.secret) ?? '';
+  return (
+    <Printer
+      heading={invoice.description || 'Lightning payment'}
+      sub={new Date(flow.ended).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+      stamp="Paid"
+      lines={[
+        ['Shop received', sats(quote.sats)],
+        ['You paid', dollars(quote.stroops)],
+        ['Fee inside', dollars(quote.feeStroops, 3)],
+        ['Secret', short(secret, 8, 8)],
+        ['Checked here', flow.verified ? 'It fits' : 'It does not fit'],
+      ]}
+    >
+      <Link className="link" to={`/app/payments/${quote.hash}`}>
+        Open this receipt
+      </Link>
+    </Printer>
+  );
+}

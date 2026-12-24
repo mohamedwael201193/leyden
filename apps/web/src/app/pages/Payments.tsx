@@ -1,0 +1,273 @@
+import { type Lock, checkReceipt } from '@leyden/pay';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, Check, Undo2, X } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+
+import { jar, provider, txLink } from '../../lib/config';
+import { ago, clock, dollars, sats, short } from '../../lib/format';
+import { stepOf, useLatest } from '../../lib/live';
+import { allMine, findMine, keep, type Mine } from '../../lib/memory';
+import { useNow } from '../parts/Ring';
+import { useWallet } from '../wallet';
+
+const WORD: Record<Lock['state'], [string, string]> = { waiting: ['Waiting', 'is-wait'], accepted: ['Being paid', 'is-wait'], paid: ['Paid', 'is-ok'], returned: ['Came back', 'is-back'] };
+
+export function PaymentsPage() {
+  const [params, setParams] = useSearchParams();
+  const everyone = params.get('of') === 'everyone';
+  return (
+    <div>
+      <header className="head">
+        <h1>Payments</h1>
+        <p>{everyone ? 'The latest payments this provider finished, straight from its record.' : 'What this browser paid. Every state below comes from the ledger.'}</p>
+      </header>
+      <div className="tabs" role="tablist" aria-label="Whose payments">
+        <button type="button" role="tab" aria-selected={!everyone} onClick={() => setParams({})}>
+          Mine
+        </button>
+        <button type="button" role="tab" aria-selected={everyone} onClick={() => setParams({ of: 'everyone' })}>
+          Everyone
+        </button>
+      </div>
+      {everyone ? <Everyone /> : <MineList />}
+    </div>
+  );
+}
+
+function MineList() {
+  const [list] = useState(allMine);
+  if (!list.length) {
+    return (
+      <div className="card empty">
+        <h2>No payments yet</h2>
+        <p>Your first one takes less than half a minute.</p>
+        <Link className="btn" to="/app">
+          Pay a code
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <ul className="card list">
+      {list.map((m) => (
+        <MineRow key={m.quote.hash} mine={m} />
+      ))}
+    </ul>
+  );
+}
+
+const useLock = (hash: string) => useQuery({ queryKey: ['lock', hash], queryFn: () => jar.readLock(hash), refetchInterval: (q) => (q.state.data && ['paid', 'returned'].includes(q.state.data.state) ? false : 6_000) });
+
+function MineRow({ mine }: { mine: Mine }) {
+  const { data: lock, isLoading } = useLock(mine.quote.hash);
+  const [word, tone] = lock ? WORD[lock.state] : [isLoading ? 'Reading' : 'Not found', ''];
+  return (
+    <li>
+      <Link to={`/app/payments/${mine.quote.hash}`}>
+        <span className="list__what">
+          <b>{mine.memo || 'Lightning payment'}</b>
+          <span>{ago(mine.at)}</span>
+        </span>
+        <span className={`tag ${tone}`}>{word}</span>
+        <b className="num list__sum">{dollars(mine.quote.stroops)}</b>
+        <ArrowRight size={20} aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
+function Everyone() {
+  const { data, isLoading, isError, refetch } = useLatest(20);
+  if (isLoading) return <div className="card list is-loading" aria-busy="true" aria-label="Loading payments">{[0, 1, 2, 3].map((i) => <span key={i} className="wait-bar" />)}</div>;
+  if (isError || !data) {
+    return (
+      <div className="card empty" role="alert">
+        <h2>The provider did not answer</h2>
+        <button type="button" className="btn" onClick={() => void refetch()}>
+          Ask again
+        </button>
+      </div>
+    );
+  }
+  if (!data.length) return <div className="card empty"><h2>Nobody has paid yet</h2><Link className="btn" to="/app">Be the first</Link></div>;
+  return (
+    <ul className="card list">
+      {data.map((p) => (
+        <li key={p.hash}>
+          <Link to={`/app/payments/${p.hash}`}>
+            <span className="list__what">
+              <b>{p.memo || 'Lightning payment'}</b>
+              <span>{ago(p.updatedAt)}</span>
+            </span>
+            <span className={`tag ${p.state === 'claimed' ? 'is-ok' : 'is-back'}`}>{p.state === 'claimed' ? 'Paid' : 'Came back'}</span>
+            <b className="num list__sum">{dollars(p.stroops)}</b>
+            <ArrowRight size={20} aria-hidden />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const STEP: Record<string, string> = { locked: 'Dollars went into the jar', accepted: 'Provider promised to pay', shop_paid: 'Shop was paid over Lightning', claimed: 'Secret opened the jar', returned: 'Dollars came back' };
+
+export function ReceiptPage() {
+  const hash = (useParams().hash ?? '').toLowerCase();
+  const ok = /^[0-9a-f]{64}$/.test(hash);
+  const mine = findMine(hash);
+  const lock = useQuery({ queryKey: ['lock', hash], queryFn: () => jar.readLock(hash), enabled: ok, refetchInterval: 6_000 });
+  const payment = useQuery({ queryKey: ['payment', hash], queryFn: () => provider.payment(hash), enabled: ok, retry: false, refetchInterval: (q) => (q.state.data && ['claimed', 'returned'].includes(q.state.data.state) ? false : 4_000) });
+  const secret = payment.data && stepOf(payment.data, 'shop_paid')?.secret;
+  const fits = useQuery({ queryKey: ['fits', hash, secret], queryFn: () => checkReceipt(secret!, hash), enabled: !!secret });
+  if (!ok || (lock.isFetched && !lock.data && !payment.data)) {
+    return (
+      <div className="card empty">
+        <h1>No payment under this address</h1>
+        <p>Check the link. A receipt&rsquo;s address is the invoice&rsquo;s own hash.</p>
+        <Link className="btn" to="/app/payments">
+          All payments
+        </Link>
+      </div>
+    );
+  }
+  const stroops = lock.data?.amount ?? payment.data?.stroops ?? mine?.quote.stroops ?? '0';
+  const state = lock.data ? WORD[lock.data.state] : null;
+  return (
+    <div>
+      <nav className="crumbs" aria-label="Where you are">
+        <Link to="/app/payments">Payments</Link> <span aria-hidden>/</span> <span className="mono">{short(hash, 6, 6)}</span>
+      </nav>
+      <header className="head">
+        <h1>
+          {dollars(stroops)} {payment.data?.memo || mine?.memo ? `for ${(payment.data?.memo || mine!.memo).toLowerCase()}` : 'over Lightning'}
+        </h1>
+        {state && <span className={`tag ${state[1]}`}>{state[0]}</span>}
+      </header>
+      <div className="receipt">
+        <section className="card receipt__steps">
+          <h2>What happened</h2>
+          <ol className="line">
+            {(payment.data?.steps ?? []).map((s) => (
+              <li key={s.name}>
+                <span aria-hidden>
+                  <Check size={18} strokeWidth={3} />
+                </span>
+                <div>
+                  <b>{STEP[s.name]}</b>
+                  <span className="num">{clock(s.at)}</span>
+                </div>
+                {s.tx && (
+                  <a className="link" href={txLink(s.tx)} target="_blank" rel="noreferrer">
+                    Transaction
+                  </a>
+                )}
+              </li>
+            ))}
+            {!payment.data && mine && (
+              <li>
+                <span aria-hidden>
+                  <Check size={18} strokeWidth={3} />
+                </span>
+                <div>
+                  <b>{STEP.locked}</b>
+                  <span className="num">{clock(mine.at)}</span>
+                </div>
+                <a className="link" href={txLink(mine.lockTx)} target="_blank" rel="noreferrer">
+                  Transaction
+                </a>
+              </li>
+            )}
+            {mine?.refundTx && !payment.data?.steps.some((s) => s.name === 'returned') && (
+              <li>
+                <span aria-hidden>
+                  <Check size={18} strokeWidth={3} />
+                </span>
+                <div>
+                  <b>{STEP.returned}</b>
+                </div>
+                <a className="link" href={txLink(mine.refundTx)} target="_blank" rel="noreferrer">
+                  Transaction
+                </a>
+              </li>
+            )}
+          </ol>
+          {lock.data && <TakeBack lock={lock.data} hash={hash} mine={mine} done={() => void lock.refetch()} />}
+        </section>
+        <section className="card receipt__proof">
+          <h2>The proof</h2>
+          {secret ? (
+            <>
+              <p className={`verdict ${fits.data ? 'is-ok' : fits.isFetched ? 'is-bad' : ''}`} role="status">
+                {fits.data ? <Check size={24} strokeWidth={3} aria-hidden /> : <X size={24} strokeWidth={3} aria-hidden />}
+                {fits.data ? 'Your browser hashed the secret, and it fits this invoice.' : 'This secret does not fit the invoice.'}
+              </p>
+              <dl className="facts">
+                <div>
+                  <dt>Secret from the shop</dt>
+                  <dd className="mono">{secret}</dd>
+                </div>
+                <div>
+                  <dt>Invoice hash</dt>
+                  <dd className="mono">{hash}</dd>
+                </div>
+              </dl>
+            </>
+          ) : (
+            <p>The shop has not given a secret for this one, so the jar never opened for the provider.</p>
+          )}
+          {payment.data && (
+            <dl className="facts is-row">
+              <div>
+                <dt>Shop received</dt>
+                <dd className="num">{sats(payment.data.sats)}</dd>
+              </div>
+              <div>
+                <dt>Paid by you</dt>
+                <dd className="num">{dollars(stroops)}</dd>
+              </div>
+            </dl>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function TakeBack({ lock, hash, mine, done }: { lock: Lock; hash: string; mine: Mine | undefined; done: () => void }) {
+  const wallet = useWallet();
+  const now = useNow(1000);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  if (lock.state !== 'waiting' && lock.state !== 'accepted') return null;
+  const opens = (lock.state === 'waiting' ? lock.acceptBy : lock.refundAt) + 4;
+  const open = now >= opens;
+  const go = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const { xdr } = await jar.refund(hash, wallet.address!);
+      const tx = await jar.sendRefund(await wallet.sign(xdr));
+      if (mine) keep({ ...mine, refundTx: tx });
+      done();
+      void wallet.refresh();
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'The refund did not go through. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="takeback">
+      <p>{open ? 'The wait is over. Anyone can send these dollars back to the payer.' : `The dollars can come back from ${new Date(opens * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.`}</p>
+      <button type="button" className="btn" disabled={!open || busy || !wallet.address} onClick={() => void go()}>
+        <Undo2 size={20} aria-hidden /> {busy ? 'Sending it back' : 'Send it back'}
+      </button>
+      {problem && (
+        <p className="problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
