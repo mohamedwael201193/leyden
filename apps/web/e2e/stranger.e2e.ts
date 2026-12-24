@@ -30,7 +30,7 @@ test('a stranger buys an espresso, and the shop’s own wallet confirms it', asy
   await page.goto('/app');
   await getWallet(page);
   await page.getByRole('button', { name: /An espresso/ }).click();
-  await expect(page.getByText('The price is for exactly this code')).toBeVisible();
+  await expect(page.getByText('For exactly this code')).toBeVisible();
   await page.getByRole('button', { name: /in the jar$/ }).click();
   await expect(page.getByRole('heading', { name: /^Shop paid in/ })).toBeVisible();
   await page.getByRole('button', { name: 'Ask the shop' }).click();

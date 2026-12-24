@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 
+import { Machine } from '../figures/Machine';
 import { PaymentsPage, ReceiptPage } from './pages/Payments';
 import { PayPage } from './pages/Pay';
 import { ProofPage } from './pages/Proof';
@@ -35,12 +36,15 @@ export default function AppRoutes() {
 
 function Lost() {
   return (
-    <div className="card empty">
-      <h1>This page does not exist</h1>
-      <p>The address may have a typing mistake.</p>
-      <Link className="btn" to="/app">
-        Pay a code
-      </Link>
+    <div className="card empty lost">
+      <div>
+        <h1>Nothing in this jar</h1>
+        <p>There is no page at this address. It may have a typing mistake.</p>
+        <Link className="btn" to="/app">
+          Pay a code
+        </Link>
+      </div>
+      <Machine moment="rest" label="An empty jar" />
     </div>
   );
 }

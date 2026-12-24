@@ -43,7 +43,7 @@ export function PayPage() {
     <div className="pay">
       <header className="head">
         <h1>{rehearse ? 'Try the refund' : 'Pay a code'}</h1>
-        <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning invoice, address or LNURL code from the Mutinynet test network works, also your own.'}</p>
+        <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning code from the Mutinynet test network works, also your own.'}</p>
       </header>
       <Steps at={Math.min(at, 4)} />
       <div className="pay__grid">
@@ -162,7 +162,7 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
         >
           <label htmlFor="code">Or pay any invoice, address or LNURL code</label>
           <div>
-            <input id="code" value={text} onChange={(e) => setText(e.target.value)} placeholder="lntbs… or name@shop.com" spellCheck={false} autoComplete="off" />
+            <input id="code" value={text} onChange={(e) => setText(e.target.value)} placeholder="name@shop.com or lntbs…" spellCheck={false} autoComplete="off" />
             <button type="button" className="icon" onClick={() => setScan(true)} aria-label="Scan with the camera">
               <Camera size={22} />
             </button>
@@ -170,8 +170,9 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
               Read it
             </button>
           </div>
+          <p className="paste__hint">No code at hand? This public address is not ours:</p>
           <button type="button" className="paste__try" disabled={reading || !!down} onClick={() => { setText(PUBLIC_ADDRESS); void flow.open(PUBLIC_ADDRESS); }}>
-            <AtSign size={18} aria-hidden /> Try <b>{PUBLIC_ADDRESS}</b>, an address we do not run
+            <AtSign size={18} aria-hidden /> {PUBLIC_ADDRESS}
           </button>
         </form>
       )}
@@ -235,23 +236,20 @@ function Price({ flow }: { flow: Flow }) {
   const gone = now > quote.expiresAt;
   const short_ = (wallet.balance?.usdc ?? 0) * 1e7 < Number(quote.stroops);
   const checks = [
-    'The price is for exactly this code',
-    `It is ${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'} the market, fee included`,
-    'The dollars can only go to the provider or back to you',
-    'If it promises and then stops, they can come back after 48 hours',
+    'For exactly this code',
+    `${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'} the market, fee included`,
+    'Only the provider or you can ever get it',
+    'If the provider stops, it can come back after 48 hours',
   ];
   return (
     <div className="stack">
       <div className="price">
-        <div>
-          <h2 className="num">{dollars(quote.stroops)}</h2>
-          <p>
-            pays {to ? to.name : 'the shop'} <b className="num">{sats(quote.sats)}</b>
-            {!to && invoice.description ? ` for ${invoice.description.toLowerCase()}` : ''}
-          </p>
-        </div>
+        <h2 className="num">{dollars(quote.stroops)}</h2>
         <Ring until={quote.expiresAt} total={60} label="This price ends in" />
       </div>
+      <p className="price__to">
+        <b className="num">{sats(quote.sats)}</b> to <span className="wrap-any">{to ? to.name : `the shop${invoice.description ? `, for ${invoice.description.toLowerCase()}` : ''}`}</span>
+      </p>
       <ul className="ticks">
         {checks.map((c) => (
           <li key={c}>

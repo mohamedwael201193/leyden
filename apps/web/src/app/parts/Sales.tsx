@@ -27,7 +27,7 @@ export function Sales({ scope, address }: { scope: 'today' | 'all'; address: str
             {rows.length === 0 ? 'Each sale appears here with its transaction on Stellar.' : `${rows.length} ${rows.length === 1 ? 'payment' : 'payments'}, already in your wallet as USDC.`}
           </p>
         </div>
-        <b className="num sales__sum">{dollars(total)}</b>
+        {rows.length > 0 && <b className="num sales__sum">{dollars(total)}</b>}
       </header>
       {rows.length > 0 && (
         <>

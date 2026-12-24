@@ -4,7 +4,7 @@ import { at, Box, Drum, floorPath, FrontFace, SideFace, TopFace, U } from './iso
 import './machine.css';
 
 /** What the machine is doing. Every value is one moment of a real payment. */
-export type Moment = 'rest' | 'lock' | 'accept' | 'pay' | 'secret' | 'open' | 'silent' | 'failed' | 'refund' | 'wrong';
+export type Moment = 'rest' | 'lock' | 'accept' | 'pay' | 'secret' | 'open' | 'silent' | 'failed' | 'refund' | 'wrong' | 'hold' | 'fill' | 'take';
 
 const WALLET: [number, number] = [-0.7, 5.3];
 const JAR: [number, number] = [2, 2];
@@ -30,6 +30,10 @@ const FLOWS: Record<Moment, Flow | null> = {
   failed: { road: 'providerShop', token: 'wrong' },
   refund: { road: 'walletJar', back: true, token: 'dollar' },
   wrong: { road: 'jarProvider', back: true, token: 'wrong' },
+  // Receiving: a Lightning wallet pays, the provider fills the jar, the jar pays you.
+  hold: { road: 'providerShop', back: true, token: 'spark' },
+  fill: { road: 'jarProvider', back: true, token: 'dollar' },
+  take: { road: 'walletJar', back: true, token: 'dollar' },
 };
 
 const HOT: Record<Moment, string[]> = {
@@ -43,9 +47,12 @@ const HOT: Record<Moment, string[]> = {
   failed: ['shop', 'provider'],
   refund: ['jar', 'wallet'],
   wrong: ['jar'],
+  hold: ['shop', 'provider'],
+  fill: ['provider', 'jar'],
+  take: ['jar', 'wallet'],
 };
 
-const HOLDS: Moment[] = ['lock', 'accept', 'pay', 'secret', 'silent', 'failed', 'wrong'];
+const HOLDS: Moment[] = ['lock', 'accept', 'pay', 'secret', 'silent', 'failed', 'wrong', 'fill'];
 
 export function Machine({ moment, dark = false, label }: { moment: Moment; dark?: boolean; label: string }) {
   const still = useReducedMotion();
@@ -72,7 +79,7 @@ export function Machine({ moment, dark = false, label }: { moment: Moment; dark?
         <Provider asleep={moment === 'silent'} />
       </g>
       <g className={`part ${hot('shop')}`}>
-        <Shop paid={moment === 'secret' || moment === 'open'} failed={moment === 'failed'} />
+        <Shop paid={['secret', 'open', 'hold', 'fill', 'take'].includes(moment)} failed={moment === 'failed'} />
       </g>
       {flow && !still && <Token key={moment} flow={flow} />}
     </svg>

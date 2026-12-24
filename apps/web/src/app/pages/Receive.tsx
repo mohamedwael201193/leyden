@@ -1,12 +1,15 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ExternalLink, Zap } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
+import { Machine, type Moment } from '../../figures/Machine';
 import { txLink } from '../../lib/config';
-import { dollars, sats } from '../../lib/format';
+import { dollars, sats, short } from '../../lib/format';
 import { useStatus } from '../../lib/live';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { DemoPay } from '../parts/DemoPay';
+import { Printer } from '../parts/Printer';
 import { CopyButton, QrCode } from '../parts/Qr';
 import { Ring, useNow } from '../parts/Ring';
 import { WalletStep } from '../parts/SignIn';
@@ -16,13 +19,15 @@ import { Problem } from './Pay';
 
 const FAUCET = 'https://faucet.mutinynet.com';
 
-const STAGES = [
-  { name: 'A Lightning wallet pays the code', at: 'held' },
-  { name: 'The provider locks your dollars in the jar', at: 'locked' },
-  { name: 'Your browser opens the jar with your secret', at: 'claiming' },
-  { name: 'The dollars are in your wallet', at: 'done' },
-] as const;
-const AT: Partial<Record<Phase, number>> = { invoice: 0, held: 1, locked: 2, claiming: 2, done: 4 };
+const STAGES = ['A Lightning wallet pays the code', 'The provider fills the jar for you', 'Your secret opens the jar'];
+const AT: Partial<Record<Phase, number>> = { held: 1, locked: 2, claiming: 2 };
+const MOMENT: Partial<Record<Phase, Moment>> = { held: 'fill', locked: 'take', claiming: 'take', returned: 'silent' };
+const SEE: Partial<Record<Phase, string>> = {
+  held: 'The payment arrived. The provider is filling the jar.',
+  locked: 'The jar is full, and only your secret opens it.',
+  claiming: 'The jar is paying you.',
+  returned: 'The jar gave the dollars back to the provider.',
+};
 
 /** The other way round: anyone with a Lightning wallet pays, and the dollars land on Stellar. */
 export function ReceivePage() {
@@ -33,28 +38,54 @@ export function ReceivePage() {
     <div className="pay">
       <header className="head">
         <h1>Receive dollars</h1>
-        <p>Anyone with a Lightning wallet on the Mutinynet test network can pay you. You get USDC on Stellar, out of a jar only your secret opens.</p>
+        <p>Any Lightning wallet on the Mutinynet test network can pay you.</p>
       </header>
       <div className={`pay__grid${flow.phase === 'invoice' ? ' is-code' : ''}`}>
         <section className="card pay__do" aria-live="polite">
           <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
+            <motion.div key={['held', 'locked', 'claiming'].includes(view) ? 'move' : view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
               {view === 'wallet' ? <WalletStep /> : view === 'line' ? <Line /> : view === 'amount' ? <Amount flow={flow} /> : view === 'invoice' ? <Offer flow={flow} /> : ['held', 'locked', 'claiming'].includes(view) ? <Moving flow={flow} /> : <Finish flow={flow} />}
             </motion.div>
           </AnimatePresence>
         </section>
-        <section className="card pay__see receive__see" aria-label="The code to pay">
+        <section className="card pay__see receive__see" aria-label="What is happening">
           {flow.phase === 'invoice' && flow.offer ? (
             <>
               <QrCode text={flow.offer.invoice} label="Lightning code that pays you" className="receive__qr" />
               <p className="pay__say">Scan with any Lightning wallet</p>
             </>
+          ) : flow.phase === 'done' && flow.offer ? (
+            <Paper flow={flow} />
           ) : (
-            <Stages at={AT[flow.phase] ?? (flow.phase === 'returned' ? 2 : 0)} />
+            <>
+              <Machine moment={MOMENT[flow.phase] ?? 'rest'} label={SEE[flow.phase] ?? 'You, the jar, the provider and whoever pays you.'} />
+              <p className="pay__say">{SEE[flow.phase] ?? 'You, the jar, the provider and whoever pays you.'}</p>
+            </>
           )}
         </section>
       </div>
     </div>
+  );
+}
+
+function Paper({ flow }: { flow: Receive }) {
+  const offer = flow.offer!;
+  return (
+    <Printer
+      heading="Received"
+      sub={new Date(flow.doneAt || Date.now()).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+      stamp="In"
+      lines={[
+        ['They paid', sats(offer.sats)],
+        ['You got', dollars(offer.stroops)],
+        ['Fee inside', dollars(offer.feeStroops, 3)],
+        ['Your secret', short(flow.kept?.secret ?? '', 8, 8)],
+      ]}
+    >
+      <Link className="link" to="/app/payments?of=received">
+        All you received
+      </Link>
+    </Printer>
   );
 }
 
@@ -91,9 +122,11 @@ function Amount({ flow }: { flow: Receive }) {
       <h2>How much should arrive?</h2>
       <p>You pick the dollars. The code asks the payer for the sats, with the provider&rsquo;s 1% inside.</p>
       <AmountPicker text={text} onText={setText} label="Or type the dollars you want" />
-      <button className="btn" disabled={asking || !!down || !stroops}>
-        {asking ? 'Asking the provider for a code' : `Make a code for ${stroops ? dollars(stroops) : 'it'}`}
-      </button>
+      <div className="row">
+        <button className="btn" disabled={asking || !!down || !stroops}>
+          {asking ? 'Asking the provider for a code' : `Make a code for ${stroops ? dollars(stroops) : 'it'}`}
+        </button>
+      </div>
       {room !== null && room > 0 && <p className="small">The provider can take up to {sats(room)} over Lightning right now.</p>}
       {down && <Problem text={status.reason ?? 'The provider is not ready.'} />}
       <Problem text={flow.problem} />
@@ -106,22 +139,20 @@ function Offer({ flow }: { flow: Receive }) {
   const now = useNow(1000);
   const gone = now > offer.expiresAt;
   const checks = [
-    'The code is for your own secret, which never left this browser',
-    `It comes from the provider's Lightning node and asks for ${sats(offer.sats)}`,
-    flow.percent === null ? 'The price was checked against the market' : `You get ${Math.abs(flow.percent).toFixed(1)}% ${flow.percent >= 0 ? 'more' : 'less'} than the sats are worth, fee included`,
-    `Once the dollars are in the jar, you have ${Math.round(offer.windowSeconds / 60)} minutes to take them`,
+    'For your own secret, which never left this browser',
+    'Made by the provider’s own Lightning node',
+    flow.percent === null ? 'Checked against the market price' : `You get ${Math.abs(flow.percent).toFixed(1)}% ${flow.percent >= 0 ? 'more' : 'less'} than the sats are worth, fee included`,
+    `Then ${Math.round(offer.windowSeconds / 60)} minutes for this browser to take the dollars`,
   ];
   return (
     <div className="stack">
       <div className="price">
-        <div>
-          <h2 className="num">{dollars(offer.stroops)}</h2>
-          <p>
-            arrive when someone pays <b className="num">{sats(offer.sats)}</b>
-          </p>
-        </div>
+        <h2 className="num">{dollars(offer.stroops)}</h2>
         {!gone && <Ring until={offer.expiresAt} total={offer.expiresAt - (flow.kept?.at ?? offer.expiresAt - 600)} label="This code ends in" />}
       </div>
+      <p className="price__to">
+        arrive when someone pays <b className="num">{sats(offer.sats)}</b>
+      </p>
       <ul className="ticks">
         {checks.map((c) => (
           <li key={c}>
@@ -152,19 +183,28 @@ function Moving({ flow }: { flow: Receive }) {
   const now = useNow(100);
   const offer = flow.offer!;
   const takeBy = flow.receipt?.takeBy ?? null;
+  const at = AT[flow.phase] ?? 0;
   return (
     <div className="stack">
       <div className="clock">
         <h2>Receiving {dollars(offer.stroops)}</h2>
         {flow.heldAt > 0 && <b className="num">{Math.max(0, now - flow.heldAt / 1000).toFixed(1)} s</b>}
       </div>
-      <p>{SAY[flow.phase]}</p>
-      {takeBy !== null && flow.phase !== 'claiming' && (
+      <ol className="stages">
+        {STAGES.map((name, i) => (
+          <li key={name} className={i < at ? 'is-done' : i === at ? 'is-now' : ''}>
+            <span aria-hidden>{i < at && <Check size={19} strokeWidth={3} />}</span>
+            {name}
+          </li>
+        ))}
+      </ol>
+      {flow.problem && takeBy !== null && (
         <div className="price">
-          <p>If this browser cannot open the jar in time, the provider takes the dollars back and the Lightning payment returns to its payer.</p>
+          <p>Your dollars still wait in the jar. If nobody takes them in time, the payer gets the payment back.</p>
           <Ring until={takeBy} total={offer.windowSeconds} label="Time to take the dollars" size={84} />
         </div>
       )}
+      <Problem text={flow.problem} />
       {flow.problem && (
         <div className="row">
           <button type="button" className="btn" onClick={flow.retry}>
@@ -172,16 +212,9 @@ function Moving({ flow }: { flow: Receive }) {
           </button>
         </div>
       )}
-      <Problem text={flow.problem} />
     </div>
   );
 }
-
-const SAY: Partial<Record<Phase, string>> = {
-  held: 'The payment arrived and waits at the provider. It cannot take it without your secret.',
-  locked: 'Your dollars are in the jar. Your browser checks the ledger and opens it.',
-  claiming: 'The claim shows your secret to the jar, and the jar pays you.',
-};
 
 function Finish({ flow }: { flow: Receive }) {
   const offer = flow.offer;
@@ -213,18 +246,5 @@ function Finish({ flow }: { flow: Receive }) {
         )}
       </div>
     </div>
-  );
-}
-
-function Stages({ at }: { at: number }) {
-  return (
-    <ol className="stages receive__stages">
-      {STAGES.map((s, i) => (
-        <li key={s.name} className={i < at ? 'is-done' : i === at ? 'is-now' : ''}>
-          <span aria-hidden>{i < at && <Check size={19} strokeWidth={3} />}</span>
-          {s.name}
-        </li>
-      ))}
-    </ol>
   );
 }

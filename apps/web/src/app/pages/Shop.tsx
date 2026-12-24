@@ -28,8 +28,8 @@ export function ShopPage() {
         <h1>{demo ? 'Demo shop' : 'Your till'}</h1>
         <p>
           {demo
-            ? 'A shop to pay with Leyden from another phone. Its wallet sits at an independent service, and what it earns there pays our demo customer.'
-            : 'Type a price. The customer pays with any Lightning wallet, and you get dollars on Stellar, out of a jar that only your secret opens.'}
+            ? 'Pay this one with Leyden from another phone. What it earns pays our demo customer.'
+            : 'Type a price. Any Lightning wallet pays it, and you get dollars on Stellar.'}
         </p>
       </header>
       <div className="tabs" role="tablist" aria-label="Which till">

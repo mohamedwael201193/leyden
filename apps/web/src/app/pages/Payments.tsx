@@ -119,6 +119,9 @@ function Everyone() {
 
 const STEP: Record<string, string> = { locked: 'Dollars went into the jar', accepted: 'Provider promised to pay', shop_paid: 'Shop was paid over Lightning', claimed: 'Secret opened the jar', returned: 'Dollars came back' };
 
+/** "to name@shop.com", "for two flat whites", or just how it travelled. */
+const what = (memo: string | undefined) => (!memo || memo === 'Lightning payment' ? 'over Lightning' : memo.startsWith('To ') ? `to ${memo.slice(3)}` : `for ${memo.toLowerCase()}`);
+
 export function ReceiptPage() {
   const hash = (useParams().hash ?? '').toLowerCase();
   const ok = /^[0-9a-f]{64}$/.test(hash);
@@ -147,7 +150,7 @@ export function ReceiptPage() {
       </nav>
       <header className="head">
         <h1>
-          {dollars(stroops)} {payment.data?.memo || mine?.memo ? `for ${(payment.data?.memo || mine!.memo).toLowerCase()}` : 'over Lightning'}
+          {dollars(stroops)} {what(mine?.memo || payment.data?.memo)}
         </h1>
         {state && <span className={`tag ${state[1]}`}>{state[0]}</span>}
       </header>

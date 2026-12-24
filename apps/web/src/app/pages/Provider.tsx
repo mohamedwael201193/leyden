@@ -46,7 +46,7 @@ export function ProviderPage() {
     <div>
       <header className="head">
         <h1>Provider, live</h1>
-        <p>This program pays shops over Lightning and is repaid from the jar. Anyone can run one.</p>
+        <p>It pays the shops and is repaid from the jar. Anyone can run one.</p>
       </header>
       <div className={`card state ${s.ready ? 'is-ok' : 'is-bad'}`} role="status">
         <span className="state__lamp" aria-hidden />
@@ -109,7 +109,7 @@ export function ProviderPage() {
           <div>
             <dt>One payment</dt>
             <dd className="num">
-              {dollars(s.limits.minStroops)} to {dollars(s.limits.maxStroops)}
+              {dollars(s.limits.minStroops)} to {dollars(s.limits.maxStroops, 0)}
             </dd>
           </div>
           <div>

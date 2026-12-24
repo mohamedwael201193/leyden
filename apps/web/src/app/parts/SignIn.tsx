@@ -12,6 +12,8 @@ const STEPS: { at: Step; name: string }[] = [
   { at: 'open', name: 'Your account opens on Stellar' },
   { at: 'dollars', name: 'Test dollars move in' },
 ];
+/** What the guest's wallet says while it is made. */
+const GUEST = ['Opening an account', 'Getting test dollars'];
 const ORDER: Step[] = ['touch', 'open', 'dollars', 'ready'];
 
 const words = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: string })?.message) || 'That did not work. Please try again.';
@@ -55,11 +57,22 @@ export function WalletStep() {
 
   if (wallet.step) return <Opening step={wallet.step} />;
   if (busy) {
+    const guest = GUEST.includes(busy);
     return (
-      <div className="doors is-busy" role="status">
-        <h2>{busy}</h2>
-        <p>This takes a few seconds. The test network makes a real account with real test dollars.</p>
-        <span className="wait-bar" />
+      <div className="doors" role="status">
+        <h2>{guest ? 'Your test wallet is on its way' : busy}</h2>
+        <ol className="stages">
+          {(guest ? GUEST : [busy]).map((name) => {
+            const done = guest && GUEST.indexOf(name) < GUEST.indexOf(busy);
+            return (
+              <li key={name} className={done ? 'is-done' : name === busy ? 'is-now' : ''}>
+                <span aria-hidden>{done && <Check size={19} strokeWidth={3} />}</span>
+                {name}
+              </li>
+            );
+          })}
+        </ol>
+        {guest && <p className="small">A real account on Stellar&rsquo;s test network, with Circle&rsquo;s test USDC. It takes about eight seconds.</p>}
       </div>
     );
   }
