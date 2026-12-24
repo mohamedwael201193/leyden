@@ -47,7 +47,7 @@ const Env = z.object({
   LN_BIN: z.string().optional(),
 
   FEE_BPS: whole(100).pipe(z.number().max(250)),
-  MIN_STROOPS: whole(1_000_000),
+  MIN_STROOPS: whole(5_000_000),
   MAX_STROOPS: whole(250_000_000),
   QUOTE_SECONDS: whole(60),
   ACCEPT_SECONDS: whole(120),

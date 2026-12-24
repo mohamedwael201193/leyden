@@ -34,7 +34,7 @@ Leyden pays a Lightning invoice with dollars that live on Stellar. Nobody holds 
 
 ## Limits the provider keeps
 
-- One payment is between $0.10 and $25.
+- One payment is between $0.50 and $25.
 - A payer can have one open payment at a time.
 - The invoice must stay valid for at least 90 seconds after the quote.
 - The provider never pays from its own database alone. It pays only after it has read the lock from the chain.
@@ -58,7 +58,7 @@ All amounts of dollars are strings in stroops of USDC (7 decimals). All times ar
   "canSendSats": 842000,
   "height": 2412345,
   "price": { "usdPerBtc": "48411.20", "sources": ["coinbase", "kraken"], "at": 1798100000 },
-  "limits": { "minStroops": "1000000", "maxStroops": "250000000", "acceptSeconds": 120, "refundSeconds": 172800, "quoteSeconds": 60, "feeBps": 100 },
+  "limits": { "minStroops": "5000000", "maxStroops": "250000000", "acceptSeconds": 120, "refundSeconds": 172800, "quoteSeconds": 60, "feeBps": 100 },
   "totals": { "paid": 12, "returned": 2, "stroops": "482000000", "medianMs": 9400 }
 }
 ```
