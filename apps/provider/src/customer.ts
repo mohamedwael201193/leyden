@@ -145,9 +145,9 @@ export class Customer {
     return Number(row?.total ?? 0);
   }
 
-  /** Sends the payment on its way and returns. The receiver's page sees it arrive. */
-  async pay(invoice: string, hash: string): Promise<void> {
-    if (this.#paying.has(hash)) return;
+  /** Sends the payment on its way. Returns where the mint itself says what became of it. */
+  async pay(invoice: string, hash: string): Promise<string> {
+    if (this.#paying.has(hash)) throw new Refusal("already_used", "The demo customer is already paying this code.");
     const hourAgo = this.#now() - 3600;
     while ((this.#recent[0] ?? Infinity) <= hourAgo) this.#recent.shift();
     if (this.#recent.length >= this.#config.maxPerHour) {
@@ -166,6 +166,7 @@ export class Customer {
     }
     // The answer comes only when the payment is finished, and it waits for the receiver on purpose.
     void this.#send(hash, ready).finally(() => this.#paying.delete(hash));
+    return `${this.#config.mintUrl}/v1/melt/quote/bolt11/${ready.quote}`;
   }
 
   /** Asks the mint for its price and sets aside coins of exactly that amount. */

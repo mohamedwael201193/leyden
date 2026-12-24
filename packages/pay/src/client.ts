@@ -97,9 +97,9 @@ export class ProviderClient {
   receive(request: ReceiveRequest): Promise<Offer> {
     return this.#ask(OfferSchema, "/api/receive", request);
   }
-  /** On a test network: asks the demo customer to pay this receive code. */
-  async demoPay(hash: string): Promise<void> {
-    await this.#ask(z.object({ sent: z.literal(true) }), "/api/demo/pay", { hash });
+  /** On a test network: asks the demo customer to pay this code. Returns where its own wallet service tells how it went. */
+  async demoPay(hash: string): Promise<string> {
+    return (await this.#ask(z.object({ check: z.url() }), "/api/demo/pay", { hash })).check;
   }
   receipt(hash: string): Promise<Receipt> {
     return this.#ask(ReceiptSchema, `/api/receive/${hash}`);

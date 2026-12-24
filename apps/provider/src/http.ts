@@ -245,8 +245,7 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     if (!parts.customer) throw new Refusal("not_found", "There is no demo customer here.");
     if (row.state !== "invoiced" || row.invoice === "") throw new Refusal("already_used", "This code was already paid or has run out.");
     if (BigInt(row.stroops) > BigInt(parts.customer.maxStroops)) throw new Refusal("too_large", "The demo customer only pays small codes.");
-    await parts.customer.pay(row.invoice, hash);
-    return { sent: true };
+    return { check: await parts.customer.pay(row.invoice, hash) };
   });
 
   app.get("/api/receive/:hash", async (request) => {

@@ -62,7 +62,7 @@ beforeEach(async () => {
   const customer = {
     maxStroops: 20_000_000,
     sats: () => Promise.resolve(5000),
-    pay: (invoice: string) => Promise.resolve(void asked.push(invoice)),
+    pay: (invoice: string) => Promise.resolve(`https://mint.example/v1/melt/quote/bolt11/${asked.push(invoice)}`),
   };
   const { receiver } = makeReceiving(store, clock, { provider: config.stellar.key.publicKey(), token: config.stellar.token });
   app = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices: priceDesk, shop, customer, clock, log });
@@ -283,7 +283,7 @@ test("the demo customer pays a small open code of ours, and nothing else", async
   const small = "ab".repeat(32);
   expect((await post("/api/demo/pay", { hash: small })).status).toBe(404);
   const { body } = await post("/api/receive", { hash: small, stroops: "10000000", payee });
-  expect(await post("/api/demo/pay", { hash: small })).toEqual({ status: 200, body: { sent: true } });
+  expect(await post("/api/demo/pay", { hash: small })).toEqual({ status: 200, body: { check: "https://mint.example/v1/melt/quote/bolt11/1" } });
   expect(asked).toEqual([body.invoice]);
 
   const large = "cd".repeat(32);
