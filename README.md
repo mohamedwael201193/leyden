@@ -35,7 +35,7 @@ No wallet, no account, no key. Every step happens on the real networks.
 | [Change one letter](https://leyden-pay.vercel.app/#read) of the bill | 5 s | The live contract refuses it |
 | [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Start reading** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
 | [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser looks up 67 claims on public networks, and never asks our server |
-| `node scripts/judge.mjs` in a fresh clone | 6 min | 351 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
+| `node scripts/judge.mjs` in a fresh clone | 6 to 10 min | 351 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
 
 ## What is new here
 

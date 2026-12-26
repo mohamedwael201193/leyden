@@ -5,7 +5,7 @@ Leyden pays any Lightning invoice or address with USDC on Stellar, and turns Lig
 ## Check it without trusting us
 
 ```bash
-node scripts/judge.mjs   # 6 min: installs, runs every test, checks the evidence, makes new payments, prints one table
+node scripts/judge.mjs   # 6 to 10 min: installs, runs every test, checks the evidence, makes new payments, prints one table
 ```
 
 In a clean box: `docker build -f sandbox/Dockerfile -t leyden . && docker run --rm leyden`. Without a network: `docker run --rm --network none leyden --offline`. Or one step at a time:
