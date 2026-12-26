@@ -1,6 +1,6 @@
 # @leyden/pay
 
-Everything a Stellar wallet needs to pay any Lightning invoice with USDC, and to be paid from any Lightning wallet in USDC. Nobody holds the money on the way: it waits in a contract that only the Lightning payment's secret can open.
+Everything a Stellar wallet needs to pay a Lightning invoice or address with USDC, and to be paid from any Lightning wallet in USDC. Nobody holds the money on the way: it waits in a contract that only the Lightning payment's secret can open.
 
 The library never trusts the provider's word. It reads the invoice itself, checks every quote and offer against a market price, and checks every receipt with SHA-256.
 

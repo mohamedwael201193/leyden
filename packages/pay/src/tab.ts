@@ -285,7 +285,11 @@ export class TabWallet {
         throw new ProviderError("unreachable", "The provider does not say whether the shop was paid. The next purchase asks it first. Do not buy the same thing again before that.");
       });
       got = [last, best].find((p) => p?.hash === bill.hash) ?? null;
-      if (!got) throw new ProviderError("unreachable", "The provider did not take this purchase. Nothing was paid.");
+      if (!got) {
+        // Our question may have been faster than the purchase itself.
+        this.#unsure = true;
+        throw new ProviderError("unreachable", "The provider does not know this purchase, so nothing was paid until now. The next purchase asks it again first.");
+      }
     }
     await this.#mine(got);
     if (got.state !== "paid" || got.secret === null) {

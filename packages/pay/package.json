@@ -1,7 +1,7 @@
 {
   "name": "@leyden/pay",
   "version": "0.1.0",
-  "description": "Pay any Lightning invoice with USDC on Stellar, and be paid from any Lightning wallet in USDC, through a contract that only the payment secret opens.",
+  "description": "Pay a Lightning invoice with USDC on Stellar, and be paid from any Lightning wallet in USDC, through a contract that only the payment secret opens.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
