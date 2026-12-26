@@ -37,6 +37,8 @@ pub const MAX_ACCEPT: u64 = 3_600;
 pub const MAX_LOCK: u64 = 7 * 86_400;
 /// The part of a payment, in hundredths of a percent, that a provider loses to the payer when it breaks its promise.
 pub const STAKE: i128 = 1_000;
+/// The least that a new provider has to bring, one dollar, so that the list cannot be filled for nothing.
+pub const LEAST_BOND: i128 = 10_000_000;
 /// A price older than this is no price.
 pub const FRESH: u64 = 900;
 const WHOLE: i128 = 10_000;
@@ -105,8 +107,8 @@ pub struct Provider {
     pub broken: u32,
 }
 
-/// The proof that a bill was paid. It does not name a payer, because the secret is public from this moment on and anybody
-/// could stand next to it.
+/// What the jar knows about a bill whose secret it has seen: the shop's own node has given it out, and on Lightning a node
+/// does that when it is paid. It says nothing about who paid, because the secret is public from this moment on.
 #[contracttype]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipt {
@@ -469,6 +471,9 @@ impl Jar {
         }
         let store = env.storage().persistent();
         let key = Key::Provider(provider.clone());
+        if bond < LEAST_BOND && !store.has(&key) {
+            return Err(Error::BondTooSmall);
+        }
         let mut p = store.get(&key).unwrap_or_else(|| {
             let n: u32 = env.storage().instance().get(&Key::Count).unwrap_or(0);
             keep(&env, &Key::At(n), &provider);
@@ -543,8 +548,8 @@ impl Jar {
         bill::read(&env, &bill)
     }
 
-    /// The proof that this node's bill was paid through the jar. It means that the node itself has given out the secret of
-    /// its bill, which is how a shop on Lightning says "paid". Any contract can ask.
+    /// The secret of this node's bill, if it has opened the jar. Any contract can ask. A shop knows its own secrets and could
+    /// show one without being paid, so this is the shop's word, and it is worth as much to others as they trust the shop.
     pub fn receipt(env: Env, hash: BytesN<32>, node: BytesN<33>) -> Option<Receipt> {
         env.storage().persistent().get(&Key::Paid(hash, node))
     }

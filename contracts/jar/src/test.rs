@@ -464,32 +464,32 @@ fn a_forged_bill_with_the_same_hash_touches_nothing() {
 fn a_promise_needs_a_bond_and_a_tied_bond_stays() {
     let w = world();
     let poor = w.someone();
-    let pay = || w.pay_with(&w.payer, &poor, TEN, &w.bill(), 0);
-    assert_eq!(pay(), Err(Error::BondTooSmall));
-    w.jar.open(
+    let pay = |amount: i128| w.pay_with(&w.payer, &poor, amount, &w.bill(), 0);
+    let open = |url: &str, bond: i128| match w.jar.try_open(
         &poor,
-        &String::from_str(&w.env, "https://poor.example"),
-        &(TEN / 10 - 1),
+        &String::from_str(&w.env, url),
+        &bond,
+    ) {
+        Ok(_) => Ok(()),
+        Err(e) => Err(e.unwrap()),
+    };
+    assert_eq!(pay(TEN), Err(Error::BondTooSmall));
+    // A new provider brings at least a dollar. Later it may add as little as it likes, or nothing.
+    assert_eq!(
+        open("https://poor.example", LEAST_BOND - 1),
+        Err(Error::BondTooSmall)
     );
-    assert_eq!(pay(), Err(Error::BondTooSmall));
-    w.jar.open(
-        &poor,
-        &String::from_str(&w.env, "https://poor.example/new"),
-        &1,
-    );
-    pay().unwrap();
-    // The bond may be gone when the promise is made, and then it is none.
+    open("https://poor.example", LEAST_BOND).unwrap();
+    assert_eq!(pay(TEN + 10), Err(Error::BondTooSmall));
+    pay(TEN).unwrap();
+    // The bond may be gone when the promise is made, and then there is no promise.
     w.jar.unbond(&poor, &1);
     assert_eq!(w.accept(&w.payer), Err(Error::BondTooSmall));
-    w.jar.open(
-        &poor,
-        &String::from_str(&w.env, "https://poor.example/new"),
-        &1,
-    );
+    open("https://poor.example/new", 1).unwrap();
     w.accept(&w.payer).unwrap();
     assert_eq!(w.jar.try_unbond(&poor, &1), Err(Ok(Error::BondTooSmall)));
     w.jar.claim(&w.payer, &w.secret);
-    w.jar.unbond(&poor, &(TEN / 10));
+    w.jar.unbond(&poor, &LEAST_BOND);
     assert_eq!(w.has(&poor), TEN * 11);
     let all = w.jar.providers(&0, &10);
     assert_eq!(all.len(), 2);
