@@ -149,9 +149,9 @@ function Offer({ flow }: { flow: Receive }) {
   const gone = now > offer.expiresAt;
   const checks: [string, string][] = [
     ['The secret', 'Never left this browser'],
-    ['Who made the code', 'The provider’s own node'],
+    ['Who made the code', 'The provider’s node'],
     ['Against the market', flow.percent === null ? 'Checked' : `${Math.abs(flow.percent).toFixed(1)}% ${flow.percent >= 0 ? 'above' : 'below'}, fee inside`],
-    ['Time to take the dollars', `${Math.round(offer.windowSeconds / 60)} minutes, by this browser`],
+    ['Time to take the dollars', `${Math.round(offer.windowSeconds / 60)} minutes, here`],
   ];
   return (
     <div className="stack">
