@@ -2,6 +2,7 @@
 import { safeUrl } from "./address.ts";
 import type { Invoice } from "./bolt11.ts";
 import { ProviderClient, ProviderError } from "./client.ts";
+import { freeBond } from "./jar.ts";
 import type { Listed } from "./jar.ts";
 import { checkQuote } from "./quote.ts";
 import type { QuoteCheck } from "./quote.ts";
@@ -39,8 +40,8 @@ const isWeb = (url: string): boolean => {
 /** The providers worth asking: a web address and a free bond, fewer broken promises first and then the larger bond. */
 export function worthAsking(listed: readonly Listed[], chance: () => number = Math.random): Listed[] {
   const good = listed
-    .filter((p) => isWeb(p.url) && p.bond > p.tied)
-    .sort((a, b) => a.broken - b.broken || Number(b.bond - b.tied - (a.bond - a.tied)));
+    .filter((p) => isWeb(p.url) && freeBond(p) > 0n)
+    .sort((a, b) => a.broken - b.broken || Number(freeBond(b) - freeBond(a)));
   if (good.length <= MOST_ASKED) return good;
   const rest = good.slice(MOST_ASKED - BY_CHANCE);
   const lucky = Array.from({ length: BY_CHANCE }, () => rest.splice(Math.floor(chance() * rest.length), 1)[0] as Listed);
@@ -68,7 +69,7 @@ export async function askMarket(
       const quote = await Promise.race([ask(provider.url, invoice.text), late]);
       // A web address that quotes for somebody else would earn that provider a bad name.
       if (quote.provider !== provider.address) return { provider, reason: "It quoted for another account." };
-      if (BigInt(quote.stroops) / STAKE > provider.bond - provider.tied) return { provider, reason: "Its bond is too small for this payment." };
+      if (BigInt(quote.stroops) / STAKE > freeBond(provider)) return { provider, reason: "Its bond is too small for this payment." };
       const check = checkQuote(invoice, quote, marketPrice);
       return check.ok ? { provider, quote, check } : { provider, reason: check.problems[0]?.message ?? "Its quote is not good." };
     } catch (e) {

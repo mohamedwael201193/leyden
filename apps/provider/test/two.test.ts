@@ -41,7 +41,7 @@ test("a third one can be on another network, and never gets the first one's memo
   const env = {
     PROVIDER_SECRET: "S1", HOUSE_SECRET: "H1", LN_SEED: "seed", JAR_CONTRACT: "C1", DATABASE_URL: "a", PUBLIC_URL: "https://p.example",
     SECOND_PROVIDER_SECRET: "S2", SECOND_DATABASE_URL: "b",
-    THIRD_PATH: "real", THIRD_PROVIDER_SECRET: "S3", THIRD_DATABASE_URL: "c", THIRD_STELLAR_NETWORK: "mainnet", THIRD_JAR_CONTRACT: "C3", THIRD_HOUSE_SECRET: "H3",
+    THIRD_PATH: "real", THIRD_PROVIDER_SECRET: "S3", THIRD_DATABASE_URL: "c", THIRD_STELLAR_NETWORK: "mainnet", THIRD_JAR_CONTRACT: "C3", THIRD_HOUSE_SECRET: "H3", MAX_STROOPS: "250000000", BOND_STROOPS: "250000000",
   };
   const third = settingsOf(env).guests[1];
   expect(third).toEqual({
@@ -49,6 +49,8 @@ test("a third one can be on another network, and never gets the first one's memo
     env: {
       PORT: "8793", HOST: "127.0.0.1", TRUST_PROXY: "1", PUBLIC_URL: "https://p.example/real", PROVIDER_SECRET: "S3",
       DATABASE_URL: "c", STELLAR_NETWORK: "mainnet", JAR_CONTRACT: "C3", HOUSE_SECRET: "H3",
+      // Real money starts small, whatever the first one may lose on its test network.
+      MIN_STROOPS: "100000", MAX_STROOPS: "10000000", MAX_OPEN_STROOPS: "50000000", BOND_STROOPS: "20000000",
     },
   });
   expect(settingsOf(env).guests[0]?.env.HOUSE_SECRET).toBeUndefined();

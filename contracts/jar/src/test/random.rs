@@ -147,7 +147,7 @@ fn play(seed: u64, calls: usize) -> [usize; 8] {
                     && !(is_bill
                         && (paid[h]
                             || !listed[other]
-                            || bonds[other].1 + promise(amount) > bonds[other].0));
+                            || bonds[other].1 + promise(amount) + LEAST_BOND > bonds[other].0));
                 assert_eq!(went, should, "step {step}: pay {is_bill}");
                 if went {
                     wallets[who] -= amount;
@@ -176,7 +176,7 @@ fn play(seed: u64, calls: usize) -> [usize; 8] {
                         && now < l.accept_by
                         && !paid[h]
                         && listed[l.payee]
-                        && tied + promise(l.amount) <= all
+                        && tied + promise(l.amount) + LEAST_BOND <= all
                 });
                 assert_eq!(went, should, "step {step}: accept");
                 if went {
@@ -301,7 +301,7 @@ fn play(seed: u64, calls: usize) -> [usize; 8] {
                     let went = jar.try_unbond(a, &n).is_ok();
                     assert_eq!(
                         went,
-                        n > 0 && n <= bonds[who].0 - bonds[who].1.max(LEAST_BOND),
+                        n > 0 && n <= bonds[who].0 - bonds[who].1 - LEAST_BOND,
                         "step {step}: unbond"
                     );
                     if went {

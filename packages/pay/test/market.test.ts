@@ -25,7 +25,7 @@ test("the best honest price comes first, and every other provider has a reason",
     f: () => new Promise(() => undefined),
     h: () => Promise.reject(new ProviderError("not_ready", "The node rests.")),
   };
-  const all = ["A", "B", "C", "D", "F", "H"].map((c) => listed(c)).concat(listed("E", { bond: 5_000_000n }));
+  const all = ["A", "B", "C", "D", "F", "H"].map((c) => listed(c)).concat(listed("E", { bond: 14_000_000n }));
   const { bids, others } = await askMarket(all, invoice, 50_000, {
     patience: 50,
     ask: (url) => answers[new URL(url).hostname[0] ?? ""]?.() ?? Promise.reject(new Error("nobody")),

@@ -25,7 +25,7 @@ export interface Place {
 export const TESTNET: Place = {
   rpcUrl: "https://soroban-testnet.stellar.org",
   networkPassphrase: Networks.TESTNET,
-  jar: "CAZ6RQF3TOIYS25I2ZYZZOGWVFCAWOJMDY44KCFLMQK2774IBF6MGK6O",
+  jar: "CDTKEVYUKATYJP66POQ26G6MEKWHPP2OD3WY5X35NA5EVJWFZNBHBUS2",
   token: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   provider: "https://leyden-provider.onrender.com",
 };

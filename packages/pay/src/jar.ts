@@ -44,6 +44,11 @@ export interface Listed {
   broken: number;
 }
 
+/** One dollar of the bond stands behind nothing: it keeps the provider's place on the list. */
+export const LEAST_BOND = 10_000_000n;
+/** A promise ties a tenth of the payment. This is what is left of the bond for new ones. */
+export const freeBond = (p: Pick<Listed, "bond" | "tied">): bigint => p.bond - p.tied - LEAST_BOND;
+
 /** The proof that a node's bill was paid through the jar. */
 export interface PaidBill {
   msat: bigint;

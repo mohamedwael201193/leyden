@@ -26,6 +26,7 @@ name = "allowance"
 version = "1.1.0"
 dependencies = [
  "bitcoin",
+ "ed25519-dalek",
  "jar",
  "lightning-invoice",
  "lightning-types",

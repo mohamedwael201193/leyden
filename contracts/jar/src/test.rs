@@ -581,8 +581,9 @@ fn a_promise_needs_a_bond_and_a_tied_bond_stays() {
         Err(Error::BondTooSmall)
     );
     open("https://poor.example", LEAST_BOND * 2).unwrap();
-    assert_eq!(pay(TEN * 2 + 10), Err(Error::BondTooSmall));
-    pay(TEN * 2).unwrap();
+    // The first dollar stands behind nothing. The second one is enough for ten.
+    assert_eq!(pay(TEN + 10), Err(Error::BondTooSmall));
+    pay(TEN).unwrap();
     // The bond may be gone when the promise is made, and then there is no promise.
     w.jar.unbond(&poor, &1);
     assert_eq!(w.accept(&w.payer), Err(Error::BondTooSmall));
@@ -591,7 +592,7 @@ fn a_promise_needs_a_bond_and_a_tied_bond_stays() {
     assert_eq!(w.jar.try_unbond(&poor, &1), Err(Ok(Error::BondTooSmall)));
     assert_eq!(w.jar.try_leave(&poor), Err(Ok(Error::BondTooSmall)));
     w.jar.claim(&w.payer, &w.secret);
-    // One dollar stays as long as it is on the list.
+    // One dollar stays as long as it is on the list. So it cannot get out through a broken promise to itself either.
     assert_eq!(
         w.jar.try_unbond(&poor, &(LEAST_BOND + 1)),
         Err(Ok(Error::BondTooSmall))
@@ -605,9 +606,35 @@ fn a_promise_needs_a_bond_and_a_tied_bond_stays() {
     );
     assert_eq!(w.jar.providers(&2, &10).len(), 0);
     w.jar.leave(&poor);
-    assert_eq!(w.has(&poor), TEN * 12);
+    assert_eq!(w.has(&poor), TEN * 11);
     assert_eq!(w.jar.provider(&poor), None);
     assert_eq!(w.jar.try_leave(&poor), Err(Ok(Error::NotFound)));
+}
+
+#[test]
+fn the_last_dollar_cannot_be_broken_out_of_the_list() {
+    let w = world();
+    let thief = w.someone();
+    let open = |bond: i128| {
+        w.jar.open(
+            &thief,
+            &String::from_str(&w.env, "https://t.example"),
+            &bond,
+        );
+    };
+    open(LEAST_BOND);
+    assert_eq!(
+        w.pay_with(&thief, &thief, 1, &w.bill(), 0),
+        Err(Error::BondTooSmall)
+    );
+    // With a second dollar the thief can break a promise to themselves. That dollar comes back, and the first one stays.
+    open(LEAST_BOND);
+    w.pay_with(&thief, &thief, TEN, &w.bill(), 0).unwrap();
+    w.accept(&thief).unwrap();
+    w.at(TWO_DAYS);
+    w.jar.refund(&w.hash, &thief);
+    let p = w.jar.provider(&thief).unwrap();
+    assert_eq!((p.bond, p.tied, p.broken), (LEAST_BOND, 0, 1));
 }
 
 #[test]

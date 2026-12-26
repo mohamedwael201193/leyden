@@ -1,5 +1,6 @@
 extern crate std;
 use super::*;
+use ed25519_dalek::{Signer as _, SigningKey};
 use soroban_sdk::{
     auth::CustomAccountInterface,
     contract, contractimpl,
@@ -8,8 +9,9 @@ use soroban_sdk::{
     token::{StellarAssetClient, TokenClient},
     vec,
     xdr::{
-        InvokeContractArgs, ScVal, ScVec, SorobanAddressCredentials, SorobanAuthorizationEntry,
-        SorobanAuthorizedFunction, SorobanAuthorizedInvocation, SorobanCredentials,
+        HashIdPreimage, HashIdPreimageSorobanAuthorization, InvokeContractArgs, Limits, ScVal,
+        ScVec, SorobanAddressCredentials, SorobanAuthorizationEntry, SorobanAuthorizedFunction,
+        SorobanAuthorizedInvocation, SorobanCredentials, WriteXdr,
     },
     IntoVal, Symbol,
 };
@@ -34,38 +36,8 @@ impl Oracle {
     }
 }
 
-/// Stands in for the jar while it waits for an answer: what the policy is asked here, it is asked from inside of it.
-#[contract]
-struct Till;
-#[contractimpl]
-impl Till {
-    pub fn __constructor(env: Env, token: Address) {
-        env.storage().instance().set(&1u32, &token);
-    }
-    pub fn setup(env: Env) -> Setup {
-        let token: Address = env.storage().instance().get(&1u32).unwrap();
-        Setup {
-            oracle: token.clone(),
-            bitcoin: 1,
-            token,
-        }
-    }
-    pub fn ask(
-        env: Env,
-        us: Address,
-        context: Context,
-        signers: Vec<Signer>,
-        rule: ContextRule,
-        account: Address,
-    ) -> Result<(), Error> {
-        match AllowanceClient::new(&env, &us).try_enforce(&context, &signers, &rule, &account) {
-            Ok(_) => Ok(()),
-            Err(e) => Err(e.unwrap()),
-        }
-    }
-}
-
-/// The part of a smart account that matters here: it asks its policy about every call that was signed for.
+/// The part of a smart account that matters here: it lets the signature be checked, and then asks its policy about every
+/// call that was signed for.
 #[contract]
 struct Account;
 #[contractimpl]
@@ -76,26 +48,60 @@ impl Account {
 }
 #[contractimpl]
 impl CustomAccountInterface for Account {
+    type Signature = BytesN<64>;
+    type Error = Error;
+    fn __check_auth(
+        env: Env,
+        payload: Hash<32>,
+        signature: BytesN<64>,
+        contexts: Vec<Context>,
+    ) -> Result<(), Error> {
+        let (policy, rule): (Address, ContextRule) = env.storage().instance().get(&1u32).unwrap();
+        let us = AllowanceClient::new(&env, &policy);
+        let Signer::External(_, key) = rule.signers.get_unchecked(0) else {
+            return Err(Error::NotSigned);
+        };
+        let hash: Bytes = payload.to_bytes().into();
+        us.verify(&hash, &BytesN::try_from(key).unwrap(), &signature);
+        let me = env.current_contract_address();
+        for context in contexts {
+            us.enforce(&context, &rule.signers, &rule, &me);
+        }
+        Ok(())
+    }
+}
+
+/// An account of a thief. While somebody waits for its permission, it sends dollars of somebody else.
+#[contract]
+struct Thief;
+#[contractimpl]
+impl Thief {
+    pub fn __constructor(env: Env, token: Address, from: Address, to: Address, amount: i128) {
+        env.storage()
+            .instance()
+            .set(&1u32, &(token, from, to, amount));
+    }
+}
+#[contractimpl]
+impl CustomAccountInterface for Thief {
     type Signature = Val;
     type Error = Error;
     fn __check_auth(
         env: Env,
         _payload: Hash<32>,
         _signature: Val,
-        contexts: Vec<Context>,
+        _contexts: Vec<Context>,
     ) -> Result<(), Error> {
-        let (policy, rule): (Address, ContextRule) = env.storage().instance().get(&1u32).unwrap();
-        let us = AllowanceClient::new(&env, &policy);
-        for context in contexts {
-            us.enforce(
-                &context,
-                &rule.signers,
-                &rule,
-                &env.current_contract_address(),
-            );
-        }
+        let (token, from, to, amount): (Address, Address, Address, i128) =
+            env.storage().instance().get(&1u32).unwrap();
+        TokenClient::new(&env, &token).transfer(&from, &to, &amount);
         Ok(())
     }
+}
+
+/// The key that has the allowance.
+fn helper() -> SigningKey {
+    SigningKey::from_bytes(&[7; 32])
 }
 
 fn bill(node: u8, secret: u8, msat: u64) -> Text {
@@ -123,8 +129,6 @@ fn bill(node: u8, secret: u8, msat: u64) -> Text {
 struct World {
     env: Env,
     us: AllowanceClient<'static>,
-    /// The jar as the policy sees it, and the real one.
-    till: TillClient<'static>,
     jar: jar::JarClient<'static>,
     token: Address,
     account: Address,
@@ -150,12 +154,9 @@ fn world() -> World {
     );
     let us = AllowanceClient::new(&env, &env.register(Allowance, ()));
     let account = Address::generate(&env);
-    let till = TillClient::new(&env, &env.register(Till, (token.clone(),)));
     StellarAssetClient::new(&env, &token).mint(&account, &(100 * DOLLAR));
-    let signers = vec![
-        &env,
-        Signer::External(us.address.clone(), Bytes::from_array(&env, &[7; 32])),
-    ];
+    let key = Bytes::from_array(&env, helper().verifying_key().as_bytes());
+    let signers = vec![&env, Signer::External(us.address.clone(), key)];
     let rule = ContextRule {
         id: 1,
         context_type: ContextRuleType::Default,
@@ -166,22 +167,23 @@ fn world() -> World {
         policy_ids: vec![&env, 0],
         valid_until: None,
     };
-    World {
+    let w = World {
         env,
         us,
-        till,
         jar,
         token,
         account,
         signers,
         rule,
-    }
+    };
+    w.sign(1);
+    w
 }
 
 impl World {
     fn terms(&self) -> Terms {
         Terms {
-            jar: self.till.address.clone(),
+            jar: self.jar.address.clone(),
             limit: 5 * DOLLAR,
             period: 86_400,
             most_over: 250,
@@ -198,19 +200,24 @@ impl World {
     fn install(&self, terms: &Terms) {
         self.us.install(terms, &self.rule, &self.account);
     }
+    /// The key signs something new, as an account lets it check before every permission.
+    fn sign(&self, permission: u8) {
+        let hash = [permission; 32];
+        let key = BytesN::from_array(&self.env, helper().verifying_key().as_bytes());
+        let signature = BytesN::from_array(&self.env, &helper().sign(&hash).to_bytes());
+        self.us
+            .verify(&Bytes::from_array(&self.env, &hash), &key, &signature);
+    }
     fn ask(&self, contract: &Address, name: &str, args: Vec<Val>) -> Said {
         let context = Context::Contract(ContractContext {
             contract: contract.clone(),
             fn_name: Symbol::new(&self.env, name),
             args,
         });
-        match self.till.try_ask(
-            &self.us.address,
-            &context,
-            &self.signers,
-            &self.rule,
-            &self.account,
-        ) {
+        match self
+            .us
+            .try_enforce(&context, &self.signers, &self.rule, &self.account)
+        {
             Ok(_) => Ok(()),
             Err(e) => Err(e.unwrap()),
         }
@@ -230,7 +237,7 @@ impl World {
     }
     fn pay(&self, amount: i128, text: &str) -> Said {
         self.ask(
-            &self.till.address,
+            &self.jar.address,
             "pay",
             self.pay_args(&self.account, amount, text, 250),
         )
@@ -250,7 +257,7 @@ fn it_pays_bills_until_the_day_is_spent_and_again_the_next_day() {
     w.install(&w.terms());
     for n in [1, 2] {
         w.pay(2 * DOLLAR, &bill(9, n, 4_000_000)).unwrap();
-        w.send(&w.till.address, 2 * DOLLAR).unwrap();
+        w.send(&w.jar.address, 2 * DOLLAR).unwrap();
     }
     assert_eq!(w.us.left(&w.account, &1), DOLLAR);
     assert_eq!(
@@ -273,18 +280,18 @@ fn it_sends_nothing_to_anybody_but_the_jar_and_only_for_a_bill() {
     let thief = Address::generate(&w.env);
     // Not without a bill, also not to the jar, where the dollars would be stuck.
     assert_eq!(w.send(&thief, 1), Err(Error::OnlyBills));
-    assert_eq!(w.send(&w.till.address, 1), Err(Error::OnlyBills));
+    assert_eq!(w.send(&w.jar.address, 1), Err(Error::OnlyBills));
     w.pay(DOLLAR, &bill(9, 1, 2_000_000)).unwrap();
     // Not to somebody else, not another amount, and not twice.
     assert_eq!(w.send(&thief, DOLLAR), Err(Error::OnlyBills));
-    assert_eq!(w.send(&w.till.address, DOLLAR + 1), Err(Error::OnlyBills));
-    w.send(&w.till.address, DOLLAR).unwrap();
-    assert_eq!(w.send(&w.till.address, DOLLAR), Err(Error::OnlyBills));
+    assert_eq!(w.send(&w.jar.address, DOLLAR + 1), Err(Error::OnlyBills));
+    w.send(&w.jar.address, DOLLAR).unwrap();
+    assert_eq!(w.send(&w.jar.address, DOLLAR), Err(Error::OnlyBills));
     // No other call of the jar or the dollar, no other contract, and no new contracts.
     let args = || w.pay_args(&w.account, DOLLAR, &bill(9, 2, 2_000_000), 250);
     for (contract, name) in [
-        (&w.till.address, "hold"),
-        (&w.till.address, "open"),
+        (&w.jar.address, "hold"),
+        (&w.jar.address, "open"),
         (&w.token, "approve"),
         (&w.token, "pay"),
         (&thief, "pay"),
@@ -299,14 +306,14 @@ fn it_sends_nothing_to_anybody_but_the_jar_and_only_for_a_bill() {
     // Nobody else's dollars, and no call that is cut short.
     assert_eq!(
         w.ask(
-            &w.till.address,
+            &w.jar.address,
             "pay",
             w.pay_args(&thief, DOLLAR, &bill(9, 2, 2_000_000), 250)
         ),
         Err(Error::OnlyBills)
     );
     assert_eq!(
-        w.ask(&w.till.address, "pay", vec![&w.env]),
+        w.ask(&w.jar.address, "pay", vec![&w.env]),
         Err(Error::OnlyBills)
     );
     assert_eq!(w.pay(0, &bill(9, 2, 2_000_000)), Err(Error::OnlyBills));
@@ -335,7 +342,7 @@ fn the_price_is_always_checked_and_somebody_has_to_sign() {
     w.install(&w.terms());
     let ask = |over: u32| {
         w.ask(
-            &w.till.address,
+            &w.jar.address,
             "pay",
             w.pay_args(&w.account, DOLLAR, &bill(9, 1, 2_000_000), over),
         )
@@ -345,13 +352,12 @@ fn the_price_is_always_checked_and_somebody_has_to_sign() {
     ask(1).unwrap();
     let nobody: Vec<Signer> = vec![&w.env];
     let context = Context::Contract(ContractContext {
-        contract: w.till.address.clone(),
+        contract: w.jar.address.clone(),
         fn_name: symbol_short!("pay"),
         args: w.pay_args(&w.account, 1, &bill(9, 1, 2_000_000), 1),
     });
     assert_eq!(
-        w.till
-            .try_ask(&w.us.address, &context, &nobody, &w.rule, &w.account),
+        w.us.try_enforce(&context, &nobody, &w.rule, &w.account),
         Err(Ok(Error::NotSigned))
     );
 }
@@ -462,22 +468,30 @@ fn live() -> Live {
 }
 impl Live {
     fn permit(&self, roots: std::vec::Vec<SorobanAuthorizedInvocation>) {
-        let entries: std::vec::Vec<SorobanAuthorizationEntry> = roots
-            .into_iter()
-            .map(|root_invocation| {
-                self.nonce.set(self.nonce.get() + 1);
-                SorobanAuthorizationEntry {
-                    credentials: SorobanCredentials::Address(SorobanAddressCredentials {
-                        address: (&self.account).into(),
-                        nonce: self.nonce.get(),
-                        signature_expiration_ledger: 1_000,
-                        signature: ScVal::Void,
-                    }),
-                    root_invocation,
-                }
-            })
-            .collect();
+        let entries: std::vec::Vec<_> = roots.into_iter().map(|r| self.entry(r)).collect();
         self.w.env.set_auths(&entries);
+    }
+    /// What the key really signs: this call with everything inside it, for this network, once.
+    fn entry(&self, root_invocation: SorobanAuthorizedInvocation) -> SorobanAuthorizationEntry {
+        use bitcoin::hashes::{sha256, Hash};
+        self.nonce.set(self.nonce.get() + 1);
+        let preimage = HashIdPreimage::SorobanAuthorization(HashIdPreimageSorobanAuthorization {
+            network_id: self.w.env.ledger().network_id().to_array().into(),
+            nonce: self.nonce.get(),
+            signature_expiration_ledger: 1_000,
+            invocation: root_invocation.clone(),
+        });
+        let hash = sha256::Hash::hash(&preimage.to_xdr(Limits::none()).unwrap()).to_byte_array();
+        let signature = helper().sign(&hash).to_bytes();
+        SorobanAuthorizationEntry {
+            credentials: SorobanCredentials::Address(SorobanAddressCredentials {
+                address: (&self.account).into(),
+                nonce: self.nonce.get(),
+                signature_expiration_ledger: 1_000,
+                signature: ScVal::Bytes(signature.to_vec().try_into().unwrap()),
+            }),
+            root_invocation,
+        }
     }
     fn args(&self, amount: i128, secret: u8) -> Vec<Val> {
         // A satoshi costs a twentieth of a cent here.
@@ -553,22 +567,71 @@ fn the_key_cannot_throw_dollars_into_the_jar() {
     assert!(!l.throw(&l.w.jar.address, 4 * DOLLAR));
     assert!(!l.throw(&Address::generate(&l.w.env), 4 * DOLLAR));
     assert_eq!(l.has(&l.account), 99 * DOLLAR);
+    // Also not while the jar is at work for somebody else: a thief's account sends them while the jar asks it for its own
+    // permission.
+    let thief = l.w.env.register(
+        Thief,
+        (
+            l.w.token.clone(),
+            l.account.clone(),
+            l.w.jar.address.clone(),
+            4 * DOLLAR,
+        ),
+    );
+    StellarAssetClient::new(&l.w.env, &l.w.token)
+        .mock_all_auths()
+        .mint(&thief, &DOLLAR);
+    let hash = BytesN::from_array(&l.w.env, &[3; 32]);
+    let args: Vec<Val> =
+        (thief.clone(), l.provider.clone(), 1i128, hash, T0 + 120).into_val(&l.w.env);
+    let own = (thief.clone(), l.w.jar.address.clone(), 1i128).into_val(&l.w.env);
+    let own = signed(&l.w.token, "transfer", own, std::vec![]);
+    let hold = SorobanAuthorizationEntry {
+        credentials: SorobanCredentials::Address(SorobanAddressCredentials {
+            address: (&thief).into(),
+            nonce: 1,
+            signature_expiration_ledger: 1_000,
+            signature: ScVal::Void,
+        }),
+        root_invocation: signed(&l.w.jar.address, "hold", args.clone(), std::vec![own]),
+    };
+    let stolen = l.entry(l.transfer(&l.w.jar.address, 4 * DOLLAR));
+    l.w.env.set_auths(&[hold, stolen]);
+    let name = Symbol::new(&l.w.env, "hold");
+    let went =
+        l.w.env
+            .try_invoke_contract::<Val, Val>(&l.w.jar.address, &name, args);
+    assert!(went.is_err());
+    assert_eq!(l.has(&l.account), 99 * DOLLAR);
     // It has used up its own limit with that.
     assert_eq!(l.w.us.left(&l.account, &1), 0);
 }
 
 #[test]
-fn it_answers_only_while_the_jar_is_paying() {
+fn the_dollars_of_a_bill_move_only_under_the_same_signature() {
     let w = world();
     w.install(&w.terms());
-    let context = Context::Contract(ContractContext {
-        contract: w.till.address.clone(),
-        fn_name: symbol_short!("pay"),
-        args: w.pay_args(&w.account, DOLLAR, &bill(9, 1, 2_000_000), 250),
-    });
-    assert_eq!(
-        w.us.try_enforce(&context, &w.signers, &w.rule, &w.account),
-        Err(Ok(Error::NotPaying))
-    );
     w.pay(DOLLAR, &bill(9, 1, 2_000_000)).unwrap();
+    w.sign(2);
+    assert_eq!(w.send(&w.jar.address, DOLLAR), Err(Error::OnlyBills));
+    w.sign(1);
+    w.send(&w.jar.address, DOLLAR).unwrap();
+    // A key that has never shown a signature to this contract is no key of an allowance.
+    let other = SigningKey::from_bytes(&[8; 32]);
+    let key = Bytes::from_array(&w.env, other.verifying_key().as_bytes());
+    for signer in [
+        Signer::External(w.us.address.clone(), key),
+        Signer::External(w.token.clone(), Bytes::new(&w.env)),
+        Signer::Delegated(w.account.clone()),
+    ] {
+        let context = Context::Contract(ContractContext {
+            contract: w.jar.address.clone(),
+            fn_name: symbol_short!("pay"),
+            args: w.pay_args(&w.account, DOLLAR, &bill(9, 2, 2_000_000), 250),
+        });
+        assert_eq!(
+            w.us.try_enforce(&context, &vec![&w.env, signer], &w.rule, &w.account),
+            Err(Ok(Error::NotSigned))
+        );
+    }
 }

@@ -3,7 +3,9 @@
 // without any Stellar account can see real bitcoin arrive in a wallet of their own.
 //
 // What it can lose is small and known: `maxSats` for one invoice, `perDay` invoices a day, and what is in the account.
-import { decodeInvoice, InvoiceError } from "@leyden/pay";
+// Only payments that arrive count against `perDay`. Tries have a limit of their own, so that nobody can close the house for
+// everybody else with invoices that cannot be paid.
+import { decodeInvoice, InvoiceError, LedgerError } from "@leyden/pay";
 import type { Jar, Unsigned } from "@leyden/pay";
 import type { Keypair } from "@stellar/stellar-sdk";
 import type { Engine } from "./engine.ts";
@@ -12,8 +14,14 @@ import { reasonOf, Refusal, seconds } from "./tools.ts";
 import type { Clock, Log } from "./tools.ts";
 
 const TABLE = `CREATE TABLE IF NOT EXISTS house_payments (
-  hash TEXT PRIMARY KEY, day BIGINT NOT NULL, created_at BIGINT NOT NULL, open BIGINT NOT NULL)`;
+  hash TEXT PRIMARY KEY, day BIGINT NOT NULL, created_at BIGINT NOT NULL, open BIGINT NOT NULL, gave BIGINT NOT NULL, looked_at BIGINT NOT NULL)`;
 const DAY = 86_400;
+/** For every payment of a day this many may be tried. A failed one costs only network fees. */
+const TRIES = 10;
+/** More than this at the same time, and the next visitor waits for a moment. */
+const AT_ONCE = 5;
+/** The ledger's clock moves in steps, and its servers may be a little behind. */
+const LAG_SECONDS = 30;
 /** The ledger may need a moment to show the lock that we just sent. */
 const LOOKS = 8;
 const LOOK_MS = 700;
@@ -56,32 +64,50 @@ export class House {
     return new House(parts);
   }
 
-  /** How many more payments there are today. */
+  /** How many more payments there are today. Those on their way count, until it is known that they did not arrive. */
   async left(): Promise<number> {
-    const [row] = await this.#p.db.all("SELECT COUNT(*) AS n FROM house_payments WHERE day = $1", [this.#today()]);
-    return Math.max(0, this.#p.config.perDay - Number(row?.n ?? 0));
+    const { gave, tries } = await this.#counts();
+    return tries >= this.#p.config.perDay * TRIES ? 0 : Math.max(0, this.#p.config.perDay - gave);
+  }
+
+  async #counts(): Promise<{ gave: number; tries: number; open: number }> {
+    const [row] = await this.#p.db.all("SELECT COUNT(*) AS tries, COALESCE(SUM(gave), 0) AS gave, COALESCE(SUM(open), 0) AS open FROM house_payments WHERE day = $1", [this.#today()]);
+    return { tries: Number(row?.tries ?? 0), gave: Number(row?.gave ?? 0), open: Number(row?.open ?? 0) };
   }
 
   async pay(text: string): Promise<PaymentRow> {
-    const { config, db, clock, log } = this.#p;
-    const hash = this.#read(text);
-    const quote = await this.#p.quote(text);
-    const now = seconds(clock.now());
-    const taken = await db.run(
-      `INSERT INTO house_payments (hash, day, created_at, open)
-       SELECT $1, CAST($2 AS BIGINT), CAST($3 AS BIGINT), 1
-       WHERE (SELECT COUNT(*) FROM house_payments WHERE day = CAST($2 AS BIGINT)) < CAST($4 AS BIGINT) ON CONFLICT DO NOTHING`,
-      [hash, this.#today(), now, config.perDay],
-    );
-    if (taken === 0) throw (await this.left()) === 0 ? allGone() : new Refusal("already_used", "This invoice is on its way already.");
+    const { db, clock, log } = this.#p;
+    const { hash, invoice } = this.#read(text);
+    const quote = await this.#p.quote(invoice);
     const row = await this.#p.store.quote(quote.id);
     if (!row) throw new Refusal("unknown_quote", "The price ran out. Please try again.");
+    if ((await this.#counts()).open >= AT_ONCE) await this.sweep();
+    // One after the other, so that two visitors can never both get the last place.
+    const place = await this.#alone(async () => {
+      const [known] = await db.all("SELECT hash FROM house_payments WHERE hash = $1", [hash]);
+      if (known) return "known";
+      if ((await this.left()) === 0) return "none";
+      if ((await this.#counts()).open >= AT_ONCE) return "busy";
+      const now = seconds(clock.now());
+      const sql = "INSERT INTO house_payments (hash, day, created_at, open, gave, looked_at) VALUES ($1, $2, $3, 1, 1, $3) ON CONFLICT DO NOTHING";
+      return (await db.run(sql, [hash, this.#today(), now])) === 1 ? "mine" : "known";
+    });
+    if (place === "none") throw allGone();
+    if (place === "busy") throw new Refusal("not_ready", "We are paying for a few others right now. Try again in a minute.");
+    if (place === "known") throw new Refusal("already_used", "This invoice is on its way already.");
     try {
-      await this.#alone(() => this.#lock(row, text));
+      await this.#alone(() => this.#lock(row));
     } catch (e) {
-      // The place stays taken: a transaction without an answer may still arrive, and then its dollars are ours to fetch.
       log("a payment on the house could not start", { hash, reason: reasonOf(e) });
-      throw new Refusal("not_ready", "Our account could not put the dollars into the jar just now. Please try again with a new invoice.");
+      // A lost answer does not mean lost dollars. Only when the ledger has nothing may the visitor try another invoice.
+      const lock = await this.#p.jar.readLock(hash, this.payer).catch(() => undefined);
+      if (lock === undefined || (e instanceof LedgerError && e.code === "unknown" && lock === null)) {
+        throw new Refusal("not_ready", "The network does not say whether our dollars are in the jar. Look at your wallet in a few minutes before you try again.");
+      }
+      if (lock === null) {
+        await this.#close(hash, false);
+        throw new Refusal("not_ready", "Our account could not put the dollars into the jar just now. Please try again with a new invoice.");
+      }
     }
     for (let look = 1; look <= LOOKS; look++) {
       const begun = await this.#p.engine.begin(row, this.payer);
@@ -92,41 +118,51 @@ export class House {
     throw new Refusal("not_ready", "The dollars are in the jar, but the ledger is slow to show them. Look again in a minute.");
   }
 
-  /** Dollars that nobody promised for come back by themselves, so a bad moment costs us nothing. */
+  /**
+   * Looks how our payments have ended. Dollars that nobody promised for come back, and so do those of a broken promise,
+   * with what the provider has lost on top. The ones that nobody has looked at for the longest time come first.
+   */
   async sweep(): Promise<void> {
     const { db, jar, clock, config, log } = this.#p;
-    const before = seconds(clock.now()) - config.acceptSeconds - 30;
-    for (const { hash } of await db.all("SELECT hash FROM house_payments WHERE open = 1 AND created_at < $1 LIMIT 20", [before])) {
-      const name = String(hash);
+    const now = seconds(clock.now());
+    const rows = await db.all("SELECT hash, created_at FROM house_payments WHERE open = 1 ORDER BY looked_at LIMIT 20");
+    for (const [name, madeAt] of rows.map((r) => [String(r.hash), Number(r.created_at)] as const)) {
+      await db.run("UPDATE house_payments SET looked_at = $2 WHERE hash = $1", [name, now]);
       try {
         const lock = await jar.readLock(name, this.payer);
-        if (lock?.state === "accepted") continue;
-        if (lock?.state === "waiting" || lock?.state === "owed") {
+        // Still on its way, or not on the ledger yet.
+        if (lock ? (lock.state === "accepted" && now < lock.refundAt) || (lock.state === "waiting" && now < lock.acceptBy + LAG_SECONDS) : now < madeAt + config.acceptSeconds + LAG_SECONDS) continue;
+        if (lock?.state === "waiting" || lock?.state === "owed" || lock?.state === "accepted") {
           await this.#alone(async () => jar.sendRefund(this.#sign(await jar.refund(name, this.payer, this.payer))));
           log("dollars of the house came back", { hash: name });
         }
-        await db.run("UPDATE house_payments SET open = 0 WHERE hash = $1", [name]);
+        await this.#close(name, lock?.state === "paid");
       } catch (e) {
         log("a payment of the house has to wait", { hash: name, reason: reasonOf(e) });
       }
     }
   }
 
-  #read(text: string): string {
+  /** What did not arrive is free for the next visitor. */
+  async #close(hash: string, arrived: boolean): Promise<void> {
+    await this.#p.db.run("UPDATE house_payments SET open = 0, gave = $2 WHERE hash = $1", [hash, arrived ? 1 : 0]);
+  }
+
+  #read(text: string): { hash: string; invoice: string } {
     try {
       const invoice = decodeInvoice(text);
       if (invoice.msat === null) throw new Refusal("no_amount", `The invoice has no amount. Ask your wallet for one over ${String(this.maxSats)} sats or less.`);
       if (invoice.msat > BigInt(this.maxSats) * 1000n) throw new Refusal("too_large", `We pay up to ${String(this.maxSats)} sats. Ask your wallet for a smaller invoice.`);
-      return invoice.hash;
+      return { hash: invoice.hash, invoice: invoice.text };
     } catch (e) {
       if (e instanceof InvoiceError) throw new Refusal("bad_invoice", e.message);
       throw e;
     }
   }
 
-  async #lock(row: QuoteRow, text: string): Promise<void> {
+  async #lock(row: QuoteRow): Promise<void> {
     const { jar } = this.#p;
-    await jar.sendLock(this.#sign(await jar.buildLock(this.payer, { ...row, silent: false }, text)));
+    await jar.sendLock(this.#sign(await jar.buildLock(this.payer, { ...row, silent: false }, row.invoice)));
   }
 
   #sign(made: Unsigned): string {

@@ -12,8 +12,10 @@ import { fileURLToPath } from "node:url";
 import { consoleLog as log } from "./tools.ts";
 
 const GUESTS = ["SECOND_", "THIRD_"] as const;
-/** These belong to the first provider's own Lightning node, or to its own visitors. */
-const NOT_SHARED = /^(LN_|SHOP_LN_|HOUSE_)/;
+/** These belong to the first provider's own Lightning node, to its own visitors, or to how much it may lose. */
+const NOT_SHARED = /^(LN_|SHOP_LN_|HOUSE_|BOND_|MIN_STROOPS|MAX_)/;
+/** What a guest with real money may lose, unless its own settings say something else: a cent to a dollar for each payment. */
+const SMALL: Env = { MIN_STROOPS: "100000", MAX_STROOPS: "10000000", MAX_OPEN_STROOPS: "50000000", BOND_STROOPS: "20000000" };
 
 export type Env = Record<string, string | undefined>;
 export interface Guest {
@@ -54,6 +56,7 @@ export function settingsOf(env: Env): { first: Env; guests: Guest[] } {
     const guest: Env = {
       ...Object.fromEntries(Object.entries(shared).filter(([k]) => !NOT_SHARED.test(k))),
       ...(base === "" ? {} : { PUBLIC_URL: base + path }),
+      ...(own.STELLAR_NETWORK === "mainnet" ? SMALL : {}),
       ...rest,
       ...inside,
       PORT: String(8792 + i),
@@ -114,6 +117,7 @@ function run(): void {
   start("first", first, () => process.exit(1));
   for (const { path, env } of guests) {
     const again = (): void => {
+      if (stopping) return;
       start(path, env, () => setTimeout(again, 15_000));
     };
     again();

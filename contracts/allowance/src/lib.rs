@@ -98,13 +98,17 @@ pub struct State {
     pub token: Address,
     pub began: u64,
     pub spent: i128,
-    /// What the jar may take for the bill that was just approved.
+    /// What the jar may take for the bill that was just approved, and the permission in which that bill was signed.
     pub due: i128,
+    pub due_in: Option<BytesN<32>>,
 }
 
 #[contracttype]
 enum Key {
     Of(Address, u32),
+    /// The permission that this public key has signed last. An account asks for the signature first and then, in the same
+    /// breath, for our opinion, so in `enforce` it is always the one that everything is about.
+    Signed(BytesN<32>),
 }
 
 #[contracterror]
@@ -128,8 +132,6 @@ pub enum Error {
     PriceNotChecked = 67,
     /// This is no Lightning bill.
     BadBill = 68,
-    /// The jar is not paying a bill right now, so there is nothing to allow.
-    NotPaying = 69,
 }
 
 #[contractevent]
@@ -197,6 +199,7 @@ impl Allowance {
                 began: 0,
                 spent: 0,
                 due: 0,
+                due_in: None,
             },
         );
         Ok(())
@@ -212,16 +215,9 @@ impl Allowance {
         smart_account: Address,
     ) -> Result<(), Error> {
         smart_account.require_auth();
-        if authenticated_signers.is_empty() {
-            return Err(Error::NotSigned);
-        }
         let key = Key::Of(smart_account.clone(), context_rule.id);
         let mut s = load(&env, &key)?;
-        // A transfer to the jar on its own would only throw the dollars away. So the jar itself has to be the one that waits
-        // for this answer, and then, by the rules of the ledger, nobody can call it a second time.
-        if JarClient::new(&env, &s.terms.jar).try_setup().is_ok() {
-            return Err(Error::NotPaying);
-        }
+        let permission = signed_now(&env, &authenticated_signers)?;
         let Context::Contract(ContractContext {
             contract,
             fn_name,
@@ -257,6 +253,7 @@ impl Allowance {
             }
             s.spent += amount;
             s.due = amount;
+            s.due_in = Some(permission);
             Spent {
                 account: smart_account,
                 hash: bill.hash,
@@ -270,7 +267,14 @@ impl Allowance {
             let from: Address = arg(&env, &args, 0)?;
             let to: Address = arg(&env, &args, 1)?;
             let amount: i128 = arg(&env, &args, 2)?;
-            if from != smart_account || to != s.terms.jar || amount <= 0 || amount != s.due {
+            // A transfer on its own would only throw the dollars away. So it has to be signed in one piece with its bill,
+            // and then it can happen nowhere else than inside of that payment.
+            if from != smart_account
+                || to != s.terms.jar
+                || amount <= 0
+                || amount != s.due
+                || s.due_in != Some(permission)
+            {
                 return Err(Error::OnlyBills);
             }
             s.due = 0;
@@ -319,6 +323,11 @@ impl Allowance {
 
     pub fn verify(env: Env, hash: Bytes, key_data: BytesN<32>, sig_data: BytesN<64>) -> bool {
         env.crypto().ed25519_verify(&key_data, &hash, &sig_data);
+        if let Ok(permission) = BytesN::<32>::try_from(hash) {
+            env.storage()
+                .temporary()
+                .set(&Key::Signed(key_data), &permission);
+        }
         true
     }
     pub fn canonicalize_key(_env: Env, key_data: BytesN<32>) -> Bytes {
@@ -334,6 +343,20 @@ fn arg<T: TryFromVal<Env, Val>>(env: &Env, args: &Vec<Val>, at: u32) -> Result<T
     args.get(at)
         .and_then(|v| T::try_from_val(env, &v).ok())
         .ok_or(Error::OnlyBills)
+}
+
+/// The permission that the account is asking about: what the key has signed just now, checked by this very contract.
+fn signed_now(env: &Env, signers: &Vec<Signer>) -> Result<BytesN<32>, Error> {
+    for signer in signers {
+        if let Signer::External(checker, key) = signer {
+            if checker == env.current_contract_address() {
+                let key = BytesN::try_from(key).map_err(|_| Error::NotSigned)?;
+                let last = env.storage().temporary().get(&Key::Signed(key));
+                return last.ok_or(Error::NotSigned);
+            }
+        }
+    }
+    Err(Error::NotSigned)
 }
 
 fn load(env: &Env, key: &Key) -> Result<State, Error> {

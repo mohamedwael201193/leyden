@@ -1,4 +1,5 @@
 // Payments on the house: what they may cost, and that nothing is lost on the way.
+import { LedgerError } from "@leyden/pay";
 import type { Lock } from "@leyden/pay";
 import { Keypair } from "@stellar/stellar-sdk";
 import { beforeEach, expect, test } from "vitest";
@@ -11,11 +12,16 @@ import { writeInvoice } from "./invoice.ts";
 
 const key = Keypair.random();
 let clock: FakeClock;
+/** The state of each lock, and when it was made. */
 let locks: Map<string, Lock["state"]>;
+let made: Map<string, number>;
 let sent: string[];
 let running: number;
 let most: number;
 let broken: boolean;
+/** The network does the work and does not say so. And its servers do not answer questions either. */
+let silent: boolean;
+let hidden: boolean;
 let house: House;
 let n = 0;
 
@@ -31,8 +37,9 @@ const visitor = (sats = 100): { text: string; hash: string } => {
 beforeEach(async () => {
   clock = new FakeClock();
   locks = new Map();
-  [sent, running, most, broken] = [[], 0, 0, false];
-  const made = (what: string, hash: string) => ({ transaction: { sign: () => undefined, toXdr: () => `${what} ${hash}` }, xdr: "" });
+  made = new Map();
+  [sent, running, most, broken, silent, hidden] = [[], 0, 0, false, false, false];
+  const signed = (what: string, hash: string) => ({ transaction: { sign: () => undefined, toXdr: () => `${what} ${hash}` }, xdr: "" });
   const send = async (xdr: string): Promise<string> => {
     most = Math.max(most, ++running);
     await clock.sleep(5);
@@ -40,15 +47,21 @@ beforeEach(async () => {
     if (broken) throw new Error("the network is away");
     const [what = "", hash = ""] = xdr.split(" ");
     locks.set(hash, what === "lock" ? "waiting" : "returned");
+    if (what === "lock") made.set(hash, clock.seconds());
     sent.push(xdr);
+    if (silent) throw new LedgerError("unknown", "The network did not answer.");
     return "ab".repeat(32);
   };
   const jar = {
-    buildLock: (_payer: string, quote: { hash: string }) => Promise.resolve({ ...made("lock", quote.hash), acceptBy: 0, refundAt: 0, fair: true }),
+    buildLock: (_payer: string, quote: { hash: string }) => Promise.resolve({ ...signed("lock", quote.hash), acceptBy: 0, refundAt: 0, fair: true }),
     sendLock: send,
-    refund: (hash: string) => Promise.resolve(made("refund", hash)),
+    refund: (hash: string) => Promise.resolve(signed("refund", hash)),
     sendRefund: send,
-    readLock: (hash: string) => Promise.resolve(locks.has(hash) ? ({ state: locks.get(hash) } as Lock) : null),
+    readLock: (hash: string) => {
+      if (hidden) return Promise.reject(new Error("the servers are away"));
+      const at = made.get(hash) ?? 0;
+      return Promise.resolve(locks.has(hash) ? ({ state: locks.get(hash), acceptBy: at + 120, refundAt: at + 172_800 } as Lock) : null);
+    },
   };
   const quotes = new Map<string, QuoteRow>();
   house = await House.open({
@@ -59,7 +72,7 @@ beforeEach(async () => {
     jar: jar as unknown as HouseParts["jar"],
     quote: (text) => {
       const hash = known.get(text) ?? "";
-      quotes.set(hash, { hash, id: hash } as QuoteRow);
+      quotes.set(hash, { hash, id: hash, invoice: text } as QuoteRow);
       return Promise.resolve({ id: hash });
     },
     clock,
@@ -98,23 +111,57 @@ test("the same invoice is never paid twice", async () => {
   expect(sent).toHaveLength(1);
 });
 
-test("a network that is away costs a place but no dollars, and does not block the next visitor", async () => {
+test("a network that is away costs neither dollars nor a place", async () => {
   broken = true;
   await expect(house.pay(visitor().text)).rejects.toThrow(/try again with a new invoice/);
   broken = false;
   await house.pay(visitor().text);
+  expect(await house.left()).toBe(2);
+});
+
+test("a lost answer is not told as a failure, so nobody is paid twice", async () => {
+  silent = true;
+  const v = visitor();
+  // The dollars are in the jar, and the network has not said so.
+  expect((await house.pay(v.text)).hash).toBe(v.hash);
+  hidden = true;
+  await expect(house.pay(visitor().text)).rejects.toThrow(/before you try again/);
   expect(await house.left()).toBe(1);
 });
 
-test("dollars that nobody promised for come back, and promised ones stay", async () => {
-  const [silent, promised, paid] = [visitor(), visitor(), visitor()];
-  for (const v of [silent, promised, paid]) await house.pay(v.text);
+test("dollars that nobody promised for come back, also those of a broken promise, and promised ones stay", async () => {
+  const [quiet, promised, paid] = [visitor(), visitor(), visitor()];
+  for (const v of [quiet, promised, paid]) await house.pay(v.text);
   locks.set(promised.hash, "accepted").set(paid.hash, "paid");
   await house.sweep();
   expect(sent).toHaveLength(3); // Too early for anything.
+  expect(await house.left()).toBe(0);
   clock.ms += 151_000;
   await house.sweep();
   await house.sweep();
-  expect(sent.slice(3)).toEqual([`refund ${silent.hash}`]);
-  expect(locks.get(silent.hash)).toBe("returned");
+  expect(sent.slice(3)).toEqual([`refund ${quiet.hash}`]);
+  // What did not arrive is free for the next visitor.
+  expect(await house.left()).toBe(1);
+  clock.ms += 172_800_000;
+  await house.sweep();
+  expect(sent.slice(4)).toEqual([`refund ${promised.hash}`]);
+});
+
+test("nobody can close the house with invoices that cannot be paid", async () => {
+  for (let i = 0; i < 12; i++) {
+    const v = visitor();
+    await house.pay(`lightning:${v.text.toUpperCase()}`);
+    locks.set(v.hash, "returned");
+    await house.sweep();
+  }
+  expect(await house.left()).toBe(3);
+  await house.pay(visitor().text);
+  // Only so many tries a day, or the fees would add up.
+  for (let i = 0; i < 17; i++) {
+    const v = visitor();
+    await house.pay(v.text);
+    locks.set(v.hash, "returned");
+    await house.sweep();
+  }
+  await expect(house.pay(visitor().text)).rejects.toThrow(/midnight UTC/);
 });

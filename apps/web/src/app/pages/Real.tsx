@@ -16,7 +16,7 @@ import { Stages } from '../parts/Stages';
 import { Problem } from './Pay';
 
 type Phase = 'ask' | 'reading' | 'lock' | 'accept' | 'pay' | 'secret' | 'done' | 'returned' | 'lost';
-type Paid = { invoice: Invoice; to: string | null; payment: Payment; ms: number; fits: boolean; kept: boolean };
+type Paid = { invoice: Invoice; to: string | null; payment: Payment; ms: number };
 
 const STAGES = ['Our dollars go into the jar', 'The provider promises to pay', 'It pays your invoice', 'Your wallet’s receipt opens the jar'];
 const AT: Partial<Record<Phase, number>> = { lock: 0, accept: 1, pay: 2, secret: 3 };
@@ -42,6 +42,7 @@ export function RealPage() {
   const [phase, setPhase] = useState<Phase>('ask');
   const [problem, setProblem] = useState<string | null>(null);
   const [started, setStarted] = useState(0);
+  const [amount, setAmount] = useState(0);
   const [paid, setPaid] = useState<Paid | null>(null);
   const stop = useRef<AbortController | null>(null);
   useEffect(() => () => stop.current?.abort(), []);
@@ -73,6 +74,7 @@ export function RealPage() {
     const { invoice, to } = mine;
     const t0 = Date.now();
     setStarted(t0);
+    setAmount(Number((invoice.msat! + 999n) / 1000n));
     setPhase('lock');
     const control = new AbortController();
     stop.current = control;
@@ -84,14 +86,20 @@ export function RealPage() {
         if (stepOf(p, 'shop_paid')) ms ||= Date.now() - t0;
         if (p.state === 'returned' || p.state === 'failed') {
           setProblem(p.error);
-          setPhase('returned');
+          // Only the first one means that nobody has lost anything.
+          setPhase(p.state === 'returned' ? 'returned' : 'lost');
         }
         if (p.state !== 'claimed') continue;
         const secret = stepOf(p, 'shop_paid')?.secret ?? '';
         // Two checks that do not need us: the secret fits the invoice, and the contract keeps the same one.
         const [fits, kept] = await Promise.all([checkReceipt(secret, invoice.hash), realJar().receipt(invoice.hash, invoice.payee).catch(() => null)]);
-        setPaid({ invoice, to, payment: p, ms, fits, kept: kept?.secret === secret });
-        setPhase('done');
+        if (fits && kept?.secret === secret) {
+          setPaid({ invoice, to, payment: p, ms });
+          setPhase('done');
+        } else {
+          setProblem(fits ? 'The provider says that it is paid. The contract did not answer this browser, so we do not call it paid here.' : 'The provider reports a payment, but its receipt does not fit your invoice.');
+          setPhase('lost');
+        }
         void status.refetch();
       }
     } catch (e) {
@@ -116,7 +124,7 @@ export function RealPage() {
           ) : phase === 'done' && paid ? (
             <Done paid={paid} again={() => setPhase('ask')} />
           ) : moving ? (
-            <Going at={AT[phase]!} started={started} sats={most} />
+            <Going at={AT[phase]!} started={started} sats={amount} />
           ) : phase === 'returned' || phase === 'lost' ? (
             <div className="stack">
               <h2>{phase === 'returned' ? 'It could not be delivered' : 'We lost sight of it'}</h2>
@@ -261,7 +269,7 @@ function Done({ paid, again }: { paid: Paid; again: () => void }) {
 }
 
 function Slip({ paid }: { paid: Paid }) {
-  const { payment, to, invoice, fits, kept } = paid;
+  const { payment, to, invoice } = paid;
   return (
     <Printer
       heading={to ?? (invoice.description || 'Lightning invoice')}
@@ -271,8 +279,8 @@ function Slip({ paid }: { paid: Paid }) {
         [to ? 'They got' : 'You got', sats(payment.sats)],
         ['We paid', dollars(payment.stroops, 3)],
         ['Secret', short(stepOf(payment, 'shop_paid')?.secret ?? '', 8, 8)],
-        ['Checked here', fits ? 'It fits' : 'It does not fit'],
-        ['On the ledger', kept ? 'The same' : 'No answer'],
+        ['Checked here', 'It fits'],
+        ['On the ledger', 'The same'],
       ]}
     >
       <a className="link" href={real.contract} target="_blank" rel="noreferrer">

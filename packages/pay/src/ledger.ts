@@ -90,7 +90,6 @@ const CONTRACT_ERRORS: Record<string | number, [LedgerErrorCode, string]> = {
   66: ["over_limit", "This is more than what is left of the allowance."],
   67: ["not_allowed", "The allowance wants a price that was checked against the market."],
   68: ["bad_bill", "The allowance cannot read this as a Lightning invoice."],
-  69: ["not_allowed", "An allowance pays Lightning invoices through the jar, and nothing else."],
 };
 
 /** The numbers of all contract errors in the log of a try that failed. */

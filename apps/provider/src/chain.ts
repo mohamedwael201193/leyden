@@ -1,5 +1,5 @@
 // The provider's side of the jar on Stellar.
-import { accountArg, amountArg, hashArg, intoTheJar, Jar, LedgerError, prepareCall, sendAndWait, timeArg, toHex } from "@leyden/pay";
+import { accountArg, amountArg, freeBond, hashArg, intoTheJar, Jar, LedgerError, prepareCall, sendAndWait, timeArg, toHex } from "@leyden/pay";
 import type { CallShape, Lock } from "@leyden/pay";
 import { Account, Address, Contract, nativeToScVal, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import type { Keypair } from "@stellar/stellar-sdk";
@@ -52,7 +52,7 @@ export interface Ledger {
   call(call: Call, dollars: Dollars, secret: string | null, remember: Remember): Promise<string>;
   landed(tx: string): Promise<boolean>;
   findEvent(event: JarEvent, hash: string, payer: string, since: number): Promise<Seen | null>;
-  /** What we can still promise: ten times the free part of our bond. */
+  /** What we can still promise: ten times the free part of our bond. One dollar of it is never free. */
   room(): Promise<bigint>;
   /** How many of our transactions wait for their turn. */
   waiting(): number;
@@ -132,7 +132,8 @@ export class Chain implements Ledger, ReceiveLedger {
   readonly #bond = keepFor(3000, realClock, () => this.#jar.provider(this.#us));
   async room(): Promise<bigint> {
     const us = await this.#bond();
-    return us ? (us.bond - us.tied) * 10n : 0n;
+    const free = us ? freeBond(us) : 0n;
+    return free > 0n ? free * 10n : 0n;
   }
 
   readLock(hash: string, payer: string): Promise<Lock | null> {

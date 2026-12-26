@@ -39,6 +39,7 @@ pub const MAX_LOCK: u64 = 7 * 86_400;
 /// The part of a payment, in hundredths of a percent, that a provider loses to the payer when it breaks its promise.
 pub const STAKE: i128 = 1_000;
 /// One dollar. It stays in the jar for as long as a provider is on the list, so that nobody can fill the list for nothing.
+/// No promise can tie it either, or somebody could break a promise to themselves and have it back.
 pub const LEAST_BOND: i128 = 10_000_000;
 /// A price older than this is no price.
 pub const FRESH: u64 = 900;
@@ -106,10 +107,18 @@ pub struct Provider {
     /// The dollars that it stands to lose, and the part of them that is tied to open promises.
     pub bond: i128,
     pub tied: i128,
-    /// Promises that it broke. Good deeds are not counted, because anybody can do those with a shop of their own.
+    /// Promises that it broke since it joined the list. Good deeds are not counted, because anybody can do those with a shop
+    /// of their own. And a clean record says little about somebody new, so what counts is the bond.
     pub broken: u32,
     /// Its place on the list. The last one moves into the place of a provider that leaves.
     pub place: u32,
+}
+
+impl Provider {
+    /// What it can still promise with, or take out.
+    fn free(&self) -> i128 {
+        self.bond - self.tied - LEAST_BOND
+    }
 }
 
 /// What the jar knows about a bill whose secret it has seen: the shop's own node has given it out, and on Lightning a node
@@ -249,7 +258,7 @@ pub struct Returned {
     pub extra: i128,
 }
 
-/// The provider let go of the dollars, and they wait in the jar for the payer.
+/// The provider let go of the dollars, and they wait in the jar for the payer. `Returned` follows when they leave.
 #[contractevent]
 pub struct Released {
     #[topic]
@@ -341,7 +350,7 @@ impl Jar {
         }
         // Dollars for somebody who cannot promise anything would only wait for nothing.
         let p = self::provider(&env, &provider).ok_or(Error::BondTooSmall)?;
-        if p.tied + stake(amount) > p.bond {
+        if stake(amount) > p.free() {
             return Err(Error::BondTooSmall);
         }
         let kind = Kind::Bill(Shop {
@@ -409,10 +418,10 @@ impl Jar {
             return Err(Error::HashUsed);
         }
         let mut p = provider(&env, &lock.payee).ok_or(Error::BondTooSmall)?;
-        p.tied += stake(lock.amount);
-        if p.tied > p.bond {
+        if stake(lock.amount) > p.free() {
             return Err(Error::BondTooSmall);
         }
+        p.tied += stake(lock.amount);
         keep(&env, &Key::Provider(lock.payee.clone()), &p);
 
         lock.state = State::Accepted;
@@ -565,7 +574,7 @@ impl Jar {
         if amount <= 0 {
             return Err(Error::BadAmount);
         }
-        if amount > p.bond - p.tied.max(LEAST_BOND) {
+        if amount > p.free() {
             return Err(Error::BondTooSmall);
         }
         p.bond -= amount;

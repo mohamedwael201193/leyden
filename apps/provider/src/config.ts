@@ -1,3 +1,4 @@
+import { LEAST_BOND } from "@leyden/pay";
 import { Asset, Keypair, Networks } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import { RESERVE } from "./light.ts";
@@ -122,7 +123,7 @@ export function readConfig(env: Record<string, string | undefined>) {
   check((finalBlocks * blockSeconds) / 2 >= e.RECEIVE_WINDOW_SECONDS + 600, "RECEIVE_FINAL_BLOCKS is too short for RECEIVE_WINDOW_SECONDS");
   check(e.MAX_OPEN_STROOPS >= e.MAX_STROOPS, "MAX_OPEN_STROOPS must be at least MAX_STROOPS");
   check(stellar === "testnet" || (e.PUBLIC_URL ?? "").startsWith("https://"), "PUBLIC_URL must be the https address that wallets can reach");
-  check(e.BOND_STROOPS >= e.MAX_STROOPS / 10, "BOND_STROOPS must be at least a tenth of MAX_STROOPS");
+  check(BigInt(e.BOND_STROOPS) >= LEAST_BOND + BigInt(e.MAX_STROOPS) / 10n, "BOND_STROOPS must be at least a tenth of MAX_STROOPS and one dollar more");
   const ecash = e.LIGHTNING_WALLET === "ecash" ? (e.ECASH_MINT_URL ?? null) : null;
   check(e.LIGHTNING_WALLET === "node" || ecash !== null, "LIGHTNING_WALLET=ecash needs ECASH_MINT_URL");
   // The mint sets a part aside for the way. What it keeps of it has to be paid for by the fee.
@@ -131,6 +132,8 @@ export function readConfig(env: Record<string, string | undefined>) {
   check(ecash !== null || e.LN_TOKEN !== undefined, "LN_TOKEN is needed for an own Lightning node");
   check(e.HOUSE_SECRET === undefined || e.HOUSE_SECRET !== e.PROVIDER_SECRET, "HOUSE_SECRET must be another account than PROVIDER_SECRET");
   check(e.HOUSE_MAX_SATS > 0 && e.HOUSE_MAX_SATS <= 5000, "HOUSE_MAX_SATS must be between 1 and 5000");
+  // At ten thousand dollars for a bitcoin, a satoshi is a hundredth of a cent. Below that the house would refuse everybody.
+  check(e.HOUSE_SECRET === undefined || e.MIN_STROOPS <= e.HOUSE_MAX_SATS * 1000, "MIN_STROOPS is more than HOUSE_MAX_SATS is worth, so the house could pay nobody");
   check(e.SHOP_LN_URL === undefined || e.SHOP_LN_TOKEN !== undefined, "SHOP_LN_URL needs SHOP_LN_TOKEN");
 
   return {
