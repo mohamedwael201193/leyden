@@ -1,13 +1,13 @@
-//! Thousands of random calls in random order, checked against a tiny model of what the jar promises.
-//! The numbers come from a fixed seed, so a failure repeats exactly.
+//! Thousands of random calls in random order, checked against a small model of what the jar promises. After every single
+//! call the model and the ledger have to agree about every cent. The numbers come from a fixed seed, so a failure repeats.
 extern crate std;
+use super::{bills, Oracle, T0};
 use crate::*;
 use soroban_sdk::{
     testutils::{Address as _, EnvTestConfig, Ledger},
     token::{StellarAssetClient, TokenClient},
-    Address, BytesN, Env,
 };
-use std::vec::Vec;
+use std::vec::Vec as List;
 
 struct Dice(u64);
 impl Dice {
@@ -19,184 +19,300 @@ impl Dice {
     }
 }
 
-/// What the test expects of one hash.
+/// What the test expects of one lock.
 #[derive(Clone)]
 struct Expect {
-    payer: usize,
     payee: usize,
     amount: i128,
     accept_by: u64,
     refund_at: u64,
     state: State,
+    bill: bool,
 }
 
 const PEOPLE: usize = 4;
-const HASHES: usize = 5;
-/// $1,000 with USDC's seven decimals.
+const HASHES: usize = 4;
+/// $1,000 with seven decimals.
 const START: i128 = 10_000_000_000;
 
-fn play(seed: u64, calls: usize) -> [usize; 4] {
+fn play(seed: u64, calls: usize) -> [usize; 6] {
     let mut dice = Dice(seed);
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
     });
     env.mock_all_auths();
     env.cost_estimate().budget().reset_unlimited();
-    let mut now = 1_798_000_000;
+    let mut now = T0;
     env.ledger().set_timestamp(now);
-    let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
-    let usdc = TokenClient::new(&env, &sac.address());
-    let people: Vec<Address> = (0..PEOPLE).map(|_| Address::generate(&env)).collect();
+    let sac = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    let usdc = TokenClient::new(&env, &sac);
+    let people: List<Address> = (0..PEOPLE).map(|_| Address::generate(&env)).collect();
     for p in &people {
-        StellarAssetClient::new(&env, &sac.address()).mint(p, &START);
+        StellarAssetClient::new(&env, &sac).mint(p, &START);
     }
-    let jar = JarClient::new(&env, &env.register(Jar, ()));
-    let secrets: Vec<BytesN<32>> = (0..HASHES)
+    let jar = JarClient::new(
+        &env,
+        &env.register(
+            Jar,
+            (sac.clone(), Bitcoin::Signet, env.register(Oracle, ())),
+        ),
+    );
+    let secrets: List<BytesN<32>> = (0..HASHES)
         .map(|i| BytesN::from_array(&env, &[i as u8 + 1; 32]))
         .collect();
-    let hashes: Vec<BytesN<32>> = secrets
+    let hashes: List<BytesN<32>> = secrets
         .iter()
         .map(|s| env.crypto().sha256(&s.clone().into()).to_bytes())
         .collect();
+    let texts: List<Bytes> = hashes
+        .iter()
+        .map(|h| {
+            Bytes::from_slice(
+                &env,
+                bills::sign(3, h.to_array(), 1_000, T0, 90 * 86_400).as_bytes(),
+            )
+        })
+        .collect();
 
-    let mut model: Vec<Option<Expect>> = std::vec![None; HASHES];
+    // locks[hash][payer], who holds a bill, the bonds (all, tied), the wallets.
+    let mut locks: List<List<Option<Expect>>> = std::vec![std::vec![None; PEOPLE]; HASHES];
+    let mut taken: [Option<usize>; HASHES] = [None; HASHES];
+    let mut bonds = [(0i128, 0i128); PEOPLE];
     let mut wallets = [START; PEOPLE];
-    let mut done = [0; 4]; // locks, claims, give backs, refunds that went through
+    let mut done = [0; 6]; // paid in, promises, claims, give backs, refunds, broken promises
 
-    for _ in 0..calls {
-        let i = dice.roll(HASHES as u64) as usize;
-        let (hash, seen) = (&hashes[i], model[i].clone());
-        let open = seen
-            .as_ref()
-            .is_some_and(|l| matches!(l.state, State::Waiting | State::Accepted));
-        // The one deadline that counts now: before it only the payee can win, from it on only the payer.
-        let deadline = seen.as_ref().map_or(0, |l| {
-            if l.state == State::Accepted {
-                l.refund_at
-            } else {
-                l.accept_by
-            }
-        });
-        match dice.roll(7) {
-            0 | 1 => {
-                let (payer, payee) = (
-                    dice.roll(PEOPLE as u64) as usize,
-                    dice.roll(PEOPLE as u64) as usize,
-                );
-                let amount = dice.roll(600_000_000) as i128 - 10_000_000;
-                let accept_by = now + dice.roll(4_000);
-                let refund_at = accept_by + dice.roll(8 * 86_400);
-                let fine = amount > 0
+    for (i, p) in people.iter().enumerate() {
+        jar.open(
+            p,
+            &String::from_str(&env, "https://p.example"),
+            &500_000_000,
+        );
+        wallets[i] -= 500_000_000;
+        bonds[i].0 += 500_000_000;
+    }
+
+    for step in 0..calls {
+        now += dice.roll(60);
+        if dice.roll(12) == 0 {
+            now += dice.roll(3 * 86_400);
+        }
+        env.ledger().set_timestamp(now);
+        let (mut h, mut who, other) = (
+            dice.roll(HASHES as u64) as usize,
+            dice.roll(4) as usize,
+            dice.roll(4) as usize,
+        );
+        // Most calls are about a lock that is there and open, or little would happen.
+        let open: List<(usize, usize)> = (0..HASHES * PEOPLE)
+            .map(|n| (n / PEOPLE, n % PEOPLE))
+            .filter(|(h, w)| {
+                locks[*h][*w]
+                    .as_ref()
+                    .is_some_and(|l| matches!(l.state, State::Waiting | State::Accepted))
+            })
+            .collect();
+        if dice.roll(3) > 0 && !open.is_empty() {
+            (h, who) = open[dice.roll(open.len() as u64) as usize];
+        }
+        let amount = dice.roll(900_000_000) as i128 - 1_000;
+        let (hash, a, b) = (&hashes[h], &people[who], &people[other]);
+        let promise = |n: i128| (n / 10).max(1);
+        let l = locks[h][who].clone();
+        match dice.roll(9) {
+            0..=2 => {
+                let is_bill = dice.roll(3) > 0;
+                let (accept_by, refund_at) =
+                    (now + 20 + dice.roll(500), now + dice.roll(8 * 86_400));
+                let went = if is_bill {
+                    jar.try_pay(a, b, &amount, &texts[h], &accept_by, &refund_at, &0)
+                        .is_ok()
+                } else {
+                    jar.try_hold(a, b, &amount, hash, &accept_by).is_ok()
+                };
+                let refund_at = if is_bill { refund_at } else { accept_by + 1 };
+                let should = amount > 0
+                    && amount <= wallets[who]
                     && accept_by >= now + MIN_ACCEPT
                     && accept_by <= now + MAX_ACCEPT
                     && refund_at > accept_by
                     && refund_at <= now + MAX_LOCK
-                    && seen.is_none()
-                    && wallets[payer] >= amount;
-                let went = jar
-                    .try_lock(
-                        &people[payer],
-                        &people[payee],
-                        &usdc.address,
-                        &amount,
-                        hash,
-                        &accept_by,
-                        &refund_at,
-                    )
-                    .is_ok();
-                assert_eq!(went, fine, "lock");
+                    && l.is_none()
+                    && !(is_bill && taken[h].is_some());
+                assert_eq!(went, should, "step {step}: pay {is_bill}");
                 if went {
-                    wallets[payer] -= amount;
-                    model[i] = Some(Expect {
-                        payer,
-                        payee,
+                    wallets[who] -= amount;
+                    locks[h][who] = Some(Expect {
+                        payee: other,
                         amount,
                         accept_by,
                         refund_at,
                         state: State::Waiting,
+                        bill: is_bill,
                     });
                     done[0] += 1;
                 }
             }
-            2 => {
-                let fine =
-                    seen.as_ref().is_some_and(|l| l.state == State::Waiting) && now < deadline;
-                assert_eq!(jar.try_accept(hash).is_ok(), fine, "accept");
-                if fine {
-                    model[i].as_mut().unwrap().state = State::Accepted;
-                }
-            }
-            3 => {
-                let fine = open && now < deadline;
-                assert_eq!(jar.try_claim(&secrets[i]).is_ok(), fine, "claim");
-                if fine {
-                    let l = model[i].as_mut().unwrap();
-                    l.state = State::Paid;
-                    wallets[l.payee] += l.amount;
+            3 | 4 => {
+                let went = jar.try_accept(hash, a).is_ok();
+                let should = l.as_ref().is_some_and(|l| {
+                    let (all, tied) = bonds[l.payee];
+                    l.bill
+                        && l.state == State::Waiting
+                        && now < l.accept_by
+                        && taken[h].is_none()
+                        && tied + promise(l.amount) <= all
+                });
+                assert_eq!(went, should, "step {step}: accept");
+                if went {
+                    let l = locks[h][who].as_mut().unwrap();
+                    l.state = State::Accepted;
+                    bonds[l.payee].1 += promise(l.amount);
+                    taken[h] = Some(who);
                     done[1] += 1;
                 }
             }
-            4 if dice.roll(3) == 0 => {
-                assert_eq!(jar.try_give_back(hash).is_ok(), open, "give back");
-                if open {
-                    let l = model[i].as_mut().unwrap();
-                    l.state = State::Returned;
-                    wallets[l.payer] += l.amount;
+            5 => {
+                // Sometimes the secret of another bill.
+                let s = if dice.roll(4) == 0 {
+                    dice.roll(HASHES as u64) as usize
+                } else {
+                    h
+                };
+                let l = locks[s][who].clone();
+                let went = jar.try_claim(a, &secrets[s]).is_ok();
+                let should = l.as_ref().is_some_and(|l| match (l.bill, l.state) {
+                    (true, State::Accepted) => now < l.refund_at,
+                    (false, State::Waiting) => now < l.accept_by,
+                    _ => false,
+                });
+                assert_eq!(went, should, "step {step}: claim");
+                if went {
+                    let l = locks[s][who].as_mut().unwrap();
+                    l.state = State::Paid;
+                    wallets[l.payee] += l.amount;
+                    if l.bill {
+                        bonds[l.payee].1 -= promise(l.amount);
+                    }
                     done[2] += 1;
                 }
             }
-            5 => {
-                let fine = open && now >= deadline;
-                assert_eq!(jar.try_refund(hash).is_ok(), fine, "refund");
-                if fine {
-                    let l = model[i].as_mut().unwrap();
+            6 => {
+                let went = jar.try_give_back(hash, a).is_ok();
+                let should = l
+                    .as_ref()
+                    .is_some_and(|l| l.bill && matches!(l.state, State::Waiting | State::Accepted));
+                assert_eq!(went, should, "step {step}: give back");
+                if went {
+                    let l = locks[h][who].as_mut().unwrap();
+                    if l.state == State::Accepted {
+                        bonds[l.payee].1 -= promise(l.amount);
+                        taken[h] = None;
+                    }
                     l.state = State::Returned;
-                    wallets[l.payer] += l.amount;
+                    wallets[who] += l.amount;
                     done[3] += 1;
                 }
             }
+            7 => {
+                let went = jar.try_refund(hash, a).is_ok();
+                let should = l.as_ref().is_some_and(|l| match l.state {
+                    State::Waiting => now >= l.accept_by || (l.bill && taken[h].is_some()),
+                    State::Accepted => now >= l.refund_at,
+                    _ => false,
+                });
+                assert_eq!(went, should, "step {step}: refund");
+                if went {
+                    let l = locks[h][who].as_mut().unwrap();
+                    wallets[who] += l.amount;
+                    if l.state == State::Accepted {
+                        let s = promise(l.amount);
+                        wallets[who] += s;
+                        bonds[l.payee].0 -= s;
+                        bonds[l.payee].1 -= s;
+                        taken[h] = None;
+                        done[5] += 1;
+                    }
+                    l.state = State::Returned;
+                    done[4] += 1;
+                }
+            }
             _ => {
-                // Small steps most of the time, and sometimes right onto a deadline or one second before it.
-                now = match dice.roll(4) {
-                    0 if open && deadline > now => deadline - dice.roll(2),
-                    1 => now + dice.roll(90_000),
-                    _ => now + dice.roll(60),
-                };
-                env.ledger().set_timestamp(now);
+                let n = dice.roll(60_000_000) as i128;
+                if dice.roll(2) == 0 {
+                    if n <= wallets[who] {
+                        jar.open(a, &String::from_str(&env, "https://p.example"), &n);
+                        wallets[who] -= n;
+                        bonds[who].0 += n;
+                    }
+                } else {
+                    let went = jar.try_unbond(a, &n).is_ok();
+                    assert_eq!(
+                        went,
+                        n > 0 && n <= bonds[who].0 - bonds[who].1,
+                        "step {step}: unbond"
+                    );
+                    if went {
+                        wallets[who] += n;
+                        bonds[who].0 -= n;
+                    }
+                }
             }
         }
-        // After every call: each person has what the model says, and the jar holds exactly the open locks.
-        for (p, mine) in people.iter().zip(wallets) {
-            assert_eq!(usdc.balance(p), mine);
-        }
-        let inside: i128 = model
+
+        // Nobody has a cent too much or too little, and the jar holds exactly what it owes.
+        let open: i128 = locks
             .iter()
+            .flatten()
             .flatten()
             .filter(|l| matches!(l.state, State::Waiting | State::Accepted))
             .map(|l| l.amount)
             .sum();
-        assert_eq!(usdc.balance(&jar.address), inside);
-        for (hash, l) in hashes.iter().zip(&model) {
-            assert_eq!(jar.get(hash).map(|x| x.state), l.as_ref().map(|x| x.state));
+        let bonded: i128 = bonds.iter().map(|b| b.0).sum();
+        assert_eq!(
+            usdc.balance(&jar.address),
+            open + bonded,
+            "step {step}: the jar"
+        );
+        for i in 0..PEOPLE {
+            assert_eq!(
+                usdc.balance(&people[i]),
+                wallets[i],
+                "step {step}: wallet {i}"
+            );
+            assert!(
+                bonds[i].1 >= 0 && bonds[i].1 <= bonds[i].0,
+                "step {step}: bond {i}"
+            );
+        }
+        // One bill is paid once at most, and only then is there a receipt.
+        for (h, row) in locks.iter().enumerate() {
+            let paid = row
+                .iter()
+                .flatten()
+                .filter(|l| l.bill && l.state == State::Paid)
+                .count();
+            assert!(paid <= 1, "step {step}: bill {h} was paid {paid} times");
+            assert_eq!(
+                jar.receipt(&hashes[h]).is_some(),
+                paid == 1,
+                "step {step}: receipt {h}"
+            );
         }
     }
     done
 }
 
 #[test]
-fn random_calls_never_create_lose_or_pay_out_dollars_twice() {
-    let mut total = [0; 4];
-    for seed in 1..=60 {
-        for (sum, n) in total
-            .iter_mut()
-            .zip(play(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed), 60))
-        {
+fn no_order_of_calls_makes_or_loses_a_cent() {
+    let mut all = [0; 6];
+    // Many short lives and not one long one, because a hash that is used up stays used up.
+    for seed in 1..=600 {
+        for (sum, n) in all.iter_mut().zip(play(seed * 7_919, 60)) {
             *sum += n;
         }
     }
-    // The dice must really reach every way out, or the test proves little.
-    assert!(
-        total.iter().all(|n| *n >= 20),
-        "too few of something happened: {total:?}"
-    );
+    // Every way through the contract was really taken.
+    assert!(all.iter().all(|n| *n >= 40), "{all:?}");
 }

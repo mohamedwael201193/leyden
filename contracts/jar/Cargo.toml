@@ -29,3 +29,7 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# The tests check thousands of signatures.
+[profile.test]
+opt-level = 1

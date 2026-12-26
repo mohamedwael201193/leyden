@@ -3,29 +3,43 @@
 #![allow(clippy::too_many_arguments)]
 //! The jar holds a payer's dollars until a shop's own proof of payment opens it.
 //!
-//! A Lightning invoice carries a hash. Paying the invoice reveals the 32-byte secret behind that
-//! hash, so the secret is the shop's receipt. The same hash locks the dollars here:
+//! A Lightning bill carries a hash, and the shop's node has signed it. Paying the bill reveals the 32-byte secret behind
+//! that hash, so the secret is the shop's receipt.
 //!
-//! 1. `lock`: the payer puts dollars in the jar under the invoice's hash.
-//! 2. `accept`: the provider promises to pay the shop. Without this promise the payer is free to
-//!    take the money back after a short wait.
-//! 3. `claim`: whoever shows the secret sends the dollars to the provider, and only there.
-//! 4. `give_back`: the provider returns the dollars at once when the shop could not be paid.
-//! 5. `refund`: anyone can send the dollars back to the payer when time runs out.
+//! **Paying a bill**
+//! 1. `pay`: the payer puts dollars in the jar and hands in the bill itself. The contract reads it: the shop's signature,
+//!    the hash, the amount, the date. So the payer signs for the bill and not for what somebody says about it.
+//! 2. `accept`: a provider promises to pay the shop, and ties a tenth of the amount from its bond to that promise.
+//! 3. `claim`: the secret sends the dollars to the provider, and only there. The bill is paid, and `receipt` says so to
+//!    every other contract.
+//! 4. `give_back`: the provider could not pay the shop and returns the dollars at once.
+//! 5. `refund`: time ran out, and anyone can send the dollars back to the payer. If a provider had promised, what it had
+//!    tied to the promise goes with them.
 //!
-//! There is no owner, no fee and no way to change the code.
+//! **Being paid**
+//! `hold` is the same the other way round. A provider puts its own dollars in the jar under a hash that the receiver made,
+//! and the receiver opens it with the secret.
+//!
+//! There is no owner, no fee and no way to change the code. Anybody can be a provider.
 
+use bill::{Bill, BillError, Bitcoin};
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN, Env,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    panic_with_error, symbol_short, token, Address, Bytes, BytesN, Env, String, Symbol, Vec,
 };
 
 pub mod bill;
 
-/// The provider has to accept between 30 seconds and one hour after the lock.
+/// A provider has to accept between 30 seconds and one hour after the lock.
 pub const MIN_ACCEPT: u64 = 30;
 pub const MAX_ACCEPT: u64 = 3_600;
 /// Money never stays locked for more than seven days.
 pub const MAX_LOCK: u64 = 7 * 86_400;
+/// The part of a payment, in hundredths of a percent, that a provider loses to the payer when it breaks its promise.
+pub const STAKE: i128 = 1_000;
+/// A price older than this is no price.
+pub const FRESH: u64 = 900;
+const WHOLE: i128 = 10_000;
 
 const DAY: u32 = 17_280;
 const KEEP: u32 = 60 * DAY;
@@ -34,14 +48,34 @@ const KEEP: u32 = 60 * DAY;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum State {
-    /// The dollars are in the jar and the provider has not answered yet.
+    /// The dollars are in the jar and nobody has answered yet.
     Waiting = 0,
-    /// The provider promised to pay the shop.
+    /// A provider promised to pay the shop.
     Accepted = 1,
-    /// The secret was shown and the provider was repaid.
+    /// The secret was shown and the payee has the dollars.
     Paid = 2,
     /// The dollars went back to the payer.
     Returned = 3,
+}
+
+/// The part of a bill that the jar remembers.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shop {
+    /// The Lightning node that signed the bill and that is paid.
+    pub node: BytesN<33>,
+    pub msat: u64,
+    /// SHA-256 of what the bill says it is for.
+    pub about: BytesN<32>,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Dollars for a provider that pays this bill.
+    Bill(Shop),
+    /// Dollars of a provider for somebody who is paid over Lightning.
+    Hold,
 }
 
 #[contracttype]
@@ -49,18 +83,50 @@ pub enum State {
 pub struct Lock {
     pub payer: Address,
     pub payee: Address,
-    pub token: Address,
     pub amount: i128,
-    /// After this moment the payer can leave, unless the provider has accepted.
+    /// After this moment the payer can leave, unless a provider has accepted.
     pub accept_by: u64,
     /// After this moment the payer can always leave.
     pub refund_at: u64,
     pub state: State,
+    pub kind: Kind,
+}
+
+/// Somebody who pays bills for others.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Provider {
+    /// Where its quotes can be asked for.
+    pub url: String,
+    /// The dollars that it stands to lose, and the part of them that is tied to open promises.
+    pub bond: i128,
+    pub tied: i128,
+    /// Promises that it broke. Good deeds are not counted, because anybody can do those with a shop of their own.
+    pub broken: u32,
+}
+
+/// What is known about a bill that was paid through the jar.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receipt {
+    pub shop: Shop,
+    pub payer: Address,
+    pub provider: Address,
+    pub amount: i128,
 }
 
 #[contracttype]
 enum Key {
-    Lock(BytesN<32>),
+    Token,
+    Bitcoin,
+    Oracle,
+    Lock(BytesN<32>, Address),
+    /// The payer whose lock a provider has accepted for this bill. While it is set nobody else's can be.
+    Taken(BytesN<32>),
+    Provider(Address),
+    /// All providers, by the order in which they came.
+    At(u32),
+    Count,
 }
 
 #[contracterror]
@@ -71,9 +137,9 @@ pub enum Error {
     BadAmount = 1,
     /// The two deadlines are too short, too long or in the wrong order.
     BadDeadline = 2,
-    /// This hash was used before. A used secret is public, so it can never hold money again.
+    /// This payer has used this hash before, or the bill was paid already.
     HashUsed = 3,
-    /// Nothing is locked under this hash.
+    /// Nothing is locked here.
     NotFound = 4,
     /// The dollars already left the jar.
     Closed = 5,
@@ -83,6 +149,24 @@ pub enum Error {
     TooLate = 7,
     /// Too early to take the money back.
     TooEarly = 8,
+    /// Another provider has promised to pay this bill for somebody else.
+    Taken = 9,
+    /// Nobody has promised to pay this bill yet.
+    NotAccepted = 10,
+    /// Not enough free bond for this.
+    BondTooSmall = 11,
+    /// The shop left the amount open, so the contract cannot know what is paid.
+    OpenAmount = 12,
+    /// The bill runs out before a provider has to answer.
+    BillExpired = 13,
+    /// The bill belongs to another Bitcoin network.
+    OtherNetwork = 14,
+    /// The price is further above the market than the payer allows.
+    TooExpensive = 15,
+    /// The oracle has no fresh price.
+    NoPrice = 16,
+    /// Only bills are accepted or given back.
+    NotABillLock = 17,
 }
 
 #[contractevent]
@@ -92,7 +176,6 @@ pub struct Locked {
     #[topic]
     pub hash: BytesN<32>,
     pub payer: Address,
-    pub token: Address,
     pub amount: i128,
     pub accept_by: u64,
     pub refund_at: u64,
@@ -104,6 +187,7 @@ pub struct Accepted {
     pub payee: Address,
     #[topic]
     pub hash: BytesN<32>,
+    pub payer: Address,
 }
 
 #[contractevent]
@@ -112,6 +196,7 @@ pub struct Claimed {
     pub payee: Address,
     #[topic]
     pub hash: BytesN<32>,
+    pub payer: Address,
     pub secret: BytesN<32>,
     pub amount: i128,
 }
@@ -124,6 +209,35 @@ pub struct Returned {
     pub hash: BytesN<32>,
     pub payer: Address,
     pub amount: i128,
+    /// What a broken promise cost the provider. It is part of what the payer got.
+    pub extra: i128,
+}
+
+#[contractevent]
+pub struct Bonded {
+    #[topic]
+    pub provider: Address,
+    pub url: String,
+    pub bond: i128,
+}
+
+/// The part of a price oracle (SEP-40) that the jar needs.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asset {
+    Stellar(Address),
+    Other(Symbol),
+}
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PriceData {
+    pub price: i128,
+    pub timestamp: u64,
+}
+#[contractclient(name = "OracleClient")]
+pub trait PriceOracle {
+    fn lastprice(env: Env, asset: Asset) -> Option<PriceData>;
+    fn decimals(env: Env) -> u32;
 }
 
 #[contract]
@@ -131,95 +245,141 @@ pub struct Jar;
 
 #[contractimpl]
 impl Jar {
-    /// Puts the payer's dollars in the jar. The hash is the invoice's payment hash.
-    pub fn lock(
-        env: Env,
-        payer: Address,
-        payee: Address,
-        token: Address,
-        amount: i128,
-        hash: BytesN<32>,
-        accept_by: u64,
-        refund_at: u64,
-    ) -> Result<(), Error> {
-        payer.require_auth();
-        if amount <= 0 {
-            return Err(Error::BadAmount);
-        }
-        let now = env.ledger().timestamp();
-        if accept_by < now + MIN_ACCEPT
-            || accept_by > now + MAX_ACCEPT
-            || refund_at <= accept_by
-            || refund_at > now + MAX_LOCK
-        {
-            return Err(Error::BadDeadline);
-        }
-        let key = Key::Lock(hash.clone());
-        if env.storage().persistent().has(&key) {
-            return Err(Error::HashUsed);
-        }
-        let lock = Lock {
-            payer: payer.clone(),
-            payee: payee.clone(),
-            token: token.clone(),
-            amount,
-            accept_by,
-            refund_at,
-            state: State::Waiting,
-        };
-        save(&env, &key, &lock);
-        token::Client::new(&env, &token).transfer(&payer, env.current_contract_address(), &amount);
-        Locked {
-            payee,
-            hash,
-            payer,
-            token,
-            amount,
-            accept_by,
-            refund_at,
-        }
-        .publish(&env);
-        Ok(())
+    /// `token` is the only money the jar holds, `bitcoin` the network whose bills it reads, and `oracle` knows the price of
+    /// bitcoin in dollars (SEP-40).
+    pub fn __constructor(env: Env, token: Address, bitcoin: Bitcoin, oracle: Address) {
+        let store = env.storage().instance();
+        store.set(&Key::Token, &token);
+        store.set(&Key::Bitcoin, &bitcoin);
+        store.set(&Key::Oracle, &oracle);
     }
 
-    /// The provider promises to pay the shop. It must do this before it sends anything.
-    pub fn accept(env: Env, hash: BytesN<32>) -> Result<(), Error> {
-        let (key, mut lock) = load(&env, &hash)?;
+    /// Puts the payer's dollars in the jar for a provider that pays this bill. Returns the hash of the bill.
+    ///
+    /// `most_over` is how far above the market the price may be, in hundredths of a percent, and zero asks nobody. The
+    /// contract can check that because it has read in the bill what the shop gets.
+    pub fn pay(
+        env: Env,
+        payer: Address,
+        provider: Address,
+        amount: i128,
+        bill: Bytes,
+        accept_by: u64,
+        refund_at: u64,
+        most_over: u32,
+    ) -> Result<BytesN<32>, Error> {
+        payer.require_auth();
+        let b = read_or_stop(&env, &bill);
+        if b.bitcoin != env.storage().instance().get(&Key::Bitcoin).unwrap() {
+            return Err(Error::OtherNetwork);
+        }
+        if b.msat == 0 {
+            return Err(Error::OpenAmount);
+        }
+        if b.ends < accept_by {
+            return Err(Error::BillExpired);
+        }
+        if most_over > 0 {
+            fair(&env, amount, b.msat, most_over)?;
+        }
+        if let Some(l) = taken(&env, &b.hash) {
+            return Err(if l.state == State::Paid {
+                Error::HashUsed
+            } else {
+                Error::Taken
+            });
+        }
+        let kind = Kind::Bill(Shop {
+            node: b.node,
+            msat: b.msat,
+            about: b.about,
+        });
+        put_in(
+            &env, payer, provider, amount, &b.hash, accept_by, refund_at, kind,
+        )?;
+        Ok(b.hash)
+    }
+
+    /// Puts a provider's own dollars in the jar for somebody who is paid over Lightning and who made the secret.
+    pub fn hold(
+        env: Env,
+        provider: Address,
+        payee: Address,
+        amount: i128,
+        hash: BytesN<32>,
+        until: u64,
+    ) -> Result<(), Error> {
+        provider.require_auth();
+        put_in(
+            &env,
+            provider,
+            payee,
+            amount,
+            &hash,
+            until,
+            until.saturating_add(1),
+            Kind::Hold,
+        )
+    }
+
+    /// A provider promises to pay the shop. It must do this before it sends anything, because from now on nobody else's
+    /// dollars can be opened by the secret of this bill.
+    pub fn accept(env: Env, hash: BytesN<32>, payer: Address) -> Result<(), Error> {
+        let (key, mut lock) = load(&env, &hash, &payer)?;
         lock.payee.require_auth();
+        if lock.kind == Kind::Hold {
+            return Err(Error::NotABillLock);
+        }
         if lock.state != State::Waiting {
             return Err(Error::Closed);
         }
         if env.ledger().timestamp() >= lock.accept_by {
             return Err(Error::TooLate);
         }
+        if taken(&env, &hash).is_some() {
+            return Err(Error::Taken);
+        }
+        let mut p = provider(&env, &lock.payee).ok_or(Error::BondTooSmall)?;
+        p.tied += stake(lock.amount);
+        if p.tied > p.bond {
+            return Err(Error::BondTooSmall);
+        }
+        keep(&env, &Key::Provider(lock.payee.clone()), &p);
+        keep(&env, &Key::Taken(hash.clone()), &payer);
         lock.state = State::Accepted;
-        save(&env, &key, &lock);
+        keep(&env, &key, &lock);
         Accepted {
             payee: lock.payee,
             hash,
+            payer,
         }
         .publish(&env);
         Ok(())
     }
 
-    /// Opens the jar with the shop's secret. Anyone can call it, but only the provider is paid.
-    pub fn claim(env: Env, secret: BytesN<32>) -> Result<(), Error> {
+    /// Opens the lock of `payer` with the secret. Anyone can call it, but only the payee is paid.
+    pub fn claim(env: Env, payer: Address, secret: BytesN<32>) -> Result<(), Error> {
         let hash = env.crypto().sha256(&secret.clone().into()).to_bytes();
-        let (key, mut lock) = load(&env, &hash).map_err(|_| Error::WrongSecret)?;
-        let deadline = match lock.state {
-            State::Waiting => lock.accept_by,
-            State::Accepted => lock.refund_at,
+        let (key, mut lock) = load(&env, &hash, &payer).map_err(|_| Error::WrongSecret)?;
+        let deadline = match (&lock.kind, lock.state) {
+            (Kind::Bill(_), State::Waiting) => return Err(Error::NotAccepted),
+            (Kind::Bill(_), State::Accepted) => lock.refund_at,
+            (Kind::Hold, State::Waiting) => lock.accept_by,
             _ => return Err(Error::Closed),
         };
         if env.ledger().timestamp() >= deadline {
             return Err(Error::TooLate);
         }
+        if lock.state == State::Accepted {
+            settle(&env, &lock, true);
+        }
         lock.state = State::Paid;
-        save(&env, &key, &lock);
-        pay_out(&env, &lock, &lock.payee);
+        keep(&env, &key, &lock);
+        send(&env, &lock.payee, lock.amount);
         Claimed {
             payee: lock.payee,
             hash,
+            payer,
             secret,
             amount: lock.amount,
         }
@@ -227,48 +387,258 @@ impl Jar {
         Ok(())
     }
 
-    /// The provider could not pay the shop, so it returns the dollars without any wait.
-    pub fn give_back(env: Env, hash: BytesN<32>) -> Result<(), Error> {
-        let (key, lock) = load(&env, &hash)?;
+    /// The provider could not pay the shop, so it returns the dollars without any wait. That is no broken promise.
+    pub fn give_back(env: Env, hash: BytesN<32>, payer: Address) -> Result<(), Error> {
+        let (key, lock) = load(&env, &hash, &payer)?;
         lock.payee.require_auth();
-        if !is_open(&lock) {
-            return Err(Error::Closed);
+        if lock.kind == Kind::Hold {
+            return Err(Error::NotABillLock);
         }
-        send_home(&env, key, lock, hash);
+        match lock.state {
+            State::Waiting => {}
+            State::Accepted => {
+                settle(&env, &lock, true);
+                env.storage().persistent().remove(&Key::Taken(hash.clone()));
+            }
+            _ => return Err(Error::Closed),
+        }
+        send_home(&env, key, lock, hash, 0);
         Ok(())
     }
 
     /// Time ran out. Anyone can call it, and the dollars can only go to the payer.
-    pub fn refund(env: Env, hash: BytesN<32>) -> Result<(), Error> {
-        let (key, lock) = load(&env, &hash)?;
-        let opens = match lock.state {
-            State::Waiting => lock.accept_by,
-            State::Accepted => lock.refund_at,
+    pub fn refund(env: Env, hash: BytesN<32>, payer: Address) -> Result<(), Error> {
+        let (key, lock) = load(&env, &hash, &payer)?;
+        let now = env.ledger().timestamp();
+        let mut extra = 0;
+        match lock.state {
+            // Nobody can accept this one any more once a provider has promised the same bill to somebody else.
+            State::Waiting
+                if now >= lock.accept_by
+                    || (lock.kind != Kind::Hold && taken(&env, &hash).is_some()) => {}
+            State::Accepted if now >= lock.refund_at => {
+                extra = stake(lock.amount);
+                settle(&env, &lock, false);
+                env.storage().persistent().remove(&Key::Taken(hash.clone()));
+            }
+            State::Waiting | State::Accepted => return Err(Error::TooEarly),
             _ => return Err(Error::Closed),
-        };
-        if env.ledger().timestamp() < opens {
-            return Err(Error::TooEarly);
         }
-        send_home(&env, key, lock, hash);
+        send_home(&env, key, lock, hash, extra);
         Ok(())
     }
 
-    /// What a Lightning bill says, after its signature was checked.
-    pub fn read(env: Env, text: soroban_sdk::Bytes) -> Result<bill::Bill, bill::BillError> {
-        bill::read(&env, &text)
+    /// Anybody can be a provider. The bond is what it stands to lose, and `url` is where wallets ask it for a price.
+    /// Calling it again changes the address and adds to the bond.
+    pub fn open(env: Env, provider: Address, url: String, bond: i128) -> Result<(), Error> {
+        provider.require_auth();
+        if bond < 0 || url.len() > 200 {
+            return Err(Error::BadAmount);
+        }
+        let store = env.storage().persistent();
+        let key = Key::Provider(provider.clone());
+        let mut p = store.get(&key).unwrap_or_else(|| {
+            let n: u32 = env.storage().instance().get(&Key::Count).unwrap_or(0);
+            keep(&env, &Key::At(n), &provider);
+            env.storage().instance().set(&Key::Count, &(n + 1));
+            Provider {
+                url: url.clone(),
+                bond: 0,
+                tied: 0,
+                broken: 0,
+            }
+        });
+        p.url = url.clone();
+        p.bond += bond;
+        keep(&env, &key, &p);
+        if bond > 0 {
+            money(&env).transfer(&provider, env.current_contract_address(), &bond);
+        }
+        Bonded {
+            provider,
+            url,
+            bond: p.bond,
+        }
+        .publish(&env);
+        Ok(())
     }
 
-    pub fn get(env: Env, hash: BytesN<32>) -> Option<Lock> {
-        env.storage().persistent().get(&Key::Lock(hash))
+    /// Takes a part of the bond out again, as long as it is not tied to a promise.
+    pub fn unbond(env: Env, provider: Address, amount: i128) -> Result<(), Error> {
+        provider.require_auth();
+        let key = Key::Provider(provider.clone());
+        let mut p: Provider = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(Error::NotFound)?;
+        if amount <= 0 {
+            return Err(Error::BadAmount);
+        }
+        if amount > p.bond - p.tied {
+            return Err(Error::BondTooSmall);
+        }
+        p.bond -= amount;
+        keep(&env, &key, &p);
+        send(&env, &provider, amount);
+        Bonded {
+            provider,
+            url: p.url,
+            bond: p.bond,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// What a Lightning bill says, after its signature was checked. Any contract can ask.
+    pub fn read(env: Env, bill: Bytes) -> Result<Bill, BillError> {
+        bill::read(&env, &bill)
+    }
+
+    /// Whether this bill was paid through the jar, and to which Lightning node. It means that the shop's own node has given
+    /// out the secret of its bill, which is how a shop on Lightning says "paid".
+    pub fn receipt(env: Env, hash: BytesN<32>) -> Option<Receipt> {
+        let l = taken(&env, &hash).filter(|l| l.state == State::Paid)?;
+        let Kind::Bill(shop) = l.kind else {
+            return None;
+        };
+        Some(Receipt {
+            shop,
+            payer: l.payer,
+            provider: l.payee,
+            amount: l.amount,
+        })
+    }
+
+    pub fn get(env: Env, hash: BytesN<32>, payer: Address) -> Option<Lock> {
+        env.storage().persistent().get(&Key::Lock(hash, payer))
+    }
+
+    pub fn provider(env: Env, provider: Address) -> Option<Provider> {
+        self::provider(&env, &provider)
+    }
+
+    /// Providers in the order in which they came, `count` of them from number `from` on.
+    pub fn providers(env: Env, from: u32, count: u32) -> Vec<(Address, Provider)> {
+        let all: u32 = env.storage().instance().get(&Key::Count).unwrap_or(0);
+        let mut list = Vec::new(&env);
+        for n in from..from.saturating_add(count.min(50)).min(all) {
+            let who: Address = env.storage().persistent().get(&Key::At(n)).unwrap();
+            let p = self::provider(&env, &who).unwrap();
+            list.push_back((who, p));
+        }
+        list
     }
 }
 
-fn is_open(lock: &Lock) -> bool {
-    matches!(lock.state, State::Waiting | State::Accepted)
+/// A broken bill stops the call with the reader's own reason.
+fn read_or_stop(env: &Env, text: &Bytes) -> Bill {
+    match bill::read(env, text) {
+        Ok(b) => b,
+        Err(e) => panic_with_error!(env, e),
+    }
 }
 
-fn load(env: &Env, hash: &BytesN<32>) -> Result<(Key, Lock), Error> {
-    let key = Key::Lock(hash.clone());
+/// Whether these dollars are at most so much more than what the shop gets, at the oracle's price.
+fn fair(env: &Env, amount: i128, msat: u64, most_over: u32) -> Result<(), Error> {
+    let oracle = OracleClient::new(env, &env.storage().instance().get(&Key::Oracle).unwrap());
+    let p = oracle
+        .lastprice(&Asset::Other(symbol_short!("BTC")))
+        .ok_or(Error::NoPrice)?;
+    if p.price <= 0 || p.timestamp.saturating_add(FRESH) < env.ledger().timestamp() {
+        return Err(Error::NoPrice);
+    }
+    // One bitcoin is 10^11 thousandths of a satoshi, and a dollar on Stellar has seven decimals.
+    let scale = 10i128.pow(oracle.decimals()) * 10_000;
+    let worth = (msat as i128)
+        .checked_mul(p.price)
+        .ok_or(Error::BadAmount)?
+        / scale;
+    if amount.checked_mul(WHOLE).ok_or(Error::BadAmount)? > worth * (WHOLE + most_over as i128) {
+        return Err(Error::TooExpensive);
+    }
+    Ok(())
+}
+
+fn put_in(
+    env: &Env,
+    payer: Address,
+    payee: Address,
+    amount: i128,
+    hash: &BytesN<32>,
+    accept_by: u64,
+    refund_at: u64,
+    kind: Kind,
+) -> Result<(), Error> {
+    if amount <= 0 {
+        return Err(Error::BadAmount);
+    }
+    let now = env.ledger().timestamp();
+    if accept_by < now + MIN_ACCEPT
+        || accept_by > now + MAX_ACCEPT
+        || refund_at <= accept_by
+        || refund_at > now + MAX_LOCK
+    {
+        return Err(Error::BadDeadline);
+    }
+    let key = Key::Lock(hash.clone(), payer.clone());
+    if env.storage().persistent().has(&key) {
+        return Err(Error::HashUsed);
+    }
+    let lock = Lock {
+        payer: payer.clone(),
+        payee: payee.clone(),
+        amount,
+        accept_by,
+        refund_at,
+        state: State::Waiting,
+        kind,
+    };
+    keep(env, &key, &lock);
+    money(env).transfer(&payer, env.current_contract_address(), &amount);
+    Locked {
+        payee,
+        hash: hash.clone(),
+        payer,
+        amount,
+        accept_by,
+        refund_at,
+    }
+    .publish(env);
+    Ok(())
+}
+
+/// The part of a payment that stands behind a promise. Always at least the smallest unit, so that no promise is free.
+fn stake(amount: i128) -> i128 {
+    (amount * STAKE / WHOLE).max(1)
+}
+
+/// Ends a promise. A kept one frees what was tied to it, and a broken one costs it.
+fn settle(env: &Env, lock: &Lock, kept: bool) {
+    let mut p = provider(env, &lock.payee).unwrap();
+    let s = stake(lock.amount);
+    p.tied -= s;
+    if !kept {
+        p.bond -= s;
+        p.broken += 1;
+    }
+    keep(env, &Key::Provider(lock.payee.clone()), &p);
+}
+
+/// The lock that a provider has accepted for this bill, if there is one.
+fn taken(env: &Env, hash: &BytesN<32>) -> Option<Lock> {
+    let payer: Address = env.storage().persistent().get(&Key::Taken(hash.clone()))?;
+    env.storage()
+        .persistent()
+        .get(&Key::Lock(hash.clone(), payer))
+}
+
+fn provider(env: &Env, who: &Address) -> Option<Provider> {
+    env.storage().persistent().get(&Key::Provider(who.clone()))
+}
+
+fn load(env: &Env, hash: &BytesN<32>, payer: &Address) -> Result<(Key, Lock), Error> {
+    let key = Key::Lock(hash.clone(), payer.clone());
     let lock = env
         .storage()
         .persistent()
@@ -277,29 +647,31 @@ fn load(env: &Env, hash: &BytesN<32>) -> Result<(Key, Lock), Error> {
     Ok((key, lock))
 }
 
-fn save(env: &Env, key: &Key, lock: &Lock) {
-    env.storage().persistent().set(key, lock);
+fn keep<T: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, value: &T) {
+    env.storage().persistent().set(key, value);
     env.storage().persistent().extend_ttl(key, KEEP / 2, KEEP);
     env.storage().instance().extend_ttl(KEEP / 2, KEEP);
 }
 
-fn pay_out(env: &Env, lock: &Lock, to: &Address) {
-    token::Client::new(env, &lock.token).transfer(
-        &env.current_contract_address(),
-        to,
-        &lock.amount,
-    );
+fn money(env: &Env) -> token::Client<'_> {
+    token::Client::new(env, &env.storage().instance().get(&Key::Token).unwrap())
 }
 
-fn send_home(env: &Env, key: Key, mut lock: Lock, hash: BytesN<32>) {
+fn send(env: &Env, to: &Address, amount: i128) {
+    money(env).transfer(&env.current_contract_address(), to, &amount);
+}
+
+fn send_home(env: &Env, key: Key, mut lock: Lock, hash: BytesN<32>, extra: i128) {
     lock.state = State::Returned;
-    save(env, &key, &lock);
-    pay_out(env, &lock, &lock.payer);
+    keep(env, &key, &lock);
+    let amount = lock.amount + extra;
+    send(env, &lock.payer, amount);
     Returned {
         payee: lock.payee,
         hash,
         payer: lock.payer,
-        amount: lock.amount,
+        amount,
+        extra,
     }
     .publish(env);
 }

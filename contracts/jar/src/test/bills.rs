@@ -216,3 +216,29 @@ fn another_implementation_says_the_same() {
         );
     }
 }
+
+/// A bill for this hash, signed by a node with this key, on signet.
+pub fn sign(node: u8, hash: [u8; 32], msat: u64, made: u64, lasts: u64) -> String {
+    use bitcoin::{
+        hashes::{sha256, Hash},
+        secp256k1::{Secp256k1, SecretKey},
+    };
+    use lightning_invoice::{Currency, InvoiceBuilder};
+    let (curve, key) = (
+        Secp256k1::new(),
+        SecretKey::from_slice(&[node; 32]).unwrap(),
+    );
+    let mut b = InvoiceBuilder::new(Currency::Signet)
+        .description("Two flat whites".to_string())
+        .payment_hash(sha256::Hash::from_byte_array(hash))
+        .duration_since_epoch(core::time::Duration::from_secs(made))
+        .min_final_cltv_expiry_delta(18)
+        .payment_secret(lightning_types::payment::PaymentSecret([5; 32]))
+        .expiry_time(core::time::Duration::from_secs(lasts));
+    if msat > 0 {
+        b = b.amount_milli_satoshis(msat);
+    }
+    b.build_signed(|m| curve.sign_ecdsa_recoverable(m, &key))
+        .unwrap()
+        .to_string()
+}
