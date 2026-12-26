@@ -9,6 +9,6 @@ WORKDIR /leyden
 COPY . .
 RUN pnpm install --frozen-lockfile
 # The same place that the judge's script uses, so nothing is compiled twice.
-ENV CARGO_TARGET_DIR=/leyden/contracts/target
+ENV CARGO_TARGET_DIR=/leyden/contracts/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 RUN for c in jar allowance tab price quantum; do (cd contracts/$c && cargo test --locked --no-run) || exit 1; done
 ENTRYPOINT ["node", "scripts/judge.mjs"]

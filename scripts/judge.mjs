@@ -11,9 +11,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const offline = process.argv.includes('--offline');
 /** One place for what the five contracts have in common, so that it is compiled once and not five times. */
 const target = join(root, 'contracts', 'target');
+/** Data for a debugger would take several gigabytes, and nobody opens one here. The sandbox has the same settings. */
+const small = { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0' };
 const rows = [];
 const run = (line, { quiet = false, cwd = root } = {}) => {
-  const r = spawnSync(line, { cwd, shell: true, encoding: 'utf8', maxBuffer: 1 << 28, stdio: quiet ? 'pipe' : 'inherit', env: { ...process.env, CI: 'true', NO_COLOR: '1', CARGO_TARGET_DIR: target } });
+  const r = spawnSync(line, { cwd, shell: true, encoding: 'utf8', maxBuffer: 1 << 28, stdio: quiet ? 'pipe' : 'inherit', env: { ...process.env, CI: 'true', NO_COLOR: '1', CARGO_TARGET_DIR: target, ...small } });
   return { ok: r.status === 0, text: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 };
 
