@@ -20,6 +20,9 @@ export const config = {
   },
 } as const;
 
+/** Whether we can pay for visitors at all: without a contract on that network, no page offers it. */
+export const hasReal = config.real.jar !== '';
+
 export const provider = new ProviderClient(config.api);
 
 export const txLink = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;

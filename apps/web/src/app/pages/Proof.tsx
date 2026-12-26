@@ -3,7 +3,7 @@ import { Account, Contract, rpc, TransactionBuilder, type xdr } from '@stellar/s
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { config, contractLink, provider } from '../../lib/config';
+import { config, contractLink, hasReal, provider } from '../../lib/config';
 import { jar } from '../../lib/jar';
 import { useLatest, useStatus } from '../../lib/live';
 import { marketPrice } from '../../lib/market';
@@ -73,7 +73,7 @@ export function ProofPage() {
       <header className="head">
         <h1>Check it yourself</h1>
         <p>
-          Three stops. Each one asks the real network while you watch.{' '}
+          {hasReal ? 'Four' : 'Three'} stops. Each one asks the real network while you watch.{' '}
           <Link className="link" to="/app/provider">
             See the provider at work
           </Link>
@@ -103,9 +103,22 @@ export function ProofPage() {
           </Link>
         </div>
       </section>
+      {hasReal && (
+        <section className="card stop">
+          <h2>
+            <span className="num">3</span> Get real bitcoin from us
+          </h2>
+          <p>Bring an invoice from your own Lightning wallet. We put real dollars into the same contract on the main network, and your wallet gets real bitcoin.</p>
+          <div className="row">
+            <Link className="btn" to="/app/real">
+              Bring an invoice
+            </Link>
+          </div>
+        </section>
+      )}
       <section className="card stop">
         <h2>
-          <span className="num">3</span> Read and run the code
+          <span className="num">{hasReal ? 4 : 3}</span> Read and run the code
         </h2>
         <p>The contract has no owner, no fee and no way to change its code. The tests cover every way money can leave it.</p>
         <pre className="cmd" tabIndex={0}>

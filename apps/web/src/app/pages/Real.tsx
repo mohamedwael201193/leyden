@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Machine, type Moment } from '../../figures/Machine';
+import { hasReal } from '../../lib/config';
 import { dollars, sats, short } from '../../lib/format';
 import { stepOf } from '../../lib/live';
 import { reach } from '../../lib/reach';
-import { hasReal, real, realJar, useRealStatus } from '../../lib/real';
+import { real, realJar, useRealStatus } from '../../lib/real';
 import { Printer } from '../parts/Printer';
 import { useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';

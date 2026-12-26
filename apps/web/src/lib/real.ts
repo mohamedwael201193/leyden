@@ -1,7 +1,7 @@
 import { Jar, ProviderClient, type Status } from '@leyden/pay';
 import { useQuery } from '@tanstack/react-query';
 
-import { config } from './config';
+import { config, hasReal } from './config';
 
 const { network, api, jar } = config.real;
 const NET = {
@@ -10,8 +10,6 @@ const NET = {
   testnet: { rpc: config.rpc, passphrase: config.passphrase, usdc: config.usdc, explorer: 'testnet', invoices: 'signet' },
 }[network];
 
-/** Whether we can pay for visitors at all: without a contract on that network, no page offers it. */
-export const hasReal = jar !== '';
 export const real = {
   ...NET,
   money: network === 'mainnet' ? 'real' : 'test',

@@ -4,10 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { Machine, type Moment } from '../../figures/Machine';
-import { txLink } from '../../lib/config';
+import { hasReal, txLink } from '../../lib/config';
 import { dollars, sats, short } from '../../lib/format';
 import { stepOf, useStatus } from '../../lib/live';
-import { hasReal } from '../../lib/real';
 import { receiverSaysPaid } from '../../lib/shop';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Bill } from '../parts/Bill';
