@@ -12,6 +12,7 @@ Before each release, AI reviewers that had no part in writing the code tried to 
 | A stranger signs a copy of the shop's bill with the same hash and pays that one first | The receipt of the real bill was hidden, and the next payer could pay for nothing | A receipt is kept for the hash together with the node that signed | `a_forged_bill_with_the_same_hash_touches_nothing` in [jar](../contracts/jar/src/test.rs) |
 | The key of an allowance throws the owner's dollars into the jar without a bill | The limit of a day, lost for ever and to nobody's gain | The allowance lets a transfer through only under the very signature that also pays a bill | `the_dollars_of_a_bill_move_only_under_the_same_signature` in [allowance](../contracts/allowance/src/test.rs) |
 | **Tab, found before it was released.** The payer is the shop, too. It holds the Lightning payment back, says "hurry", takes the dollars after an hour, and then takes the bitcoin | The whole last purchase, out of the provider's pocket | `close` keeps the last purchase in the contract for two days while its secret is not known | `a_shop_that_holds_the_payment_back_gains_nothing` in [tab](../contracts/tab/src/test.rs) |
+| The tab said in its event that the rest went back, also when the payer's account did not take it | No money. A program that reads the events would have counted wrong | Version 1.0.1 says what went back and what still waits | `an_account_that_takes_no_dollars_cannot_stop_the_provider` in [tab](../contracts/tab/src/test.rs) |
 
 ## In the programs around them
 
@@ -25,9 +26,21 @@ Before each release, AI reviewers that had no part in writing the code tried to 
 | Twelve large bonds pushed every other provider out of the comparison | No honest price for the payer | Four of the twelve places are given by chance | `twelve large bonds cannot hide everybody else` in [pay](../packages/pay/test/market.test.ts) |
 | Web addresses and texts of strangers reached the network around the agent, and the agent itself | A stranger's words read as an instruction | Only public web addresses, and every stranger's word is cut short and marked as one | `no address leads into the network around the program` in [agent](../packages/agent/test/wallet.test.ts) |
 | The library took a signature that the ledger could refuse | A provider could have paid for a voucher that it cannot cash | The library is as strict as the ledger | `a signature is good for its own words and for nothing else` in [pay](../packages/pay/test/tab.test.ts) |
+| A gateway in front of the provider answered "502" after the shop was paid. The library took that for "nothing was paid" | Every later purchase from that tab was refused, and an AI agent could have bought the same thing twice | Only the provider's own "no" counts as one. After anything else the library asks what really happened | `a gateway that fails after the shop was paid neither blocks the tab nor says that nothing was paid` in [provider](../apps/provider/test/tabs.test.ts) |
+| Whoever reloaded the page while dollars were in the jar saw an empty page, and nobody sent the dollars home | They waited in the contract until the visitor found a button | The payment goes on after a reload, and a bar on every page shows dollars in the jar. They go home by themselves, also when the browser is closed: the provider sends back what nobody has promised to pay | `whoever walks away from a silent provider gets the dollars back on any page` in [the browser tests](../apps/web/e2e/stranger.e2e.ts), `the payer's app has the first chance, then the dollars go home once` in [provider](../apps/provider/test/keeper.test.ts) |
+
+## In what we said
+
+A reviewer who did not know the project went through every sentence. These were not true, and are corrected:
+
+- The site said that a stolen allowance costs one day's limit "and never more". The limit starts again each day until the key is taken away.
+- "67 of 67 claims hold" did not mention the checks that could not be made. Now they are counted and named.
+- The README said that the check in your browser never asks our server. It never asks our provider, but the site passes on the answers of two services that do not answer browsers.
+- "1,398 web services" were 1,398 addresses at 170 hosts.
+- The fee was "1%" everywhere. On a purchase of one cent from a tab it is about 10%, because it is never less than 2 sats.
 
 ## What nobody has looked at yet
 
-- The tab, the price guard and the second key are younger than the rest. They were reviewed once while they were made, and the last review of them could not be finished.
+- The tab, the price guard and the second key are younger than the rest. They were reviewed while they were made and read once more by an outsider at the end. A deeper attack on them was begun and not finished.
 - Nobody has tried them with real money.
 - What we know and have not solved is in [Known limits](../SECURITY.md#known-limits).
