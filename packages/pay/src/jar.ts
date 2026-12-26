@@ -4,7 +4,7 @@ import { hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { readAllowance } from "./allowance.ts";
 import type { AllowanceKey, AllowanceState } from "./allowance.ts";
 import { toHex } from "./hex.ts";
-import { LedgerError, prepareCall, readContractError, sendAndWait } from "./ledger.ts";
+import { LedgerError, patiently, prepareCall, readContractError, sendAndWait } from "./ledger.ts";
 import type { CallShape, SignAuth } from "./ledger.ts";
 import { MAX_PERCENT } from "./quote.ts";
 import type { Quote } from "./schemas.ts";
@@ -191,7 +191,7 @@ export class Jar {
 
   /** The ledger's own clock, so that a wrong clock on the phone changes nothing. */
   async now(): Promise<number> {
-    return Number((await this.server.getLatestLedger()).closeTime);
+    return Number((await patiently(() => this.server.getLatestLedger())).closeTime);
   }
 
   /**
@@ -289,7 +289,7 @@ export class Jar {
       .addOperation(new Contract(contract).call(name, ...args))
       .setTimeout(60)
       .build();
-    const seen = await this.server.simulateTransaction(tx);
+    const seen = await patiently(() => this.server.simulateTransaction(tx));
     if (rpc.Api.isSimulationError(seen)) throw readContractError(seen.error);
     if (!seen.result) throw new LedgerError("unknown", "The network gave no answer.");
     return scValToNative(seen.result.retval) as unknown;
@@ -303,7 +303,7 @@ export class Jar {
 
   async #account(address: string): Promise<Account> {
     try {
-      return await this.server.getAccount(address);
+      return await patiently(() => this.server.getAccount(address));
     } catch (e) {
       if (e instanceof Error && /not found/i.test(e.message)) {
         throw new LedgerError("no_account", "This Stellar account does not exist yet.");

@@ -207,6 +207,24 @@ export interface CallPlan {
 /** Signs one permission for a contract account, for example with a passkey. Base64 XDR in, base64 XDR out. */
 export type SignAuth = (entry: string) => Promise<string>;
 
+/** What a public server says when it is busy for a moment: its queue is full, or too many ask at once. */
+const isBusy = (e: unknown): boolean => {
+  const { code, message, response } = (typeof e === "object" && e !== null ? e : {}) as { code?: unknown; message?: unknown; response?: { status?: number } };
+  return code === -32004 || [429, 502, 503, 504].includes(response?.status ?? 0) || (typeof message === "string" && /queue full|too many requests/i.test(message));
+};
+
+/** Asks again when a server is only busy. Not for anything that changes the ledger. */
+export async function patiently<T>(ask: () => Promise<T>, tries = 5): Promise<T> {
+  for (let n = 1; ; n++) {
+    try {
+      return await ask();
+    } catch (e) {
+      if (n === tries || !isBusy(e)) throw e;
+      await pause(300 * 2 ** n * (0.5 + Math.random()));
+    }
+  }
+}
+
 /** Simulates one contract call and returns the transaction, complete except for the signature. */
 export async function prepareCall(server: rpc.Server, plan: CallPlan): Promise<Transaction> {
   const sequence = plan.source.sequenceNumber();
@@ -219,7 +237,7 @@ export async function prepareCall(server: rpc.Server, plan: CallPlan): Promise<T
       .addOperation(operation)
       .build();
   const simulate = async (tx: Transaction) => {
-    const seen = await server.simulateTransaction(tx);
+    const seen = await patiently(() => server.simulateTransaction(tx));
     if (rpc.Api.isSimulationError(seen)) throw readContractError(seen.error, errorsIn(seen.events));
     return seen;
   };

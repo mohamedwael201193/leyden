@@ -1,6 +1,6 @@
 import { Contract, xdr } from "@stellar/stellar-sdk";
 import { expect, test } from "vitest";
-import { accountArg, amountArg, checkPermission, errorsIn, intoTheJar, readContractError } from "../src/index.ts";
+import { accountArg, amountArg, checkPermission, errorsIn, intoTheJar, patiently, readContractError } from "../src/index.ts";
 
 const JAR = new Contract("CAOQNMXES6T6AZJ7WZRT3IIPFR7QQDLBL2HRZVK22CKVE77NWKJRLN4E");
 const TOKEN = new Contract("CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
@@ -78,4 +78,14 @@ test("a refusal of an allowance says why, and not only that the permission is mi
   expect(readContractError("HostError: Error(Auth, InvalidAction)", [3002]).code).toBe("refused");
   // An error of the called contract itself is not mixed up with one from an account.
   expect(readContractError("HostError: Error(Contract, #3)", [66]).code).toBe("hash_used");
+});
+
+test("a server that is busy for a moment is asked again, and a real refusal is not", async () => {
+  let asked = 0;
+  const busy = { code: -32004, message: "preflight queue full; retry later" };
+  const answer = await patiently(() => (++asked < 3 ? Promise.reject(Object.assign(new Error(), busy)) : Promise.resolve("here")));
+  expect([answer, asked]).toEqual(["here", 3]);
+  asked = 0;
+  await expect(patiently(() => (asked++, Promise.reject(new Error("no such contract"))))).rejects.toThrow(/no such/);
+  expect(asked).toBe(1);
 });

@@ -370,8 +370,11 @@ async function refund(): Promise<void> {
 }
 
 async function pay(): Promise<void> {
-  // One that was stopped half way comes first.
-  await settle(true);
+  // One that was stopped half way is brought to its end, and nothing new begins with it.
+  if (kept.open) {
+    await settle(true);
+    return;
+  }
   await open();
   await readyDollars();
   const invoice = await realInvoice();
