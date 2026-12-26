@@ -5,7 +5,7 @@ use soroban_sdk::{
     auth::CustomAccountInterface,
     contract, contractimpl,
     crypto::Hash,
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, Events, Ledger},
     token::{StellarAssetClient, TokenClient},
     vec,
     xdr::{
@@ -13,7 +13,7 @@ use soroban_sdk::{
         ScVec, SorobanAddressCredentials, SorobanAuthorizationEntry, SorobanAuthorizedFunction,
         SorobanAuthorizedInvocation, SorobanCredentials, WriteXdr,
     },
-    IntoVal, Symbol,
+    Event, IntoVal, Symbol,
 };
 use std::string::{String as Text, ToString};
 
@@ -406,9 +406,58 @@ fn terms_that_make_no_sense_are_refused_and_an_allowance_can_be_taken_away() {
         w.us.try_uninstall(&w.rule, &w.account),
         Err(Ok(Error::NotFound))
     );
-    // Only the account itself can give one or take it away.
+}
+
+#[test]
+fn only_the_account_itself_gives_asks_and_takes_away() {
+    let w = world();
+    w.install(&w.terms());
+    let context = Context::Contract(ContractContext {
+        contract: w.jar.address.clone(),
+        fn_name: symbol_short!("pay"),
+        args: w.pay_args(&w.account, DOLLAR, &bill(9, 1, 2_000_000), 250),
+    });
     w.env.mock_auths(&[]);
-    assert!(w.us.try_install(&t, &w.rule, &w.account).is_err());
+    // Anybody else could use up the limit, end the allowance or give one in the account's name.
+    assert!(w
+        .us
+        .try_enforce(&context, &w.signers, &w.rule, &w.account)
+        .is_err());
+    assert!(w.us.try_uninstall(&w.rule, &w.account).is_err());
+    let second = ContextRule {
+        id: 2,
+        ..w.rule.clone()
+    };
+    assert!(w.us.try_install(&w.terms(), &second, &w.account).is_err());
+    assert_eq!(w.us.left(&w.account, &1), 5 * DOLLAR);
+}
+
+#[test]
+fn the_dollars_of_a_bill_are_the_jars_own_and_the_ledger_shows_what_is_left() {
+    let w = world();
+    w.install(&w.terms());
+    let text = bill(9, 1, 2_000_000);
+    let read = w.us_read(&text);
+    w.pay(DOLLAR, &text).unwrap();
+    let shown = Spent {
+        account: w.account.clone(),
+        hash: read.hash,
+        rule: 1,
+        node: read.node,
+        amount: DOLLAR,
+        left: 4 * DOLLAR,
+    };
+    assert_eq!(
+        w.env.events().all().filter_by_contract(&w.us.address),
+        std::vec![shown.to_xdr(&w.env, &w.us.address)]
+    );
+    // The same amount of something else is not what the bill is paid with.
+    let other = w
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&w.env))
+        .address();
+    let args = (w.account.clone(), w.jar.address.clone(), DOLLAR).into_val(&w.env);
+    assert_eq!(w.ask(&other, "transfer", args), Err(Error::OnlyBills));
 }
 
 // --- with the real jar, and an account that is asked for its permission by the ledger itself

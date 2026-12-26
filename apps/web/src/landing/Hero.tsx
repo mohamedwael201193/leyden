@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import type { JarScene } from '../jar/scene';
 import { hasReal } from '../lib/config';
 import { Rise } from '../ui/Rise';
+import { LiveProof } from './LiveProof';
 
 /** The code on the card machine is real: it opens the demo shop on this site. */
 function realCode(url: string) {
@@ -77,6 +78,7 @@ export function Hero() {
             </>
           )}
         </p>
+        <LiveProof />
       </div>
     </section>
   );

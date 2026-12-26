@@ -1024,6 +1024,91 @@
   font-size: 16px;
   line-height: 1.45;
 }
+/* What the page has checked while it opened */
+.live {
+  list-style: none;
+  margin: 26px 0 0;
+  padding: 6px 18px;
+  width: fit-content;
+  max-width: 460px;
+  border-radius: 20px;
+  background: #fff;
+  animation: live-in 0.5s ease-out both;
+}
+@keyframes live-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.live li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 12px 0;
+}
+.live li + li {
+  border-top: 1px solid var(--line);
+}
+.live svg {
+  margin-top: 1px;
+  color: var(--ok);
+}
+.live a {
+  display: block;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.live a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 2px;
+}
+.live b,
+.live span {
+  display: block;
+}
+.live span {
+  color: var(--grey);
+}
+@media (max-width: 1000px) {
+  /* At the lower edge of the first screen, below the jar. */
+  .hero .hero__copy {
+    position: static;
+  }
+  .hero .hero__copy > * {
+    position: relative;
+    z-index: 1;
+  }
+  .hero .hero__copy > .live {
+    position: absolute;
+    right: 20px;
+    bottom: 14px;
+    left: 20px;
+    width: auto;
+    max-width: 520px;
+    margin: 0;
+    padding: 0 16px;
+  }
+  .live li {
+    padding: 9px 0;
+  }
+  .live a {
+    font-size: 15px;
+  }
+  /* The jar needs the room. The second one waits a little further down, where the bill is. */
+  .live li + li {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live {
+    animation: none;
+  }
+}
 .who__top p {
   margin-top: 16px;
   max-width: 40ch;

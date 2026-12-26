@@ -17,6 +17,7 @@
     "demo": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/e2e-testnet.ts",
     "demo:receive": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/receive-testnet.ts",
     "demo:allowance": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/allowance-testnet.ts",
+    "demo:attacks": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/attacks-testnet.ts",
     "judge": "node scripts/judge.mjs",
     "mainnet:proof": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/mainnet.ts"
   }

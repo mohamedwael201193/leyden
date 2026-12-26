@@ -5,56 +5,90 @@
   "contracts": [
     {
       "name": "the jar",
-      "address": "CAZ6RQF3TOIYS25I2ZYZZOGWVFCAWOJMDY44KCFLMQK2774IBF6MGK6O",
-      "code": "e9cfdacdf07643bdc2b310dc0a826c19de39411bfb71af844d0af52fa93946c1",
-      "release": "https://github.com/mohamedwael201193/leyden/releases/download/jar-v2.0.0_contracts_jar_jar_pkg2.0.0_cli30.1.0/jar_v2.0.0.wasm"
+      "address": "CAWO4MCPBKCAT5A36EIZLIGHKCR3DGFIHS5ZVH5LFBFQXJPXA7DKUKKP",
+      "code": "8ec4a913d827e542086c3e0d6464c2a431479473398b361a3d835af2908c8f8b",
+      "release": "https://github.com/mohamedwael201193/leyden/releases/download/jar-v2.1.0_contracts_jar_jar_pkg2.1.0_cli30.1.0/jar_v2.1.0.wasm"
     },
     {
       "name": "the allowance",
-      "address": "CBHFAQG6NUVJVRQC72A6QIK4L4QLLP7QD3MBGTTWGGDKPRMGYPSMCD7Z",
-      "code": "defe596fd4f2ee647719c7e688119c367be137d1d688175b0ef61169045cbaf1",
-      "release": "https://github.com/mohamedwael201193/leyden/releases/download/allowance-v1.0.0_contracts_allowance_allowance_pkg1.0.0_cli30.1.0/allowance_v1.0.0.wasm"
+      "address": "CCT6XQFLCFDBNRK7TOEMOKSOJYUCXMBWAMMDWJ5F7PZTXIQCWCEQ6ZTU",
+      "code": "25a9442a1fe2ac8a05b328053cecfe4c57136363e0f35f4bac4b51bfe73b48ac",
+      "release": "https://github.com/mohamedwael201193/leyden/releases/download/allowance-v1.1.0_contracts_allowance_allowance_pkg1.1.0_cli30.1.0/allowance_v1.1.0.wasm"
     }
   ],
   "payments": [
     {
       "what": "Paid a Lightning address that belongs to somebody else, through a provider that has no Lightning node",
       "ends": "paid",
-      "usdc": "0.8080385",
+      "usdc": "0.8079433",
       "steps": [
-        ["pay", "da9a69bf5e87ce63393a909e7917728f34ba823a1be2888ed0b7ad3706607aa1"],
-        ["accept", "ac7cb79b8ccf52f2f10f37bc9731cb40581bfdf939ae80156e6730d0b27a994f"],
-        ["claim", "46bbc6b43e712c148d0a3be709d95caec572a13d337485af4b3dd4f28b25547f"]
-      ]
+        [
+          "pay",
+          "6b8d13e114eb74f9109cfede907dc7adaee85cac8160f95935cb6661d62a5ea7"
+        ],
+        [
+          "accept",
+          "72528ba5388fd16bd1a4c97e158793e4ff0ae6461baa3974dbee5fd27a39086f"
+        ],
+        [
+          "claim",
+          "959edb4ddd5752913ccc04fd523c9046e07cb325fe4703ff15208b63adc7dfe1"
+        ]
+      ],
+      "lightning": "https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/5f0671a6f09998a247423684939c438bf1f0e8582d24325bcd9093239d8ee39c"
     },
     {
       "what": "Paid a shop with a public Lightning wallet",
       "ends": "paid",
-      "usdc": "1.5147040",
+      "usdc": "1.5145704",
       "steps": [
-        ["pay", "9049c7cf21e3c81c9abb58985797dace41abf1b9cf05fd059fb0a9fd13b10919"],
-        ["accept", "49f90071e6ee2235ecd55ad5b75a6a85b5c877b1beb1bcce5db47259d0c79e4b"],
-        ["claim", "0eeb68988ed815b1537f5cc7c61c9d0d1c749b65acb2f9679a57e695cf241574"]
+        [
+          "pay",
+          "4b755e45ab8c3c10f093564e651bcc2f8c773843677175c1f58ac271d43ff896"
+        ],
+        [
+          "accept",
+          "43c2ce8a936d6b19f8387f667066a7a5960052ce2cdcddcd64c87073636ed7f4"
+        ],
+        [
+          "claim",
+          "ade60a459d0607f5180668244567cc22092a1e318e64475ee98521b3645dc6df"
+        ]
       ]
     },
     {
       "what": "A key with an allowance of $1.50 a day paid $1 from an account that it does not own",
       "ends": "paid",
       "allowance": true,
-      "usdc": "1.0099126",
+      "usdc": "1.0102501",
       "steps": [
-        ["pay", "5724fef80d5ed6cf6802e548aea2df091825f016eec457a565073bacc0cf995f"],
-        ["accept", "c27d3b639136a450a954a18bb8ce43b04380774d4f297df4ce4c8cf0a07e0fca"],
-        ["claim", "484a2eb13de236d8db0d7e5702f353c32e488c91e0f7a366d2ff90c4014326a3"]
+        [
+          "pay",
+          "86f3cce1d4c4198697501a2773572054dee09b0954cc68086351ad34eb7b2ae6"
+        ],
+        [
+          "accept",
+          "0f88d44ccd5be89754b9dbef1e6e7c4ee36183662de28f24b5f5911b205810bf"
+        ],
+        [
+          "claim",
+          "a52e4d921349ce9dea75e4c18687eec5f3cac6ea3c65a546c1d5ee6cd442fd0e"
+        ]
       ]
     },
     {
       "what": "The provider stayed silent, so the payer took the dollars back",
       "ends": "returned",
-      "usdc": "0.5048102",
+      "usdc": "0.5045275",
       "steps": [
-        ["pay", "95daa716edade1b68e96c3d32117f5d5b0e2fbfdadc6bead9df8dfa9b3debfa6"],
-        ["refund", "56301589ac0d0fa9b4a16739ab02312669a660431548a2f8708f9e7525e64bb2"]
+        [
+          "pay",
+          "a3201b8a10ad348b477182802f8773b6532156d96c70723f0b9aeb258d4e265f"
+        ],
+        [
+          "refund",
+          "c9b1f7e6ecdd512167fcbe9010dc24bd18d0570918ce0702221c5a826d51a4a1"
+        ]
       ]
     },
     {
@@ -62,10 +96,48 @@
       "ends": "paid",
       "usdc": "1.0000000",
       "steps": [
-        ["hold", "d8131d36a0a0cdf60e59fee538dedfd8856712f71ed20d2d1ca23898231439f4"],
-        ["claim", "2bd3f82e0be5a4fd382e18b8d764d618a635bba0249654863cece2e0572dcba8"]
+        [
+          "hold",
+          "cd00f358a88f5dbd9c7445409b0b70db6ce77106f83ea512c94e4cfda8ac7547"
+        ],
+        [
+          "claim",
+          "8e6e16cbeda5faffdadf07526459101bf35de0a3ad753a3084b71c9ad2548038"
+        ]
       ],
-      "lightning": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b071-f85d-71c8-b75d-701914bf2501"
+      "lightning": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b0cf-ce2f-7c4b-95aa-9d575dfb4f7e"
+    }
+  ],
+  "thefts": [
+    {
+      "what": "One letter of the shop's bill is another",
+      "call": "pay",
+      "error": 41,
+      "tx": "722995131ea0c31fe3428d4377231d1ca36088701938deee3c80fea7e70b1321"
+    },
+    {
+      "what": "A tenth more than the market price",
+      "call": "pay",
+      "error": 26,
+      "tx": "55a41a76136a6a7af3704eb5ab7b333eba70b7f71ed1c7abff0329bb91cbbe45"
+    },
+    {
+      "what": "A guess in place of the shop's secret",
+      "call": "claim",
+      "error": 6,
+      "tx": "e7b5c24efd5a97dcbf8939ed51f759ba2b7fc79237accd83c66af70e92e6458f"
+    },
+    {
+      "what": "The secret of a finished payment, once more",
+      "call": "claim",
+      "error": 5,
+      "tx": "6079d2dc35e0a25089b6ea97d5e9add03f7c3f491d33db3113b5d557c8f4224c"
+    },
+    {
+      "what": "The dollars of a finished payment, back to the payer",
+      "call": "refund",
+      "error": 5,
+      "tx": "c1d6c3068a87db05742d1d4fcc12f337af0624919b10f36d3dfd34def25a2a24"
     }
   ]
 }

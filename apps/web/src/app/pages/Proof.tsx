@@ -3,7 +3,7 @@ import { Account, Contract, rpc, TransactionBuilder, type xdr } from '@stellar/s
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { config, contractLink, hasReal, provider } from '../../lib/config';
+import { config, contractLink, hasReal, provider, txLink } from '../../lib/config';
 import { jar } from '../../lib/jar';
 import { useLatest, useStatus } from '../../lib/live';
 import { marketPrice } from '../../lib/market';
@@ -44,7 +44,16 @@ const oneLetter = (bill: string) => {
   return bill.slice(0, at) + (bill[at] === 'q' ? 'p' : 'q') + bill.slice(at + 1);
 };
 
-type Try = { title: string; text: string; run: () => Promise<{ stopped: boolean; answer: string }> };
+type Try = { title: string; text: string; /** The same theft, sent for real once. */ sent: string; run: () => Promise<{ stopped: boolean; answer: string }> };
+
+/** Five calls that went out although they could not work (`pnpm demo:attacks`). The ledger keeps them, and `pnpm verify` checks them. */
+const SENT = {
+  letter: '722995131ea0c31fe3428d4377231d1ca36088701938deee3c80fea7e70b1321',
+  price: '55a41a76136a6a7af3704eb5ab7b333eba70b7f71ed1c7abff0329bb91cbbe45',
+  guess: 'e7b5c24efd5a97dcbf8939ed51f759ba2b7fc79237accd83c66af70e92e6458f',
+  again: '6079d2dc35e0a25089b6ea97d5e9add03f7c3f491d33db3113b5d557c8f4224c',
+  refund: 'c1d6c3068a87db05742d1d4fcc12f337af0624919b10f36d3dfd34def25a2a24',
+};
 
 export function ProofPage() {
   const latest = useLatest(20).data;
@@ -56,15 +65,15 @@ export function ProofPage() {
   const tries: Try[] = [
     ...(us
       ? [
-          { title: 'Change one letter of the shop’s bill', text: 'A thief on the way changes the bill, so that the money goes somewhere else. The contract reads the bill itself.', run: () => pay(us, oneLetter, 1.01) },
-          { title: 'Charge a tenth too much', text: 'The contract knows what the shop gets, and asks a price oracle on Stellar what that is worth.', run: () => pay(us, (b) => b, 1.1) },
+          { title: 'Change one letter of the shop’s bill', text: 'A thief on the way changes the bill, so that the money goes somewhere else. The contract reads the bill itself.', sent: SENT.letter, run: () => pay(us, oneLetter, 1.01) },
+          { title: 'Charge a tenth too much', text: 'The contract knows what the shop gets, and asks a price oracle on Stellar what that is worth.', sent: SENT.price, run: () => pay(us, (b) => b, 1.1) },
         ]
       : []),
     ...(done && secret
       ? [
-          { title: 'Open the jar with a guess', text: 'Your browser makes a random secret and offers it for a real payment.', run: async () => attempt('claim', accountArg(await whose()), hashArg(hex(crypto.getRandomValues(new Uint8Array(32))))) },
-          { title: 'Use an old secret again', text: 'The secret of a finished payment is public. Try to collect twice.', run: async () => attempt('claim', accountArg(await whose()), hashArg(secret)) },
-          { title: 'Refund a finished payment', text: 'The shop has its money. Try to pull the dollars back anyway.', run: async () => attempt('refund', hashArg(done.hash), accountArg(await whose())) },
+          { title: 'Open the jar with a guess', text: 'Your browser makes a random secret and offers it for a real payment.', sent: SENT.guess, run: async () => attempt('claim', accountArg(await whose()), hashArg(hex(crypto.getRandomValues(new Uint8Array(32))))) },
+          { title: 'Use an old secret again', text: 'The secret of a finished payment is public. Try to collect twice.', sent: SENT.again, run: async () => attempt('claim', accountArg(await whose()), hashArg(secret)) },
+          { title: 'Refund a finished payment', text: 'The shop has its money. Try to pull the dollars back anyway.', sent: SENT.refund, run: async () => attempt('refund', hashArg(done.hash), accountArg(await whose())) },
         ]
       : []),
   ];
@@ -140,7 +149,7 @@ export function ProofPage() {
   );
 }
 
-function Cheat({ title, text, run }: Try) {
+function Cheat({ title, text, sent, run }: Try) {
   const [state, setState] = useState<'idle' | 'busy' | { stopped: boolean; answer: string }>('idle');
   const go = async () => {
     setState('busy');
@@ -154,7 +163,12 @@ function Cheat({ title, text, run }: Try) {
     <div className="try">
       <div>
         <h3>{title}</h3>
-        <p>{text}</p>
+        <p>
+          {text}{' '}
+          <a className="link" href={txLink(sent)} target="_blank" rel="noreferrer">
+            Sent for real, and failed
+          </a>
+        </p>
       </div>
       <button type="button" className="btn btn--line btn--sm" disabled={state === 'busy'} onClick={() => void go()}>
         {state === 'busy' ? 'Trying' : typeof state === 'object' ? 'Try again' : 'Try it'}

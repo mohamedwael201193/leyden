@@ -1,7 +1,7 @@
 // Checks every claim in docs/evidence.json against the public networks. It never asks our provider, signs
 // nothing and spends nothing. Run it with `pnpm verify` from the root of the repository.
-import { decodeInvoice, Jar } from "@leyden/pay";
-import { Networks, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { decodeInvoice, errorsIn, Jar } from "@leyden/pay";
+import { Networks, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
@@ -24,6 +24,8 @@ const Evidence = z.object({
       allowance: z.boolean().optional(),
     }),
   ),
+  /** Calls that were sent although they could not work, and the number of the error with which the contract refused them. */
+  thefts: z.array(z.object({ what: z.string(), call: z.string(), error: z.number().int(), tx: z.string().regex(/^[0-9a-f]{64}$/) })),
 });
 const Operations = z.object({
   _embedded: z.object({
@@ -142,6 +144,13 @@ async function checkPayment(p: Payment): Promise<void> {
   }
 }
 
+/** The numbers of the contract errors that the ledger wrote down for a transaction. It keeps them for about a week. */
+async function errorsOf(tx: string): Promise<number[] | null> {
+  const seen = await jar.server.getTransaction(tx);
+  if (seen.status === rpc.Api.GetTransactionStatus.NOT_FOUND) return null;
+  return errorsIn(seen.diagnosticEventsXdr ?? []);
+}
+
 console.log("The contracts");
 for (const c of evidence.contracts) {
   const onChain = sha256(await jar.server.getContractWasmByContractId(c.address));
@@ -159,6 +168,14 @@ for (const p of evidence.payments) {
     console.log(`\n${p.what}`);
     check(false, `could not be checked: ${e instanceof Error ? e.message : String(e)}`);
   }
+}
+console.log("\nFive thefts that were sent for real");
+for (const t of evidence.thefts) {
+  const { ok, contract, name } = await readCall(t.tx);
+  check(!ok && contract === JAR && name === t.call, `${t.what.toLowerCase()}: ${name as string} ${short(t.tx)} is on the ledger, failed, and moved nothing`);
+  const errors = await errorsOf(t.tx);
+  if (errors === null || errors.length === 0) console.log("  skip  the public server no longer keeps the reason of this one");
+  else check(errors.includes(t.error), `the contract's own reason: error ${String(t.error)}`);
 }
 console.log(`\n${String(good)} checks passed, ${String(wrong)} failed`);
 process.exitCode = wrong > 0 ? 1 : 0;
