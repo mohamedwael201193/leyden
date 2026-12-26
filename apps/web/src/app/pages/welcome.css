@@ -111,8 +111,13 @@
 .welcome__do .btn--line:not(.welcome__doors .btn) {
   margin-top: 22px;
 }
-.welcome__pick {
+.welcome__do .welcome__pick {
+  justify-items: stretch;
+  width: min(100%, 480px);
   text-align: left;
+}
+.welcome__pick h2 {
+  font-size: 30px;
 }
 .welcome__do .problem {
   margin-top: 18px;

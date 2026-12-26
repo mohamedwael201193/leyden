@@ -284,7 +284,7 @@ function Price({ flow }: { flow: Flow }) {
   const short_ = (wallet.balance?.usdc ?? 0) * 1e7 < Number(quote.stroops);
   const checks: [string, string][] = [
     ['Against the market', `${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'}, fee inside`],
-    ['Who compares it again', unchecked ? 'Nobody right now' : 'The contract'],
+    ...(unchecked ? [] : [['Who compares it again', 'The contract'] as [string, string]]),
     ['Who can ever get it', 'The provider or you'],
   ];
   return (
@@ -323,7 +323,7 @@ function Price({ flow }: { flow: Flow }) {
         </Note>
       )}
       <Note icon={Hourglass} name="Worst case:">
-        the provider promises and then stops. Then your dollars can come back after 48 hours, with a tenth on top from its bond.
+        the provider promises and then stops. Your dollars can wait for up to 48 hours. If it has not given them back by then, they come home with a tenth on top, from its bond.
       </Note>
       {!silent && <Market flow={flow} />}
       {short_ && <Problem text={`Your wallet has ${wallet.balance?.usdc?.toFixed(2) ?? '0.00'} test dollars, which is not enough.`} />}
