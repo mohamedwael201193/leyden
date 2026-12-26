@@ -23,8 +23,8 @@ import { LightNode } from "../src/light.ts";
 import { realClock } from "../src/tools.ts";
 
 /** The file that is on the test network too. GitHub's own build and a build on this computer are both exactly this one. */
-const CODE = "e9cfdacdf07643bdc2b310dc0a826c19de39411bfb71af844d0af52fa93946c1";
-const RELEASE = "https://github.com/mohamedwael201193/leyden/releases/download/jar-v2.0.0_contracts_jar_jar_pkg2.0.0_cli30.1.0/jar_v2.0.0.wasm";
+const CODE = "8ec4a913d827e542086c3e0d6464c2a431479473398b361a3d835af2908c8f8b";
+const RELEASE = "https://github.com/mohamedwael201193/leyden/releases/download/jar-v2.1.0_contracts_jar_jar_pkg2.1.0_cli30.1.0/jar_v2.1.0.wasm";
 /** The ledger names its price before anything is paid. Above these, nothing is sent. */
 const MOST = { upload: 50, create: 6 };
 /** One dollar keeps the place on the list, and the rest stands behind payments of up to two dollars. */

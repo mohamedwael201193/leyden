@@ -6,9 +6,9 @@ export const config = {
   rpc: import.meta.env.VITE_RPC_URL ?? 'https://soroban-testnet.stellar.org',
   horizon: 'https://horizon-testnet.stellar.org',
   passphrase: 'Test SDF Network ; September 2015',
-  jar: import.meta.env.VITE_JAR ?? 'CDTKEVYUKATYJP66POQ26G6MEKWHPP2OD3WY5X35NA5EVJWFZNBHBUS2',
+  jar: import.meta.env.VITE_JAR ?? 'CAWO4MCPBKCAT5A36EIZLIGHKCR3DGFIHS5ZVH5LFBFQXJPXA7DKUKKP',
   /** Keeps the limits of allowances. */
-  allowance: import.meta.env.VITE_ALLOWANCE ?? 'CCP2X2G65M3PJ7SSVVMA6ANCMOSRLSMPCAGZR36AEOFW5G6K6Q6VQ52Y',
+  allowance: import.meta.env.VITE_ALLOWANCE ?? 'CCT6XQFLCFDBNRK7TOEMOKSOJYUCXMBWAMMDWJ5F7PZTXIQCWCEQ6ZTU',
   usdc: import.meta.env.VITE_USDC ?? 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
   usdcIssuer: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
   repo: 'https://github.com/mohamedwael201193/leyden',

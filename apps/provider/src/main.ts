@@ -112,7 +112,15 @@ async function main(): Promise<void> {
   };
   stay();
   setInterval(stay, 12 * 3_600_000).unref();
-  if (house) setInterval(() => void house.sweep(), 60_000).unref();
+  if (house) {
+    // A database that does not answer for a moment must not end the program.
+    const sweep = (): void => {
+      house.sweep().catch((e: unknown) => {
+        log("the payments of the house could not be looked at", { reason: reasonOf(e) });
+      });
+    };
+    setInterval(sweep, 60_000).unref();
+  }
   await http.listen({ host: config.host, port: config.port });
   log("the provider is running", {
     port: config.port,
