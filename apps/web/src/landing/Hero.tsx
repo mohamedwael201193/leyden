@@ -46,6 +46,8 @@ export function Hero() {
         const [[{ JarScene: Scene }, dollars]] = await Promise.all([early ?? parts(), mark.decode(), sign.decode(), bitcoin.decode(), document.fonts.load('800 100px "Bricolage Grotesque Variable"')]);
         if (gone || !host.current || !canvas.current) return;
         scene = new Scene(host.current, canvas.current, { ground: '#ffd21f', code: realCode(`${location.origin}/app/shop?till=demo`), price: '$4.00', mark, sign, bitcoin, dollars, still: !!still, onBeat: setBeat });
+        await scene.ready();
+        if (gone) return;
         scene.start();
         setLive(true);
       } catch {

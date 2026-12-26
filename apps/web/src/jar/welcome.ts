@@ -55,6 +55,7 @@ export class WelcomeScene {
   constructor(private host: HTMLElement, canvas: HTMLCanvasElement, private options: WelcomeOptions) {
     const touch = matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: options.still });
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touch ? 1.5 : 2));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.02;
@@ -106,6 +107,11 @@ export class WelcomeScene {
     host.addEventListener('pointerleave', this.onLeave);
     host.addEventListener('click', this.onClick);
     this.resize();
+  }
+
+  /** The graphics card prepares everything beside the page. Without this, the page stands still for a second when the first picture is drawn. */
+  async ready() {
+    await this.renderer.compileAsync(this.scene, this.camera);
   }
 
   start() {

@@ -32,6 +32,8 @@ function useScene(press: () => void) {
         const [{ WelcomeScene: Scene }, falling] = await Promise.all([import('../../jar/welcome'), Dollars.load(), mark.decode(), document.fonts.load('800 100px "Bricolage Grotesque Variable"')]);
         if (gone || !host.current || !canvas.current) return;
         made = new Scene(host.current, canvas.current, { mark, dollars: falling, still, onPress: () => latest.current(), onSpots: setSpots });
+        await made.ready();
+        if (gone) return;
         made.start();
         setScene(made);
       } catch {
