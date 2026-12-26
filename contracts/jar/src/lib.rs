@@ -12,7 +12,8 @@
 //! 2. `accept`: a provider promises to pay the shop, and ties a tenth of the amount from its bond to that promise.
 //! 3. `claim`: the secret sends the dollars to the provider, and only there. The bill is paid, and `receipt` says so to
 //!    every other contract.
-//! 4. `give_back`: the provider could not pay the shop and returns the dollars at once.
+//! 4. `give_back`: the provider could not pay the shop and returns the dollars at once. If the payer's account does not
+//!    take them, `release` ends the promise all the same, and the dollars wait in the jar for the payer.
 //! 5. `refund`: time ran out, and anyone can send the dollars back to the payer. If a provider had promised, what it had
 //!    tied to the promise goes with them.
 //!
@@ -37,7 +38,7 @@ pub const MAX_ACCEPT: u64 = 3_600;
 pub const MAX_LOCK: u64 = 7 * 86_400;
 /// The part of a payment, in hundredths of a percent, that a provider loses to the payer when it breaks its promise.
 pub const STAKE: i128 = 1_000;
-/// The least that a new provider has to bring, one dollar, so that the list cannot be filled for nothing.
+/// One dollar. It stays in the jar for as long as a provider is on the list, so that nobody can fill the list for nothing.
 pub const LEAST_BOND: i128 = 10_000_000;
 /// A price older than this is no price.
 pub const FRESH: u64 = 900;
@@ -58,6 +59,8 @@ pub enum State {
     Paid = 2,
     /// The dollars went back to the payer.
     Returned = 3,
+    /// The provider has let go of the dollars, and they wait here for the payer. Anyone can send them with `refund`.
+    Owed = 4,
 }
 
 /// The part of a bill that the jar remembers.
@@ -105,6 +108,8 @@ pub struct Provider {
     pub tied: i128,
     /// Promises that it broke. Good deeds are not counted, because anybody can do those with a shop of their own.
     pub broken: u32,
+    /// Its place on the list. The last one moves into the place of a provider that leaves.
+    pub place: u32,
 }
 
 /// What the jar knows about a bill whose secret it has seen: the shop's own node has given it out, and on Lightning a node
@@ -137,7 +142,7 @@ enum Key {
     /// with somebody else's hash, and that must not touch the real one.
     Paid(BytesN<32>, BytesN<33>),
     Provider(Address),
-    /// All providers, by the order in which they came.
+    /// All providers, by their place on the list.
     At(u32),
     Count,
 }
@@ -184,6 +189,7 @@ pub enum Error {
     NotABillLock = 28,
 }
 
+/// Dollars for a bill, with what the contract has read in it.
 #[contractevent]
 pub struct Locked {
     #[topic]
@@ -194,6 +200,21 @@ pub struct Locked {
     pub amount: i128,
     pub accept_by: u64,
     pub refund_at: u64,
+    /// The shop's Lightning node, and what it gets.
+    pub node: BytesN<33>,
+    pub msat: u64,
+}
+
+/// Dollars of a provider for somebody who is paid over Lightning.
+#[contractevent]
+pub struct Held {
+    #[topic]
+    pub payee: Address,
+    #[topic]
+    pub hash: BytesN<32>,
+    pub payer: Address,
+    pub amount: i128,
+    pub until: u64,
 }
 
 #[contractevent]
@@ -226,6 +247,24 @@ pub struct Returned {
     pub amount: i128,
     /// What a broken promise cost the provider. It is part of what the payer got.
     pub extra: i128,
+}
+
+/// The provider let go of the dollars, and they wait in the jar for the payer.
+#[contractevent]
+pub struct Released {
+    #[topic]
+    pub payee: Address,
+    #[topic]
+    pub hash: BytesN<32>,
+    pub payer: Address,
+    pub amount: i128,
+    pub extra: i128,
+}
+
+#[contractevent]
+pub struct Left {
+    #[topic]
+    pub provider: Address,
 }
 
 #[contractevent]
@@ -426,19 +465,30 @@ impl Jar {
         Ok(())
     }
 
-    /// The provider could not pay the shop, so it returns the dollars without any wait. That is no broken promise.
+    /// The provider could not pay the shop, so it returns the dollars without any wait. Before `refund_at` that is no broken
+    /// promise, however long it took: a shop can hold a Lightning payment for hours, and the provider cannot help it.
     pub fn give_back(env: Env, hash: BytesN<32>, payer: Address) -> Result<(), Error> {
-        let (key, lock) = load(&env, &hash, &payer)?;
-        lock.payee.require_auth();
-        if lock.kind == Kind::Hold {
-            return Err(Error::NotABillLock);
+        let (key, lock, extra) = let_go(&env, &hash, &payer)?;
+        send_home(&env, key, lock, hash, extra);
+        Ok(())
+    }
+
+    /// The same without sending anything. A payer whose account cannot take dollars, by accident or on purpose, must not
+    /// be able to hold a provider to a promise that it wants to end. This call touches nothing of the payer's, so nothing
+    /// of the payer's can stop it. The dollars wait here, and `refund` sends them as soon as the account takes them.
+    pub fn release(env: Env, hash: BytesN<32>, payer: Address) -> Result<(), Error> {
+        let (key, mut lock, extra) = let_go(&env, &hash, &payer)?;
+        lock.state = State::Owed;
+        lock.amount += extra;
+        keep(&env, &key, &lock);
+        Released {
+            payee: lock.payee,
+            hash,
+            payer,
+            amount: lock.amount,
+            extra,
         }
-        match lock.state {
-            State::Waiting => {}
-            State::Accepted => settle(&env, &lock, true),
-            _ => return Err(Error::Closed),
-        }
-        send_home(&env, key, lock, hash, 0);
+        .publish(&env);
         Ok(())
     }
 
@@ -450,6 +500,7 @@ impl Jar {
         // Nobody can accept this one any more once somebody else has paid the bill.
         let over = matches!(&lock.kind, Kind::Bill(shop) if paid(&env, &hash, &shop.node));
         match lock.state {
+            State::Owed => {}
             State::Waiting if over || now >= lock.accept_by => {}
             State::Accepted if now >= lock.refund_at => {
                 extra = stake(lock.amount);
@@ -475,16 +526,18 @@ impl Jar {
             return Err(Error::BondTooSmall);
         }
         let mut p = store.get(&key).unwrap_or_else(|| {
-            let n: u32 = env.storage().instance().get(&Key::Count).unwrap_or(0);
-            keep(&env, &Key::At(n), &provider);
+            let n = count(&env);
             env.storage().instance().set(&Key::Count, &(n + 1));
             Provider {
                 url: url.clone(),
                 bond: 0,
                 tied: 0,
                 broken: 0,
+                place: n,
             }
         });
+        // Written each time, so that the place on the list lives as long as the provider.
+        keep(&env, &Key::At(p.place), &provider);
         p.url = url.clone();
         p.bond += bond;
         keep(&env, &key, &p);
@@ -500,7 +553,7 @@ impl Jar {
         Ok(())
     }
 
-    /// Takes a part of the bond out again, as long as it is not tied to a promise.
+    /// Takes a part of the bond out again, as long as it is not tied to a promise. A dollar stays until `leave`.
     pub fn unbond(env: Env, provider: Address, amount: i128) -> Result<(), Error> {
         provider.require_auth();
         let key = Key::Provider(provider.clone());
@@ -512,7 +565,7 @@ impl Jar {
         if amount <= 0 {
             return Err(Error::BadAmount);
         }
-        if amount > p.bond - p.tied {
+        if amount > p.bond - p.tied.max(LEAST_BOND) {
             return Err(Error::BondTooSmall);
         }
         p.bond -= amount;
@@ -527,7 +580,34 @@ impl Jar {
         Ok(())
     }
 
-    /// Pays two months of storage for the contract and its code. Anybody can call it, and a provider does.
+    /// Takes the provider off the list and gives it the whole bond. It must have no open promise.
+    pub fn leave(env: Env, provider: Address) -> Result<(), Error> {
+        provider.require_auth();
+        let store = env.storage().persistent();
+        let key = Key::Provider(provider.clone());
+        let p: Provider = store.get(&key).ok_or(Error::NotFound)?;
+        if p.tied > 0 {
+            return Err(Error::BondTooSmall);
+        }
+        let last = count(&env) - 1;
+        if p.place != last {
+            let who: Address = store.get(&Key::At(last)).unwrap();
+            let mut moved = self::provider(&env, &who).unwrap();
+            moved.place = p.place;
+            keep(&env, &Key::At(p.place), &who);
+            keep(&env, &Key::Provider(who), &moved);
+        }
+        store.remove(&Key::At(last));
+        store.remove(&key);
+        env.storage().instance().set(&Key::Count, &last);
+        if p.bond > 0 {
+            send(&env, &provider, p.bond);
+        }
+        Left { provider }.publish(&env);
+        Ok(())
+    }
+
+    /// Pays two months of storage for the contract and its code. Anybody can call it, and our provider does.
     pub fn stay(env: Env) {
         env.deployer()
             .extend_ttl(env.current_contract_address(), KEEP - DAY, KEEP);
@@ -562,11 +642,10 @@ impl Jar {
         self::provider(&env, &provider)
     }
 
-    /// Providers in the order in which they came, `count` of them from number `from` on.
-    pub fn providers(env: Env, from: u32, count: u32) -> Vec<(Address, Provider)> {
-        let all: u32 = env.storage().instance().get(&Key::Count).unwrap_or(0);
+    /// The list of providers, `most` of them from place `from` on.
+    pub fn providers(env: Env, from: u32, most: u32) -> Vec<(Address, Provider)> {
         let mut list = Vec::new(&env);
-        for n in from..from.saturating_add(count.min(50)).min(all) {
+        for n in from..from.saturating_add(most.min(50)).min(count(&env)) {
             let who: Address = env.storage().persistent().get(&Key::At(n)).unwrap();
             let p = self::provider(&env, &who).unwrap();
             list.push_back((who, p));
@@ -645,16 +724,52 @@ fn put_in(
     };
     keep(env, &key, &lock);
     money(env).transfer(&payer, env.current_contract_address(), &amount);
-    Locked {
-        payee,
-        hash: hash.clone(),
-        payer,
-        amount,
-        accept_by,
-        refund_at,
+    let hash = hash.clone();
+    match lock.kind {
+        Kind::Bill(shop) => Locked {
+            payee,
+            hash,
+            payer,
+            amount,
+            accept_by,
+            refund_at,
+            node: shop.node,
+            msat: shop.msat,
+        }
+        .publish(env),
+        Kind::Hold => Held {
+            payee,
+            hash,
+            payer,
+            amount,
+            until: accept_by,
+        }
+        .publish(env),
     }
-    .publish(env);
     Ok(())
+}
+
+/// The provider ends its part in a payment. Also says what a promise that is over already has cost it.
+fn let_go(env: &Env, hash: &BytesN<32>, payer: &Address) -> Result<(Key, Lock, i128), Error> {
+    let (key, lock) = load(env, hash, payer)?;
+    lock.payee.require_auth();
+    if lock.kind == Kind::Hold {
+        return Err(Error::NotABillLock);
+    }
+    let extra = match lock.state {
+        State::Waiting => 0,
+        State::Accepted => {
+            let in_time = env.ledger().timestamp() < lock.refund_at;
+            settle(env, &lock, in_time);
+            if in_time {
+                0
+            } else {
+                stake(lock.amount)
+            }
+        }
+        _ => return Err(Error::Closed),
+    };
+    Ok((key, lock, extra))
 }
 
 /// The part of a payment that stands behind a promise. Always at least the smallest unit, so that no promise is free.
@@ -679,6 +794,11 @@ fn paid(env: &Env, hash: &BytesN<32>, node: &BytesN<33>) -> bool {
     env.storage().persistent().has(&key)
 }
 
+/// How many providers are on the list.
+fn count(env: &Env) -> u32 {
+    env.storage().instance().get(&Key::Count).unwrap_or(0)
+}
+
 fn provider(env: &Env, who: &Address) -> Option<Provider> {
     env.storage().persistent().get(&Key::Provider(who.clone()))
 }
@@ -697,7 +817,7 @@ fn keep<T: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, va
     env.storage().persistent().set(key, value);
     env.storage().persistent().extend_ttl(key, KEEP / 2, KEEP);
     // Only what belongs to this contract. Its code is large and shared by everybody, and one payer must not have to pay two
-    // months of rent for it. `stay` does that, and any provider can call it.
+    // months of rent for it. `stay` does that.
     env.deployer()
         .extend_ttl_for_contract_instance(env.current_contract_address(), KEEP / 2, KEEP);
 }

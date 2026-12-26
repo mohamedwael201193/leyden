@@ -137,7 +137,7 @@ fn the_longest_bill_is_read_and_one_letter_more_is_not() {
     let env = env();
     let mut seen = (false, false);
     // Digits of the amount move the length by one letter, and the text by one or two.
-    for (letters, msat) in (500..600).flat_map(|n| [1_000, 11_000, 111_000].map(|m| (n, m))) {
+    for (letters, msat) in (500..639).flat_map(|n| [1_000, 11_000, 111_000].map(|m| (n, m))) {
         let bill = sign_with(
             9,
             [1; 32],
@@ -145,7 +145,7 @@ fn the_longest_bill_is_read_and_one_letter_more_is_not() {
             1_798_000_000,
             3_600,
             &"a".repeat(letters),
-            5,
+            35,
         );
         if bill.len() == bill::LONGEST {
             seen.0 = matches!(read(&env, &bill), Some(Ok(_)));
@@ -278,6 +278,15 @@ fn another_implementation_says_the_same() {
     }
 }
 
+/// The public key of that node.
+pub fn node_of(node: u8) -> [u8; 33] {
+    use bitcoin::secp256k1::{Secp256k1, SecretKey};
+    SecretKey::from_slice(&[node; 32])
+        .unwrap()
+        .public_key(&Secp256k1::new())
+        .serialize()
+}
+
 /// A bill for this hash, signed by a node with this key, on signet.
 pub fn sign(node: u8, hash: [u8; 32], msat: u64, made: u64, lasts: u64) -> String {
     sign_with(node, hash, msat, made, lasts, "Two flat whites", 0)
@@ -324,7 +333,9 @@ fn sign_with(
             htlc_minimum_msat: None,
             htlc_maximum_msat: None,
         };
-        b = b.private_route(RouteHint(std::vec![hop; hops]));
+        for part in std::vec![hop; hops].chunks(5) {
+            b = b.private_route(RouteHint(part.to_vec()));
+        }
     }
     b.build_signed(|m| curve.sign_ecdsa_recoverable(m, &key))
         .unwrap()

@@ -35,7 +35,7 @@ const HASHES: usize = 4;
 /// $1,000 with seven decimals.
 const START: i128 = 10_000_000_000;
 
-fn play(seed: u64, calls: usize) -> [usize; 6] {
+fn play(seed: u64, calls: usize) -> [usize; 8] {
     let mut dice = Dice(seed);
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
@@ -82,8 +82,10 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
     let mut locks: List<List<Option<Expect>>> = std::vec![std::vec![None; PEOPLE]; HASHES];
     let mut paid = [false; HASHES];
     let mut bonds = [(0i128, 0i128); PEOPLE];
+    let mut listed = [true; PEOPLE];
     let mut wallets = [START; PEOPLE];
-    let mut done = [0; 6]; // paid in, promises, claims, give backs, refunds, broken promises
+    // Paid in, promises, claims, give backs, refunds, broken promises, let go, left the list.
+    let mut done = [0; 8];
 
     for (i, p) in people.iter().enumerate() {
         jar.open(
@@ -112,7 +114,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
             .filter(|(h, w)| {
                 locks[*h][*w]
                     .as_ref()
-                    .is_some_and(|l| matches!(l.state, State::Waiting | State::Accepted))
+                    .is_some_and(|l| !matches!(l.state, State::Paid | State::Returned))
             })
             .collect();
         if dice.roll(3) > 0 && !open.is_empty() {
@@ -122,7 +124,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
         let (hash, a, b) = (&hashes[h], &people[who], &people[other]);
         let promise = |n: i128| (n / 10).max(1);
         let l = locks[h][who].clone();
-        match dice.roll(9) {
+        match dice.roll(11) {
             0..=2 => {
                 let is_bill = dice.roll(3) > 0;
                 let (accept_by, refund_at) =
@@ -142,7 +144,10 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                     && refund_at <= now + MAX_LOCK
                     && l.as_ref()
                         .is_none_or(|l| l.state == State::Returned && l.bill && is_bill)
-                    && !(is_bill && (paid[h] || bonds[other].1 + promise(amount) > bonds[other].0));
+                    && !(is_bill
+                        && (paid[h]
+                            || !listed[other]
+                            || bonds[other].1 + promise(amount) > bonds[other].0));
                 assert_eq!(went, should, "step {step}: pay {is_bill}");
                 if went {
                     wallets[who] -= amount;
@@ -170,6 +175,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                         && l.state == State::Waiting
                         && now < l.accept_by
                         && !paid[h]
+                        && listed[l.payee]
                         && tied + promise(l.amount) <= all
                 });
                 assert_eq!(went, should, "step {step}: accept");
@@ -207,8 +213,13 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                     done[2] += 1;
                 }
             }
-            6 => {
-                let went = jar.try_give_back(hash, a).is_ok();
+            6 | 9 => {
+                let release = dice.roll(2) == 0;
+                let went = if release {
+                    jar.try_release(hash, a).is_ok()
+                } else {
+                    jar.try_give_back(hash, a).is_ok()
+                };
                 let should = l
                     .as_ref()
                     .is_some_and(|l| l.bill && matches!(l.state, State::Waiting | State::Accepted));
@@ -216,16 +227,29 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                 if went {
                     let l = locks[h][who].as_mut().unwrap();
                     if l.state == State::Accepted {
-                        bonds[l.payee].1 -= promise(l.amount);
+                        let s = promise(l.amount);
+                        bonds[l.payee].1 -= s;
+                        // Too late, so the promise was broken.
+                        if now >= l.refund_at {
+                            bonds[l.payee].0 -= s;
+                            l.amount += s;
+                            done[5] += 1;
+                        }
                     }
-                    l.state = State::Returned;
-                    wallets[who] += l.amount;
-                    done[3] += 1;
+                    if release {
+                        l.state = State::Owed;
+                        done[6] += 1;
+                    } else {
+                        l.state = State::Returned;
+                        wallets[who] += l.amount;
+                        done[3] += 1;
+                    }
                 }
             }
             7 => {
                 let went = jar.try_refund(hash, a).is_ok();
                 let should = l.as_ref().is_some_and(|l| match l.state {
+                    State::Owed => true,
                     State::Waiting => now >= l.accept_by || (l.bill && paid[h]),
                     State::Accepted => now >= l.refund_at,
                     _ => false,
@@ -246,11 +270,30 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                     done[4] += 1;
                 }
             }
+            10 if dice.roll(3) == 0 => {
+                let went = jar.try_leave(a).is_ok();
+                assert_eq!(went, listed[who] && bonds[who].1 == 0, "step {step}: leave");
+                if went {
+                    wallets[who] += bonds[who].0;
+                    bonds[who] = (0, 0);
+                    listed[who] = false;
+                    done[7] += 1;
+                }
+            }
             _ => {
                 let n = dice.roll(60_000_000) as i128;
-                if dice.roll(2) == 0 {
-                    if n <= wallets[who] {
-                        jar.open(a, &String::from_str(&env, "https://p.example"), &n);
+                if !listed[who] || dice.roll(2) == 0 {
+                    let went = n <= wallets[who]
+                        && jar
+                            .try_open(a, &String::from_str(&env, "https://p.example"), &n)
+                            .is_ok();
+                    assert_eq!(
+                        went,
+                        n <= wallets[who] && (listed[who] || n >= LEAST_BOND),
+                        "step {step}: open"
+                    );
+                    if went {
+                        listed[who] = true;
                         wallets[who] -= n;
                         bonds[who].0 += n;
                     }
@@ -258,7 +301,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                     let went = jar.try_unbond(a, &n).is_ok();
                     assert_eq!(
                         went,
-                        n > 0 && n <= bonds[who].0 - bonds[who].1,
+                        n > 0 && n <= bonds[who].0 - bonds[who].1.max(LEAST_BOND),
                         "step {step}: unbond"
                     );
                     if went {
@@ -274,7 +317,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
             .iter()
             .flatten()
             .flatten()
-            .filter(|l| matches!(l.state, State::Waiting | State::Accepted))
+            .filter(|l| !matches!(l.state, State::Paid | State::Returned))
             .map(|l| l.amount)
             .sum();
         let bonded: i128 = bonds.iter().map(|b| b.0).sum();
@@ -294,6 +337,14 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                 "step {step}: bond {i}"
             );
         }
+        // The list holds exactly the providers that are there, each one once and in its place.
+        let list = jar.providers(&0, &50);
+        assert_eq!(list.len() as usize, listed.iter().filter(|l| **l).count());
+        for (n, (who, p)) in list.iter().enumerate() {
+            let i = people.iter().position(|a| *a == who).unwrap();
+            assert!(listed[i] && p.place == n as u32, "step {step}: list {n}");
+            assert_eq!((p.bond, p.tied), bonds[i], "step {step}: provider {i}");
+        }
         // There is a receipt exactly when a bill was paid.
         for h in 0..HASHES {
             assert_eq!(
@@ -308,7 +359,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
 
 /// Many short lives and not one long one, because a bill that is paid stays paid.
 fn lives(seeds: core::ops::Range<u64>) {
-    let mut all = [0; 6];
+    let mut all = [0; 8];
     for seed in seeds {
         for (sum, n) in all.iter_mut().zip(play(seed * 7_919, 60)) {
             *sum += n;

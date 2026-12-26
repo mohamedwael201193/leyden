@@ -9,6 +9,9 @@
 //! every step that the key wants to take. The policy reads the bill itself, so it knows who is paid and what, from the
 //! shop's own signature and not from what the key says.
 //!
+//! What a stolen key can cost you is the limit of a period, and never more: without a list of shops it can pay a bill of
+//! its own. A list names Lightning nodes. A shop that uses a wallet service shares its node with everybody there.
+//!
 //! It also checks the signatures of the keys themselves (Ed25519, the kind that every Stellar account has), so an account
 //! needs no other contract for an allowance. It holds no money and has no owner.
 
@@ -125,6 +128,8 @@ pub enum Error {
     PriceNotChecked = 67,
     /// This is no Lightning bill.
     BadBill = 68,
+    /// The jar is not paying a bill right now, so there is nothing to allow.
+    NotPaying = 69,
 }
 
 #[contractevent]
@@ -212,6 +217,11 @@ impl Allowance {
         }
         let key = Key::Of(smart_account.clone(), context_rule.id);
         let mut s = load(&env, &key)?;
+        // A transfer to the jar on its own would only throw the dollars away. So the jar itself has to be the one that waits
+        // for this answer, and then, by the rules of the ledger, nobody can call it a second time.
+        if JarClient::new(&env, &s.terms.jar).try_setup().is_ok() {
+            return Err(Error::NotPaying);
+        }
         let Context::Contract(ContractContext {
             contract,
             fn_name,
@@ -232,7 +242,7 @@ impl Allowance {
             if most_over == 0 || most_over > s.terms.most_over {
                 return Err(Error::PriceNotChecked);
             }
-            // The jar is waiting for this very answer, so it cannot be asked. The same code reads the bill here.
+            // The jar cannot be asked while it waits. The same code reads the bill here.
             let bill = bill::read(&env, &text).map_err(|_| Error::BadBill)?;
             if !s.terms.shops.is_empty() && !s.terms.shops.contains(&bill.node) {
                 return Err(Error::OtherShop);

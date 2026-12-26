@@ -407,7 +407,7 @@
               "seq_num": "0",
               "num_sub_entries": 0,
               "inflation_dest": null,
-              "flags": 0,
+              "flags": 2,
               "home_domain": "",
               "thresholds": "01010101",
               "signers": [],
@@ -1020,6 +1020,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "place"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "tied"
                     },
                     "val": {
@@ -1076,6 +1084,14 @@
                     },
                     "val": {
                       "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "place"
+                    },
+                    "val": {
+                      "u32": 1
                     }
                   },
                   {

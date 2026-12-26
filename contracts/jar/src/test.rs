@@ -4,9 +4,9 @@ mod random;
 
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
+    testutils::{Address as _, Events, IssuerFlags, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    IntoVal,
+    Event, IntoVal,
 };
 
 pub const T0: u64 = 1_798_000_000;
@@ -40,6 +40,8 @@ impl Oracle {
 
 struct World {
     env: Env,
+    /// Whoever makes the dollars can also stop an account from taking them.
+    bank: StellarAssetClient<'static>,
     jar: JarClient<'static>,
     usdc: TokenClient<'static>,
     oracle: OracleClient<'static>,
@@ -53,9 +55,9 @@ fn world() -> World {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(T0);
-    let sac = env
-        .register_stellar_asset_contract_v2(Address::generate(&env))
-        .address();
+    let made = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    made.issuer().set_flag(IssuerFlags::RevocableFlag);
+    let sac = made.address();
     let (payer, provider) = (Address::generate(&env), Address::generate(&env));
     for who in [&payer, &provider] {
         StellarAssetClient::new(&env, &sac).mint(who, &(TEN * 10));
@@ -74,6 +76,7 @@ fn world() -> World {
     let secret = BytesN::from_array(&env, &[7; 32]);
     World {
         usdc: TokenClient::new(&env, &sac),
+        bank: StellarAssetClient::new(&env, &sac),
         hash: env.crypto().sha256(&secret.clone().into()).to_bytes(),
         oracle: OracleClient::new(&env, &oracle),
         jar,
@@ -318,6 +321,104 @@ fn the_provider_can_return_the_money_at_once_and_loses_nothing() {
 }
 
 #[test]
+fn a_payer_who_takes_no_dollars_cannot_hold_a_provider_to_its_promise() {
+    let w = world();
+    w.pay();
+    w.accept(&w.payer).unwrap();
+    // The payer's own bill cannot be paid, and the payer's account takes no dollars any more.
+    w.bank.set_authorized(&w.payer, &false);
+    assert!(w.jar.try_give_back(&w.hash, &w.payer).is_err());
+    assert_eq!(w.tied(), (TEN, TEN / 10));
+    w.jar.release(&w.hash, &w.payer);
+    assert_eq!((w.state(), w.tied()), (State::Owed, (TEN, 0)));
+    for again in [
+        w.jar.try_release(&w.hash, &w.payer),
+        w.jar.try_give_back(&w.hash, &w.payer),
+        w.jar.try_claim(&w.payer, &w.secret),
+    ] {
+        assert_eq!(again, Err(Ok(Error::Closed)));
+    }
+    assert!(w.jar.try_refund(&w.hash, &w.payer).is_err());
+    // While they wait here, no others can come for the same bill.
+    assert_eq!(
+        w.pay_with(&w.payer, &w.provider, TEN, &w.bill(), 0),
+        Err(Error::HashUsed)
+    );
+    // Two days later the account takes dollars again. It gets its own, and nothing of the provider's.
+    w.at(TWO_DAYS + 1);
+    w.bank.set_authorized(&w.payer, &true);
+    w.jar.refund(&w.hash, &w.payer);
+    assert_eq!(w.balances(), (TEN * 10, TEN, TEN * 9));
+    assert_eq!(w.jar.provider(&w.provider).unwrap().broken, 0);
+    assert_eq!(w.jar.try_refund(&w.hash, &w.payer), Err(Ok(Error::Closed)));
+}
+
+#[test]
+fn a_promise_that_is_over_costs_a_tenth_whoever_ends_it() {
+    for release in [false, true] {
+        let w = world();
+        w.pay();
+        w.accept(&w.payer).unwrap();
+        w.at(TWO_DAYS);
+        if release {
+            w.jar.release(&w.hash, &w.payer);
+            assert_eq!(w.state(), State::Owed);
+            w.jar.refund(&w.hash, &w.payer);
+        } else {
+            w.jar.give_back(&w.hash, &w.payer);
+        }
+        assert_eq!(w.balances(), (TEN * 10 + TEN / 10, TEN - TEN / 10, TEN * 9));
+        let p = w.jar.provider(&w.provider).unwrap();
+        assert_eq!((p.bond, p.tied, p.broken), (TEN - TEN / 10, 0, 1));
+    }
+    // A second earlier it is free.
+    let w = world();
+    w.pay();
+    w.accept(&w.payer).unwrap();
+    w.at(TWO_DAYS - 1);
+    w.jar.give_back(&w.hash, &w.payer);
+    assert_eq!(w.tied(), (TEN, 0));
+}
+
+#[test]
+fn a_provider_can_let_go_before_it_promised_and_the_payer_need_not_wait() {
+    let w = world();
+    w.pay();
+    w.jar.release(&w.hash, &w.payer);
+    w.jar.refund(&w.hash, &w.payer);
+    assert_eq!(
+        (w.balances(), w.tied()),
+        ((TEN * 10, TEN, TEN * 9), (TEN, 0))
+    );
+    w.jar
+        .hold(&w.provider, &w.payer, &TEN, &w.hash, &(T0 + 300));
+    assert_eq!(
+        w.jar.try_release(&w.hash, &w.provider),
+        Err(Ok(Error::NotABillLock))
+    );
+}
+
+#[test]
+fn the_ledger_shows_what_the_contract_has_read() {
+    let w = world();
+    w.pay();
+    let shown = Locked {
+        payee: w.provider.clone(),
+        hash: w.hash.clone(),
+        payer: w.payer.clone(),
+        amount: TEN,
+        accept_by: T0 + 120,
+        refund_at: T0 + TWO_DAYS,
+        node: BytesN::from_array(&w.env, &bills::node_of(9)),
+        msat: MSAT,
+    };
+    assert_eq!(
+        w.env.events().all().filter_by_contract(&w.jar.address),
+        std::vec![shown.to_xdr(&w.env, &w.jar.address)]
+    );
+}
+
+#[test]
 fn after_the_dollars_came_back_the_same_bill_can_go_to_another_provider() {
     let w = world();
     let second = w.new_provider();
@@ -479,18 +580,23 @@ fn a_promise_needs_a_bond_and_a_tied_bond_stays() {
         open("https://poor.example", LEAST_BOND - 1),
         Err(Error::BondTooSmall)
     );
-    open("https://poor.example", LEAST_BOND).unwrap();
-    assert_eq!(pay(TEN + 10), Err(Error::BondTooSmall));
-    pay(TEN).unwrap();
+    open("https://poor.example", LEAST_BOND * 2).unwrap();
+    assert_eq!(pay(TEN * 2 + 10), Err(Error::BondTooSmall));
+    pay(TEN * 2).unwrap();
     // The bond may be gone when the promise is made, and then there is no promise.
     w.jar.unbond(&poor, &1);
     assert_eq!(w.accept(&w.payer), Err(Error::BondTooSmall));
     open("https://poor.example/new", 1).unwrap();
     w.accept(&w.payer).unwrap();
     assert_eq!(w.jar.try_unbond(&poor, &1), Err(Ok(Error::BondTooSmall)));
+    assert_eq!(w.jar.try_leave(&poor), Err(Ok(Error::BondTooSmall)));
     w.jar.claim(&w.payer, &w.secret);
+    // One dollar stays as long as it is on the list.
+    assert_eq!(
+        w.jar.try_unbond(&poor, &(LEAST_BOND + 1)),
+        Err(Ok(Error::BondTooSmall))
+    );
     w.jar.unbond(&poor, &LEAST_BOND);
-    assert_eq!(w.has(&poor), TEN * 11);
     let all = w.jar.providers(&0, &10);
     assert_eq!(all.len(), 2);
     assert_eq!(
@@ -498,6 +604,45 @@ fn a_promise_needs_a_bond_and_a_tied_bond_stays() {
         String::from_str(&w.env, "https://poor.example/new")
     );
     assert_eq!(w.jar.providers(&2, &10).len(), 0);
+    w.jar.leave(&poor);
+    assert_eq!(w.has(&poor), TEN * 12);
+    assert_eq!(w.jar.provider(&poor), None);
+    assert_eq!(w.jar.try_leave(&poor), Err(Ok(Error::NotFound)));
+}
+
+#[test]
+fn whoever_leaves_makes_room_for_the_last_one_on_the_list() {
+    let w = world();
+    let (b, c) = (w.new_provider(), w.new_provider());
+    let list = || -> std::vec::Vec<Address> {
+        w.jar
+            .providers(&0, &50)
+            .iter()
+            .enumerate()
+            .map(|(i, (who, p))| {
+                assert_eq!(p.place, i as u32);
+                who
+            })
+            .collect()
+    };
+    assert_eq!(list(), [w.provider.clone(), b.clone(), c.clone()]);
+    w.jar.leave(&w.provider);
+    assert_eq!(list(), [c.clone(), b.clone()]);
+    // The one that moved can still change its address, and leave.
+    w.jar
+        .open(&c, &String::from_str(&w.env, "https://c.example"), &0);
+    assert_eq!(list(), [c.clone(), b.clone()]);
+    w.jar.leave(&b);
+    w.jar.leave(&c);
+    assert_eq!(list(), []);
+    assert_eq!(w.has(&w.jar.address), 0);
+    // And the first one can come back.
+    w.jar.open(
+        &w.provider,
+        &String::from_str(&w.env, "https://again.example"),
+        &LEAST_BOND,
+    );
+    assert_eq!(list(), std::slice::from_ref(&w.provider));
 }
 
 // --- being paid
@@ -701,6 +846,12 @@ fn each_step_asks_the_right_person() {
         .mock_auths(nobody)
         .try_give_back(&w.hash, &w.payer)
         .is_err());
+    assert!(w
+        .jar
+        .mock_auths(nobody)
+        .try_release(&w.hash, &w.payer)
+        .is_err());
+    assert!(w.jar.mock_auths(nobody).try_leave(&w.provider).is_err());
     assert!(w
         .jar
         .mock_auths(nobody)

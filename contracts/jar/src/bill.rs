@@ -9,8 +9,8 @@
 
 use soroban_sdk::{contracterror, contracttype, Bytes, BytesN, Env};
 
-/// No bill that a wallet makes is longer than this.
-pub const LONGEST: usize = 1_536;
+/// Room for a long description and dozens of private routes. Longer than that, it is no bill for a shop.
+pub const LONGEST: usize = 4_096;
 /// 64 bytes of signature and one of recovery id, in letters of five bits.
 const SIGNATURE: usize = 104;
 const DATE: usize = 7;
