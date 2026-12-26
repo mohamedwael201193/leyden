@@ -1593,3 +1593,21 @@
     justify-self: start;
   }
 }
+
+/* The page that asked for this payment */
+.caller {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: -6px 0 20px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: var(--dollar-soft);
+  font-size: 17px;
+  line-height: 1.4;
+}
+.caller > span {
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}

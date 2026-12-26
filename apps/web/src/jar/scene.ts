@@ -4,7 +4,7 @@ import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 
-import { clear, makeCoins, makeHasp, makeJar, makeRoom, makeSun } from './build';
+import { clear, hasCard, makeCoins, makeHasp, makeJar, makeRoom, makeSun, Pace } from './build';
 import type { Dollars } from './dollars';
 import { type Beat, beatAt, Padlock, Paying, Slip, WHEN } from './story';
 import { drawFoil, drawScreen, drawSeal, type ScreenState } from './textures';
@@ -46,6 +46,7 @@ export class JarScene {
   private pointer = { x: 0, y: 0 };
   private tilt = { x: 0, z: 0 };
   private raf = 0;
+  private pace: Pace;
   private clock = 0;
   private last = 0;
   private boltUntil = -1;
@@ -66,8 +67,10 @@ export class JarScene {
   private watcher: IntersectionObserver;
 
   constructor(private host: HTMLElement, canvas: HTMLCanvasElement, private options: SceneOptions) {
+    if (!hasCard()) throw new Error('This computer has no graphics card, so the still picture stays.');
     const touch = matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: options.still });
+    this.pace = new Pace(this.renderer);
     // Asking for errors waits for the graphics card, and there is nobody here to read them.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touch ? 1.5 : 2));
@@ -124,16 +127,28 @@ export class JarScene {
   start() {
     this.options.dollars.restart();
     if (this.options.still) {
-      this.options.dollars.settle();
-      this.lidY = 0;
-      this.placeCoins();
-      this.lock.show(WHEN.end + 9, 0);
-      this.setScreen('code');
-      this.renderer.render(this.scene, this.camera);
+      this.rest();
       return;
     }
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
+  }
+
+  /** One picture that says enough: the dollars in the jar, under their lock. */
+  private rest() {
+    cancelAnimationFrame(this.raf);
+    this.options.still = true;
+    this.options.dollars.settle();
+    this.began = Infinity;
+    this.lidY = 0;
+    this.lid.position.y = 0;
+    for (const line of this.bolts) line.visible = false;
+    this.slip.mesh.visible = false;
+    this.placeCoins();
+    this.lock.show(WHEN.end + 9, 0);
+    this.setScreen('code');
+    this.options.onBeat?.(0);
+    this.renderer.render(this.scene, this.camera);
   }
 
   /** Sends one spark from the jar to the shop. The page calls it when somebody presses the button. */
@@ -189,9 +204,14 @@ export class JarScene {
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick);
     // The first tick can carry a time from just before the start.
-    const dt = Math.min(0.05, Math.max(0, now - this.last) / 1000);
+    const passed = Math.max(0, now - this.last) / 1000;
+    const dt = Math.min(0.05, passed);
     this.last = now;
     if (!this.visible || document.hidden) return;
+    if (passed < 1 && !this.pace.keeps(passed)) {
+      this.rest();
+      return;
+    }
     this.clock += dt;
     const ease = 1 - Math.exp(-dt * 5);
     const lean = { x: this.pointer.y * 0.05 - this.tilt.x, z: -this.pointer.x * 0.07 - this.tilt.z };

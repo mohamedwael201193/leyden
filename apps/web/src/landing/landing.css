@@ -676,7 +676,7 @@
   color: var(--night-text);
   box-shadow: 0 40px 70px -34px rgb(0 0 0 / 0.6);
 }
-.code button {
+.code__copy {
   position: absolute;
   top: 14px;
   right: 14px;
@@ -689,11 +689,13 @@
   font-weight: 600;
   font-size: 15px;
 }
-.code button:hover {
+.code__copy:hover {
   background: var(--charge);
   color: var(--ink);
 }
 .code pre {
+  scrollbar-width: thin;
+  scrollbar-color: var(--night-line) transparent;
   margin: 0;
   padding: 66px clamp(20px, 2.4vw, 34px) 32px;
   overflow-x: auto;
@@ -707,6 +709,40 @@
 }
 .code .is-word {
   color: var(--charge);
+}
+
+.code__ways {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  gap: 4px;
+}
+.code__ways button {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--night-grey);
+  font: 600 15px/1 var(--body);
+  cursor: pointer;
+}
+.code__ways [aria-selected='true'] {
+  background: var(--night-line);
+  color: #fff;
+}
+.wallets__try {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.wallets__try > div {
+  min-height: 56px;
+}
+.wallets .wallets__try p {
+  margin: 0;
+  font-size: 17px;
 }
 
 /* The close */

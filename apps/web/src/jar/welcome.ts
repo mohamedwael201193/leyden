@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { clear, makeCoins, makeHasp, makeJar, makeRoom, makeSun } from './build';
+import { clear, hasCard, makeCoins, makeHasp, makeJar, makeRoom, makeSun, Pace } from './build';
 import type { Dollars } from './dollars';
 import { clamp, Padlock, smooth } from './story';
 import { drawFinger, drawFoil, drawLattice } from './textures';
@@ -33,6 +33,7 @@ export class WelcomeScene {
   private second: Padlock;
   private print: CanvasRenderingContext2D;
   private raf = 0;
+  private pace: Pace;
   private clock = 0;
   private last = 0;
   private lidY = 7;
@@ -53,8 +54,10 @@ export class WelcomeScene {
   private resizer: ResizeObserver;
 
   constructor(private host: HTMLElement, canvas: HTMLCanvasElement, private options: WelcomeOptions) {
+    if (!hasCard()) throw new Error('This computer has no graphics card, so the still picture stays.');
     const touch = matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: options.still });
+    this.pace = new Pace(this.renderer);
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touch ? 1.5 : 2));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -117,8 +120,6 @@ export class WelcomeScene {
   start() {
     this.hold();
     if (this.options.still) {
-      this.options.dollars.settle();
-      this.lidY = 0;
       this.draw(0);
       return;
     }
@@ -156,6 +157,9 @@ export class WelcomeScene {
   }
   drop() {
     this.falling = true;
+    if (!this.options.still) return;
+    this.options.dollars.settle();
+    this.draw(0);
   }
   /** The account is there. Its own address goes on the band. */
   shut(words: string) {
@@ -210,9 +214,17 @@ export class WelcomeScene {
 
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick);
-    const dt = Math.min(0.05, Math.max(0, now - this.last) / 1000);
+    const passed = Math.max(0, now - this.last) / 1000;
     this.last = now;
-    if (!document.hidden) this.draw(dt);
+    if (document.hidden) return;
+    if (passed < 1 && !this.pace.keeps(passed)) {
+      // From here on it is drawn only when something has really happened.
+      cancelAnimationFrame(this.raf);
+      this.options.still = true;
+      this.draw(0);
+      return;
+    }
+    this.draw(Math.min(0.05, passed));
   };
 
   private draw(dt: number) {
@@ -232,7 +244,7 @@ export class WelcomeScene {
 
     const since = this.clock - this.shutAt;
     const closing = still ? this.shutAt !== Infinity : since > 0 && dollars.top < 2.7;
-    this.lidY = closing ? (still ? 0 : this.lidY * Math.exp(-dt * 7)) : still ? 0 : 7;
+    this.lidY = closing ? (still ? 0 : this.lidY * Math.exp(-dt * 7)) : 7;
     this.lid.position.y = this.lidY;
     const shut = closing ? smooth((0.6 - this.lidY) / 0.6) : 0;
     if (shut > 0.98 && this.clickedAt === Infinity) this.clickedAt = this.clock;

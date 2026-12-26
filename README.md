@@ -35,7 +35,7 @@ No wallet, no account, no key. Every step sends real transactions on public test
 | [Change one letter](https://leyden-pay.vercel.app/#read) of the bill | 5 s | The live contract refuses it |
 | [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Start reading** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
 | [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser looks up 67 claims on public networks, and never asks our provider. Two wallet services do not answer browsers, so our site passes their answers on. `pnpm verify` asks them directly |
-| `node scripts/judge.mjs` in a fresh clone | 10 min | 380 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
+| `node scripts/judge.mjs` in a fresh clone | 10 min | 381 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
 
 ## Who it is for
 
@@ -190,11 +190,14 @@ An AI agent gets [five tools](packages/agent) over the Model Context Protocol: `
   refused: This costs $5.0502, and $0.9275 are left on the tab. Nothing was paid.
 ```
 
-Anyone with a Lightning address can put a link on a page:
+Anyone with a Lightning address can put a button on a page. No account, no key, no server:
 
+```html
+<script src="https://leyden-pay.vercel.app/button.js"></script>
+<leyden-pay code="you@your-wallet.com" dollars="2"></leyden-pay>
 ```
-https://leyden-pay.vercel.app/app?code=refund@lnurl.mutinynet.com&amount=2
-```
+
+When it is paid, the page gets a `paid` event with the shop's own receipt, and [the button](apps/web/public/button.js) has checked it. A server that asked its own wallet for the invoice compares `sha256(secret)` with the hash, and needs nobody's word. A plain link does it, too: `https://leyden-pay.vercel.app/app?code=refund@lnurl.mutinynet.com&amount=2`.
 
 Another contract can build on it, too. The jar keeps a receipt for every bill that was paid through it, and `receipt(hash, node)` tells anybody who asks.
 
@@ -205,6 +208,7 @@ Another contract can build on it, too. The jar keeps a receipt for every bill th
 | Pay an invoice, a Lightning address or an LNURL code, typed, pasted or scanned | [Pay](https://leyden-pay.vercel.app/app) | [`jar`](contracts/jar), [`usePay.ts`](apps/web/src/app/usePay.ts) |
 | Pay from another Lightning app, over Nostr Wallet Connect | [Open a tab](https://leyden-pay.vercel.app/app/tab), then **Pay from another Lightning app** | [`nwc.ts`](apps/web/src/lib/nwc.ts) |
 | Buy by the cent, from a tab | [Tab](https://leyden-pay.vercel.app/app/tab) | [`tab`](contracts/tab), [`tab.ts`](packages/pay/src/tab.ts) |
+| A button for any web page, which gets the receipt | [Press it](https://leyden-pay.vercel.app/#wallets) | [`button.js`](apps/web/public/button.js) |
 | Get paid over Lightning in USDC, with a till and a day's sales as CSV | [Receive](https://leyden-pay.vercel.app/app/receive), [Shop](https://leyden-pay.vercel.app/app/shop) | [`useReceive.ts`](apps/web/src/app/useReceive.ts), [`lightning`](lightning) |
 | An account from a fingerprint or a face, a test wallet, or your own wallet | [First page](https://leyden-pay.vercel.app/app) | [`passkey.ts`](apps/web/src/lib/passkey.ts) |
 | A quantum-safe second key | [Two keys](https://leyden-pay.vercel.app/app/keys) | [`quantum`](contracts/quantum) |
@@ -229,7 +233,7 @@ How it all fits together, and what happens when anything stops half way: [docs/A
 
 ## How it is tested
 
-- **380 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
+- **381 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
 - **The tests are tested.** [A tool](contracts/mutants.py) breaks the contracts in small ways, one at a time, and counts what the tests notice: 244 of 257. The other 13 change nothing or cannot be reached.
 - **The live site is tested too.** Every six hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site.
 - **The code on Stellar is this code.** GitHub [builds the contracts in public](https://github.com/mohamedwael201193/leyden/releases), and `pnpm verify` compares them byte for byte.

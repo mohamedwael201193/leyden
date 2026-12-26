@@ -105,6 +105,8 @@ export function Welcome({ onStay, onIn }: { /** Keeps this page open while the l
         <p>Test network</p>
       </header>
       <div className="welcome__stage" ref={host}>
+        {/* It is there at once, and it stays when this computer cannot draw the moving one. */}
+        <img className={scene ? 'is-gone' : ''} src="/welcome.webp" alt="" width="2000" height="620" />
         <canvas ref={canvas} className={scene ? 'is-live' : ''} aria-hidden />
         {scene && spots && !working && !picking && <Notes spots={spots} />}
       </div>

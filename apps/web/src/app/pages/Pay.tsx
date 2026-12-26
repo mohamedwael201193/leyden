@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { Machine, type Moment } from '../../figures/Machine';
+import { callerFrom } from '../../lib/caller';
 import { hasReal, txLink } from '../../lib/config';
 import { dollars, sats, short } from '../../lib/format';
 import { stepOf, useStatus } from '../../lib/live';
 import { receiverSaysPaid } from '../../lib/shop';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Bill } from '../parts/Bill';
+import { Caller } from '../parts/Caller';
 import { Market } from '../parts/Market';
 import { Note } from '../parts/Note';
 import { Printer } from '../parts/Printer';
@@ -36,6 +38,7 @@ export function PayPage() {
   // A link may carry the code and the dollars: /app?code=name@shop.com&amount=2. It only fills them in. Nothing is
   // paid before the person has seen the price and approved it.
   const linked = params.get('code');
+  const [caller] = useState(() => (window.opener ? callerFrom(params.get('for')) : null));
   const opened = useRef<string | null>(null);
   const { open } = flow;
   useEffect(() => {
@@ -53,6 +56,7 @@ export function PayPage() {
         <h1>{rehearse ? 'Try the refund' : 'Pay a code'}</h1>
         <p>{rehearse ? 'This provider stays silent on purpose. After two minutes the dollars can come home.' : 'Any Lightning code from the Mutinynet test network works, also your own.'}</p>
       </header>
+      {caller && <Caller origin={caller} flow={flow} />}
       <Steps at={Math.min(at, 4)} />
       <div className={`pay__grid${wallet.address && group(flow.phase) === 'move' ? ' is-moving' : ''}`}>
         <section className="card pay__do" aria-live="polite">

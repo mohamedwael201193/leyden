@@ -1,5 +1,5 @@
 import { NWCClient } from '@getalby/sdk';
-import { checkReceipt, invoiceFrom, openAddress, readCode } from '@leyden/pay';
+import { checkReceipt, decodeInvoice, invoiceFrom, openAddress, readCode } from '@leyden/pay';
 import { devices, expect, test, type Page } from '@playwright/test';
 
 /** Every test is a new person: a fresh browser without a wallet. */
@@ -216,4 +216,26 @@ test('an open tab pays an ordinary address in a moment, and the slate counts it'
   await page.getByRole('button', { name: 'Close the tab' }).click();
   await expect(page.getByRole('heading', { name: 'One purchase, two transactions' })).toBeVisible();
   await expect(page.getByText('Settled', { exact: true })).toBeVisible();
+});
+
+test('a button on another web page pays, and that page checks the receipt by itself', async ({ page, context, baseURL }) => {
+  // Somebody else's page, at an address of its own. It has only the two lines.
+  const shop = baseURL?.startsWith('http://localhost') ? 'http://localhost:5999' : 'https://shop.example';
+  await context.route(`${shop}/**`, (r) =>
+    r.fulfill({ contentType: 'text/html', body: `<!doctype html><title>A shop</title><script src="${baseURL}/button.js"></script><leyden-pay code="refund@lnurl.mutinynet.com" dollars="0.60"></leyden-pay><script>addEventListener('paid', (e) => (window.receipt = e.detail))</script>` }),
+  );
+  await page.goto(`${shop}/`);
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Pay $0.60 from Stellar' }).click();
+  const app = await opened;
+  await getWallet(app);
+  await expect(app.getByText(new URL(shop).host, { exact: true })).toBeVisible();
+  await app.getByRole('button', { name: 'Get a price for $0.60' }).click();
+  await app.getByRole('button', { name: /in the jar$/ }).click();
+  await expect(page.getByRole('button', { name: 'Paid' })).toBeVisible({ timeout: 90_000 });
+  const { invoice, hash, secret } = await page.evaluate(() => (window as unknown as { receipt: { invoice: string; hash: string; secret: string } }).receipt);
+  expect(decodeInvoice(invoice).hash).toBe(hash);
+  expect(await checkReceipt(secret, hash)).toBe(true);
+  await app.getByRole('button', { name: 'Back to the page' }).click();
+  await expect.poll(() => app.isClosed()).toBe(true);
 });

@@ -46,6 +46,7 @@ python contracts/mutants.py tab           # breaks a contract in small ways and 
 | How does a contract read a Lightning invoice? | `contracts/jar/src/bill.rs` |
 | How can a hundred purchases need two transactions? | `contracts/tab/src/lib.rs`, `packages/pay/src/tab.ts` (payer), `apps/provider/src/tabs.ts` (provider) |
 | How does another Lightning app pay from a tab? | `apps/web/src/lib/nwc.ts` (the letters), `connect.ts` (the line) |
+| How does another web page take a payment? | `apps/web/public/button.js`, `apps/web/src/lib/caller.ts` |
 | Where does the price come from? | `contracts/price/src/lib.rs` |
 | How does one touch give two signatures? | `contracts/quantum/src/lib.rs`, `packages/pay/src/quantum.ts`, `apps/web/src/lib/passkey.ts` |
 | How does an agent pay a web service (L402, MPP)? | `packages/pay/src/l402.ts`, `packages/agent/src/wallet.ts`; a shop to try it on: `apps/provider/src/richard.ts` |

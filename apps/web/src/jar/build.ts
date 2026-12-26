@@ -154,3 +154,38 @@ export function clear(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   });
   renderer.dispose();
 }
+
+/**
+ * Watches how long the pictures take. A picture that is slow makes the whole page slow, so first it gets simpler, and if that
+ * does not help it stands still.
+ */
+export class Pace {
+  private times: number[] = [];
+  private tried = false;
+
+  constructor(private renderer: THREE.WebGLRenderer) {}
+
+  /** Takes the time since the last picture, in seconds. False when the picture should stop. */
+  keeps(seconds: number): boolean {
+    this.times.push(seconds);
+    // The first ones are slow everywhere, because the graphics card is still getting ready.
+    if (this.times.length < 13) return true;
+    const middle = this.times.slice(4).sort((a, b) => a - b)[4]!;
+    this.times = [];
+    if (middle < 0.075) return true;
+    if (this.tried || middle > 0.2) return middle < 0.11;
+    this.tried = true;
+    this.renderer.setPixelRatio(Math.min(1, this.renderer.getPixelRatio()) * 0.7);
+    this.renderer.shadowMap.enabled = false;
+    return true;
+  }
+}
+
+/** A computer without a graphics card draws each picture with its processor, and then the page has no time for anything else. */
+export function hasCard(): boolean {
+  const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return !!gl && !/swiftshader|llvmpipe|software|basic render/i.test(name);
+}

@@ -36,6 +36,18 @@
   overflow: clip;
   background: linear-gradient(var(--charge) 78%, var(--paper) 78%);
 }
+.welcome__stage img {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: auto;
+  max-width: none;
+  height: 100%;
+  transform: translateX(-50%);
+}
+.welcome__stage .is-gone {
+  visibility: hidden;
+}
 .welcome__stage canvas {
   position: absolute;
   inset: 0;
