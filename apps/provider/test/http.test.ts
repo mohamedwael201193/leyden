@@ -131,6 +131,9 @@ test("a used invoice gets no second chance", async () => {
   const other = invoice({ hash: sha("22".repeat(32)) });
   w.node.finish(sha("22".repeat(32)), "failed");
   expect((await post("/api/quote", { invoice: other })).body.error).toBe("already_used");
+  // A bill that is paid is not an error of the provider, and another provider would only pay it twice.
+  w.node.finish(sha("44".repeat(32)), "succeeded");
+  expect((await post("/api/quote", { invoice: invoice({ hash: sha("44".repeat(32)) }) })).body.error).toBe("already_paid");
   const third = invoice();
   expect((await post("/api/rehearsal", { invoice: third })).body.silent).toBe(true);
   expect((await post("/api/quote", { invoice: third })).status).toBe(200);

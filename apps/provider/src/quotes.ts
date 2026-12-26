@@ -14,7 +14,7 @@ import type { Clock } from "./tools.ts";
 
 /** Invoices that somebody buys from a tab. */
 export interface Bought {
-  has(hash: string): Promise<boolean>;
+  stateOf(hash: string): Promise<"pending" | "paid" | "failed" | null>;
 }
 
 export interface QuoteParts {
@@ -106,6 +106,10 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   }
 
   const [payment, known] = await Promise.all([store.payment(invoice.hash), silent ? null : node.payment(invoice.hash)]);
+  const bought = (await parts.tabs?.stateOf(invoice.hash)) ?? null;
+  if (payment?.state === "claimed" || payment?.state === "shop_paid" || known?.status === "succeeded" || bought === "paid") {
+    throw alreadyPaid();
+  }
   const used = new Refusal("already_used", "This provider has tried this invoice before. Choose another provider, or ask the shop for a new invoice.");
   if (payment || (known && known.status !== "none")) throw used;
 
@@ -133,7 +137,7 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   };
   // A rehearsal never blocks a real payment, and a real quote rules out any later rehearsal.
   // After the quote is saved, and a tab looks for quotes after it has saved its purchase. So one of the two sees the other.
-  if (!(await store.addQuote(row)) || (await parts.tabs?.has(invoice.hash))) throw used;
+  if (!(await store.addQuote(row)) || (await parts.tabs?.stateOf(invoice.hash))) throw used;
   return quoteView(row);
 }
 
@@ -143,3 +147,5 @@ function quoteView(row: QuoteRow): Quote {
   const view = { id, hash, sats, stroops, feeStroops, usdPerBtc, expiresAt, acceptSeconds, refundSeconds };
   return { ...view, contract, provider, token, memo, ...(silent ? { silent } : {}) };
 }
+
+export const alreadyPaid = (): Refusal => new Refusal("already_paid", "This bill is already paid. To pay the shop again, ask it for a new one.");

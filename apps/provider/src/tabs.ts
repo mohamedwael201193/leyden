@@ -17,7 +17,7 @@ import type { HealthDesk } from "./health.ts";
 import type { LightningNode, Outcome } from "./node.ts";
 import { toStroops } from "./price.ts";
 import type { PriceDesk } from "./price.ts";
-import { payable } from "./quotes.ts";
+import { alreadyPaid, payable } from "./quotes.ts";
 import type { Database, Store } from "./store.ts";
 import { reasonOf, Refusal, remember, seconds } from "./tools.ts";
 import type { Clock, Log } from "./tools.ts";
@@ -102,11 +102,12 @@ export class Tabs {
     return new Tabs(parts);
   }
 
-  /** Continues every payment that an earlier run left open. */
-  async resume(): Promise<number> {
-    const rows = await this.#p.db.all("SELECT hash FROM provider_purchases WHERE state = 'pending'");
-    for (const r of rows) this.#start(String(r.hash));
-    return rows.length;
+  /** Continues every payment that an earlier run left open. With an age, only those that began so long ago. */
+  async resume(olderThanMs = 0): Promise<number> {
+    const rows = await this.#p.db.all("SELECT body FROM provider_purchases WHERE state = 'pending'");
+    const old = rows.map((r) => JSON.parse(String(r.body)) as PurchaseRow).filter((p) => p.startedMs <= this.#p.clock.now() - olderThanMs);
+    for (const p of old) this.#start(p.hash);
+    return old.length;
   }
 
   async stop(limitMs = 10_000): Promise<void> {
@@ -114,9 +115,9 @@ export class Tabs {
     await Promise.race([Promise.allSettled([...this.#running.values(), ...this.#closing.values()]), this.#p.clock.sleep(limitMs)]);
   }
 
-  /** Whether somebody buys this invoice from a tab. */
-  async has(hash: string): Promise<boolean> {
-    return (await this.#purchase(hash)) !== null;
+  /** What became of this invoice, if somebody buys it from a tab. */
+  async stateOf(hash: string): Promise<Purchase["state"] | null> {
+    return (await this.#purchase(hash))?.state ?? null;
   }
 
   /** Counted from paid purchases only. The time is the middle one of the last hundred. */
@@ -152,7 +153,7 @@ export class Tabs {
     const { clock, config, db, health, node, prices, store } = this.#p;
     const same = await this.#purchase(voucher.hash);
     if (same) {
-      if (same.tab !== id || JSON.stringify(same.voucher) !== JSON.stringify(voucher)) throw used();
+      if (same.tab !== id || JSON.stringify(same.voucher) !== JSON.stringify(voucher)) throw same.state === "paid" ? alreadyPaid() : used();
       return this.#answer(same.hash);
     }
     const tab = await this.#openTab(id);
@@ -172,14 +173,18 @@ export class Tabs {
     if (able.nodeId === bill.payee) throw new Refusal("not_ready", "This shop and this provider have the same wallet service, which shows no receipt for payments inside it. Choose another provider.");
     const need = bill.msat + BigInt(maxFeeMsat(bill.msat, config.lightning.wayBps));
     if (able.canSendMsat < need) throw new Refusal("not_ready", "The provider cannot send this much over Lightning right now.");
-    if ((await node.payment(bill.hash)).status !== "none") throw used();
+    const known = (await node.payment(bill.hash)).status;
+    if (known !== "none") throw known === "succeeded" ? alreadyPaid() : used();
 
     const row: PurchaseRow = {
       hash: bill.hash, tab: id, state: "pending", voucher, secret: null, error: null, routingFeeMsat: null, tookMs: null,
       invoice: bill.text, msat: bill.msat.toString(), sats: Number((bill.msat + 999n) / 1000n), place: this.#next(), startedMs: clock.now(),
     };
     const added = await db.run("INSERT INTO provider_purchases (hash, tab, slot, state, place, stroops, body) VALUES ($1, $2, $2, 'pending', $3, $4, $5) ON CONFLICT DO NOTHING", [row.hash, id, row.place, voucher.more, JSON.stringify(row)]);
-    if (added !== 1) throw (await this.has(row.hash)) ? used() : busy();
+    if (added !== 1) {
+      const was = await this.stateOf(row.hash);
+      throw was === "paid" ? alreadyPaid() : was ? used() : busy();
+    }
     // Nobody has asked the node yet, so these two can still say no.
     if ((await store.quotesFor(row.hash)).some((q) => !q.silent)) {
       await this.#save({ ...row, state: "failed", error: "This invoice already has a quote for a payment of its own." });
@@ -215,6 +220,8 @@ export class Tabs {
   /** Looks at every tab from time to time: whether its payer is in a hurry, its time is nearly over or something waits. */
   async tend(): Promise<void> {
     const { db, clock, log } = this.#p;
+    // A purchase that was written down and never begun, because the database failed right after it.
+    await this.resume(60_000);
     const rows = await db.all("SELECT id FROM provider_tabs WHERE state <> 'closed' AND contract = $1 ORDER BY looked_at LIMIT 25", [this.offer.contract]);
     for (const id of rows.map((r) => String(r.id))) {
       if (this.#stop.signal.aborted) return;
