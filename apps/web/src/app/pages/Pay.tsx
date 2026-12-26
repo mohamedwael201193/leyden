@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, AtSign, Camera, Check, Coffee, ExternalLink, Hourglass, Scale, Undo2, Zap } from 'lucide-react';
+import { ArrowRight, AtSign, Camera, Check, Coffee, ExternalLink, History, Hourglass, Scale, Undo2, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -280,8 +280,10 @@ function HowMuch({ flow, first }: { flow: Flow; first: string | null }) {
   );
 }
 
+const hours = (seconds: number) => `${Math.ceil(seconds / 3600)} hours`;
+
 function Price({ flow }: { flow: Flow }) {
-  const { quote, percent, invoice, silent, to, instead, unchecked } = flow.priced!;
+  const { quote, percent, invoice, silent, to, instead, unchecked, old } = flow.priced!;
   const wallet = useWallet();
   const now = useNow(1000);
   const gone = now > quote.expiresAt;
@@ -309,13 +311,18 @@ function Price({ flow }: { flow: Flow }) {
           </button>
         ) : (
           <button type="button" className="btn" disabled={flow.phase === 'signing' || short_} onClick={() => void flow.lock()}>
-            {flow.phase === 'signing' ? 'Waiting for your approval' : unchecked ? `Pay ${dollars(quote.stroops)} all the same` : `Put ${dollars(quote.stroops)} in the jar`}
+            {flow.phase === 'signing' ? 'Waiting for your approval' : unchecked ? `Pay ${dollars(quote.stroops)} all the same` : old ? `Nobody has paid it, so pay ${dollars(quote.stroops)}` : `Put ${dollars(quote.stroops)} in the jar`}
           </button>
         )}
         <button type="button" className="btn btn--line" onClick={flow.reset}>
           Cancel
         </button>
       </div>
+      {old && (
+        <Note icon={History} name="Has anybody paid this already?">
+          {old}
+        </Note>
+      )}
       {unchecked && (
         <Note icon={Scale} name="The contract cannot compare this price right now.">
           Its three price oracles are silent or do not agree. Only your browser has compared it, with two exchanges. Nothing was signed yet.
@@ -327,7 +334,7 @@ function Price({ flow }: { flow: Flow }) {
         </Note>
       )}
       <Note icon={Hourglass} name="Worst case:">
-        the provider promises and then stops. Your dollars can wait for up to 48 hours. If it has not given them back by then, they come home with a tenth on top, from its bond.
+        the provider promises and then stops. Your dollars can wait for up to {hours(quote.refundSeconds)}. If it has not given them back by then, they come home with a tenth on top, from its bond.
       </Note>
       {!silent && <Market flow={flow} />}
       {short_ && <Problem text={`Your wallet has ${wallet.balance?.usdc?.toFixed(2) ?? '0.00'} test dollars, which is not enough.`} />}

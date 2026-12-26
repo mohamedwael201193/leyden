@@ -1,4 +1,4 @@
-import { checkQuote, checkReceipt, decodeInvoice, dollarsToMsat, invoiceFrom, LedgerError, openAddress, ProviderError, readCode, toHex, type Bid, type Invoice, type Payment, type PayTarget, type Quote } from '@leyden/pay';
+import { checkQuote, checkReceipt, decodeInvoice, dollarsToMsat, invoiceFrom, LedgerError, oldBill, openAddress, ProviderError, readCode, toHex, type Bid, type Invoice, type Payment, type PayTarget, type Quote } from '@leyden/pay';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -16,10 +16,10 @@ import { payFromTab, tabPriceFor, type MyTab } from '../lib/tab';
 import { useWallet } from './wallet';
 
 export type Phase = 'code' | 'reading' | 'amount' | 'tab' | 'tabbing' | 'tabpaid' | 'price' | 'signing' | 'locking' | 'locked' | 'accepted' | 'claiming' | 'done' | 'waiting' | 'refunding' | 'returned' | 'stopped';
-export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean; to?: PayTarget; /** Whose price this is. */ by: string; /** Why it is not our own provider's. */ instead?: string; /** The contract had no price to compare it with, and the person has been told. */ unchecked?: boolean };
+export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean; to?: PayTarget; /** Whose price this is. */ by: string; /** Why it is not our own provider's. */ instead?: string; /** The contract had no price to compare it with, and the person has been told. */ unchecked?: boolean; /** What the person has read about an old bill. */ old?: string | null };
 
 /** A payment from the open tab: no transaction, and under a second. */
-export type FromTab = { invoice: Invoice; tab: MyTab; stroops: string; market: number; check?: string; to?: PayTarget; paid?: { stroops: string; seconds: number; secret: string; at: number } };
+export type FromTab = { invoice: Invoice; tab: MyTab; stroops: string; market: number; check?: string; to?: PayTarget; old?: string | null; paid?: { stroops: string; seconds: number; secret: string; at: number } };
 
 /** After so many seconds a transaction is on the ledger, or can no longer get there. */
 const LANDS = 80;
@@ -88,7 +88,7 @@ export function usePay() {
       // An open tab is the faster way. The provider pays an invoice only once, so this has to be decided before a quote.
       const small = options.silent || options.jar || options.not ? null : await tabPriceFor(invoice.text);
       if (small) {
-        setFromTab({ invoice, ...small, market: await market, check: options.check, to: options.to });
+        setFromTab({ invoice, ...small, market: await market, check: options.check, to: options.to, old: oldBill(invoice, nowSeconds()) });
         setPhase('tab');
         return;
       }
@@ -111,7 +111,7 @@ export function usePay() {
       await syncClock();
       const seen = checkQuote(invoice, quote, await market, Math.floor(nowSeconds()));
       if (!seen.ok) throw new Error(seen.problems.map((p) => p.message).join(' '));
-      setPriced({ invoice, quote, percent: seen.percent, market: await market, check: options.check, silent: !!options.silent, to: options.to, by, instead });
+      setPriced({ invoice, quote, percent: seen.percent, market: await market, check: options.check, silent: !!options.silent, to: options.to, by, instead, old: oldBill(invoice, nowSeconds()) });
       setPhase('price');
     } catch (e) {
       setProblem(say(e));
@@ -124,11 +124,13 @@ export function usePay() {
     setProblem(null);
     setPhase('tabbing');
     try {
-      const paid = await payFromTab(fromTab.tab, fromTab.invoice.text, fromTab.stroops);
+      const paid = await payFromTab(fromTab.tab, fromTab.invoice.text, fromTab.stroops, !!fromTab.old);
       setFromTab({ ...fromTab, paid: { ...paid, at: Date.now() } });
       setPhase('tabpaid');
     } catch (e) {
-      setProblem(say(e));
+      // It has grown old while the page was open.
+      if (e instanceof ProviderError && e.code === 'old_bill') setFromTab({ ...fromTab, old: oldBill(fromTab.invoice) });
+      else setProblem(say(e));
       setPhase('tab');
     }
   }, [fromTab]);
@@ -315,12 +317,13 @@ export function usePay() {
     let signed: string;
     let acceptAt: number;
     try {
-      const built = await jar.buildLock(payer, quote, invoice.text, wallet.smart, { withoutPrice: !!priced.unchecked });
+      const built = await jar.buildLock(payer, quote, invoice.text, wallet.smart, { withoutPrice: !!priced.unchecked, nobodyHasPaid: !!priced.old });
       signed = await wallet.sign(built.xdr);
       acceptAt = built.acceptBy;
     } catch (e) {
       // Not a dead end, but nobody signs without that check before the page has said so.
       if (e instanceof LedgerError && e.code === 'no_price') setPriced({ ...priced, unchecked: true });
+      else if (e instanceof LedgerError && e.code === 'old_bill') setPriced({ ...priced, old: e.message });
       else setProblem(say(e));
       setPhase('price');
       return;

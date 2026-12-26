@@ -155,9 +155,9 @@ With `LIGHTNING_WALLET=ecash` a provider pays from a purse at a Cashu mint. The 
 | The provider never answers | After 2 minutes anyone can send the dollars back to the payer, who can give the same bill to another provider. The app does it by itself, also after a reload. If the browser is closed, [the provider](../apps/provider/src/keeper.ts) does it 30 seconds later for every lock that names it. If both are gone, the dollars wait until somebody sends them home |
 | The Lightning payment fails | The provider returns the dollars at once with `give_back` |
 | The payer's account does not take them | The provider lets go with `release`. The dollars wait in the jar, and anyone can send them home once the account takes them |
-| The provider stops after accepting | It continues from its saved state when it starts again. The payer's final refund opens after 48 hours, with a tenth on top from the bond |
+| The provider stops after accepting | It continues from its saved state when it starts again. The payer's final refund opens after 5 hours (48 on the main network), with a tenth on top from the bond |
 | Somebody else pays the same bill first | The contract refuses a new promise, and dollars that wait for one can go back at once |
-| The shop holds the payment open | The Lightning payment can stay open for at most 288 blocks on Mutinynet (2.4 hours), far less than 48 hours |
+| The shop holds the payment open | The Lightning payment can stay open for at most 288 blocks on Mutinynet (2.4 hours), half of the 5 hours that the promise lasts |
 
 ## Limits the provider keeps
 
@@ -174,7 +174,7 @@ With `LIGHTNING_WALLET=ecash` a provider pays from a purse at a Cashu mint. The 
 The payer's dollars are safe in every case above. The provider carries two risks of its own, and limits them:
 
 - **A held payment.** Somebody who is both payer and shop can hold the Lightning payment open. If bitcoin rises by more than the 1% fee in that time, they release it and keep sats worth more than they paid. If it falls, the payment fails and their dollars come back. The provider limits this with the hold time (288 blocks on Mutinynet, 144 on mainnet), the $25 limit for one payment and the $250 limit for all open payments together. It cannot remove it fully, because the Lightning network allows any shop to hold a payment.
-- **A late claim.** If the provider paid the shop and then stayed offline for 48 hours, the payer can take the dollars back. The provider would lose that payment. It keeps its state in a database and continues after every restart, so this needs two days of downtime.
+- **A late claim.** If the provider paid the shop and then stayed offline for 5 hours (48 on the main network), the payer can take the dollars back. The provider would lose that payment. It keeps its state in a database and continues after every restart, so this needs five hours of downtime. A longer time would be kinder to the provider and worse for the payer, who waits.
 - **A tab in a hurry.** For a tab it is one hour. The payer spends it, says `hurry`, and if the provider does not close the tab within the hour, everything comes back, also what the shops already have. The provider looks at its tabs every 30 seconds. `TAB_MAX_STROOPS` ($25) is the most that one tab can cost it. With real money, start lower and let something wake you when the provider stops.
 
 Settings that matter on a public deployment: `TRUST_PROXY=1` behind a host's proxy, and a `VITE_RPC_URL` without a private key in it, because everything in the site's settings is public.
@@ -199,7 +199,7 @@ All amounts of dollars are strings in stroops of USDC (7 decimals). All times ar
   "nodeId": "02...",
   "height": 2412345,
   "price": { "usdPerBtc": "48411.20", "sources": ["coinbase", "kraken"], "at": 1798100000 },
-  "limits": { "minStroops": "5000000", "maxStroops": "250000000", "acceptSeconds": 120, "refundSeconds": 172800, "quoteSeconds": 60, "feeBps": 100 },
+  "limits": { "minStroops": "5000000", "maxStroops": "250000000", "acceptSeconds": 120, "refundSeconds": 18000, "quoteSeconds": 60, "feeBps": 100 },
   "totals": { "paid": 12, "returned": 2, "stroops": "482000000", "medianMs": 9400, "received": 4, "receivedStroops": "40000000" },
   "demo": { "sats": 5600, "maxStroops": "20000000" }
 }
@@ -210,7 +210,7 @@ All amounts of dollars are strings in stroops of USDC (7 decimals). All times ar
 ```json
 {
   "id": "q_...", "hash": "hex32", "sats": 8262, "stroops": "40400000", "feeStroops": "400000",
-  "usdPerBtc": "48411.20", "expiresAt": 1798100060, "acceptSeconds": 120, "refundSeconds": 172800,
+  "usdPerBtc": "48411.20", "expiresAt": 1798100060, "acceptSeconds": 120, "refundSeconds": 18000,
   "contract": "C...", "provider": "G...", "token": "C...", "memo": "Two flat whites"
 }
 ```

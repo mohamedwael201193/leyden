@@ -89,7 +89,7 @@ test("a quote has every documented field and nothing else", async () => {
   const { status, body } = await post("/api/quote", { invoice: `lightning:${invoice().toUpperCase()}` });
   expect(status).toBe(200);
   expect(body).toMatchObject({
-    sats: 8262, stroops: "40397308", feeStroops: "399974", usdPerBtc: "48411.20", acceptSeconds: 120, refundSeconds: 172_800,
+    sats: 8262, stroops: "40397308", feeStroops: "399974", usdPerBtc: "48411.20", acceptSeconds: 120, refundSeconds: 18_000,
     contract: JAR, memo: "Two flat whites", expiresAt: w.clock.seconds() + 60,
   });
   expect(Object.keys(body).sort()).toEqual([

@@ -27,6 +27,7 @@ export type LedgerErrorCode =
   | "small_bond"
   | "no_amount"
   | "bill_expired"
+  | "old_bill"
   | "wrong_network"
   | "too_expensive"
   | "no_price"

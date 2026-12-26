@@ -199,7 +199,7 @@ function Everybody({ ours }: { ours: string }) {
     <section className="card rules">
       <h2>Everybody who can pay</h2>
       <p>
-        Anybody can put themselves on this list with a bond of a dollar or more. The contract keeps the list and the bonds. A provider that promises, and then neither pays nor gives the dollars back within 48 hours, loses a tenth of the payment to the payer.
+        Anybody can put themselves on this list with a bond of a dollar or more. The contract keeps the list and the bonds. A provider that promises, and then neither pays nor gives the dollars back in time, loses a tenth of the payment to the payer.
       </p>
       {isError && <p className="problem">The ledger did not answer.</p>}
       <table className="everybody">

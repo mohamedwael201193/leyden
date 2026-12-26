@@ -115,9 +115,9 @@ export async function tabPriceFor(invoice: string): Promise<{ tab: MyTab; stroop
 }
 
 /** Pays any invoice from the open tab, for this price and not more. */
-export async function payFromTab(tab: MyTab, invoice: string, stroops: string): Promise<{ stroops: string; seconds: number; secret: string }> {
+export async function payFromTab(tab: MyTab, invoice: string, stroops: string, nobodyHasPaid = false): Promise<{ stroops: string; seconds: number; secret: string }> {
   const wallet = walletOf(tab);
-  const paid = await wallet.buy(invoice, (BigInt(stroops) * 101n) / 100n, await market());
+  const paid = await wallet.buy(invoice, (BigInt(stroops) * 101n) / 100n, await market(), { nobodyHasPaid });
   const now = savedTab();
   if (now?.secret === tab.secret && wallet.state) keepTab({ ...now, spent: wallet.state.spent.toString(), count: wallet.state.count });
   return { stroops: paid.stroops.toString(), seconds: paid.seconds, secret: paid.secret };

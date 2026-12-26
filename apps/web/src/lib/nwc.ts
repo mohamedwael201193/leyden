@@ -95,6 +95,7 @@ const refusal = (e: unknown): { code: string; message: string } => {
   if (e instanceof NoPayment) return { code: e.code, message: e.message };
   // Whoever asks again now might buy the same thing twice.
   if (e instanceof ProviderError && e.code === 'unreachable') return { code: 'OTHER', message: 'It is not known yet whether the shop was paid. Look the invoice up before you pay again.' };
+  if (e instanceof ProviderError && e.code === 'old_bill') return { code: 'PAYMENT_FAILED', message: e.message };
   if (e instanceof ProviderError) return { code: e.code === 'too_large' ? 'INSUFFICIENT_BALANCE' : 'PAYMENT_FAILED', message: e.code === 'too_large' ? 'This is more than what is left on the tab. Nothing was paid.' : 'The payment did not go through.' };
   return { code: 'OTHER', message: 'The payment did not go through.' };
 };

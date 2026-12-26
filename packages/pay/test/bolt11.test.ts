@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { decodeInvoice, InvoiceError } from "../src/index.ts";
+import { decodeInvoice, InvoiceError, OLD_BILL_SECONDS, oldBill } from "../src/index.ts";
 import { BAD, GOOD } from "./vectors.ts";
 
 const PAYEE = "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad";
@@ -79,4 +79,15 @@ test("refuses other text", () => {
   expect(codeOf("hello")).toBe("not_invoice");
   // One changed letter anywhere breaks the checksum.
   expect(codeOf(GOOD.coffee.replace("2500u", "2600u"))).toBe("wrong_checksum");
+});
+
+test("the age of an old bill is told in words", () => {
+  const at = 1_798_000_000;
+  const after = (seconds: number): string | null => oldBill({ createdAt: at }, at + seconds);
+  expect(after(-30)).toBeNull();
+  expect(after(OLD_BILL_SECONDS)).toBeNull();
+  expect(after(OLD_BILL_SECONDS + 1)).toMatch(/^This bill is 10 minutes old\. If somebody has paid it already, a second payment can be lost\./);
+  expect(after(7_199)).toContain("119 minutes");
+  expect(after(7_200)).toContain("2 hours");
+  expect(after(172_800)).toContain("2 days");
 });

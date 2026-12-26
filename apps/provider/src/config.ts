@@ -12,14 +12,17 @@ const PASSPHRASE = { testnet: Networks.TESTNET, mainnet: Networks.PUBLIC } as co
 const TESTNET_RPC = "https://soroban-testnet.stellar.org";
 
 /** What each Lightning network is called in an invoice, how fast its blocks come and how long we wait. */
+// `refundSeconds` is how long a payer waits at most for a provider that has promised and then stops. It has to be longer than
+// the longest life of a Lightning payment, or the provider could pay the shop and lose the dollars. It should not be longer
+// than that needs, because until then the provider can wait and see where the price goes.
 const LIGHTNING = {
-  mainnet: { invoice: "mainnet", node: "bitcoin", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72 },
+  mainnet: { invoice: "mainnet", node: "bitcoin", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72, refundSeconds: 172_800 },
   // 288 blocks of 30 seconds: a held payment ends within 2.4 hours. A real route here needs about 160.
   // A held incoming payment lasts at least `finalBlocks`: 144 here is 72 minutes.
-  mutinynet: { invoice: "signet", node: "signet", blockSeconds: 30, maxBlocks: 288, finalBlocks: 144 },
-  signet: { invoice: "signet", node: "signet", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72 },
-  testnet: { invoice: "testnet", node: "testnet", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72 },
-  regtest: { invoice: "regtest", node: "regtest", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72 },
+  mutinynet: { invoice: "signet", node: "signet", blockSeconds: 30, maxBlocks: 288, finalBlocks: 144, refundSeconds: 18_000 },
+  signet: { invoice: "signet", node: "signet", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72, refundSeconds: 172_800 },
+  testnet: { invoice: "testnet", node: "testnet", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72, refundSeconds: 172_800 },
+  regtest: { invoice: "regtest", node: "regtest", blockSeconds: 600, maxBlocks: 144, finalBlocks: 72, refundSeconds: 172_800 },
 } as const;
 
 const whole = (fallback: number): z.ZodDefault<z.ZodCoercedNumber> => z.coerce.number().int().nonnegative().default(fallback);
@@ -68,7 +71,8 @@ const Env = z.object({
   MAX_OPEN_STROOPS: whole(2_500_000_000),
   QUOTE_SECONDS: whole(60),
   ACCEPT_SECONDS: whole(120),
-  REFUND_SECONDS: whole(172_800),
+  /** 0 means what the Lightning network in use needs. */
+  REFUND_SECONDS: whole(0),
 
   /** After the dollars are in the jar, the receiver has this long to take them. */
   RECEIVE_WINDOW_SECONDS: whole(300),
@@ -118,11 +122,13 @@ export function readConfig(env: Record<string, string | undefined>) {
   const maxBlocks = e.LN_MAX_BLOCKS || line.maxBlocks;
   const paymentRoom = roomFor(maxBlocks, blockSeconds);
   const finalBlocks = e.RECEIVE_FINAL_BLOCKS || line.finalBlocks;
+  // The mint's node decides how long a payment from ecash may be open, and the usual limit there is 2,016 blocks.
+  const refundSeconds = e.REFUND_SECONDS || (e.LIGHTNING_WALLET === "ecash" ? Math.min(172_800, Math.max(line.refundSeconds, roomFor(2016, blockSeconds))) : line.refundSeconds);
 
   // Real dollars for worthless test bitcoin, or the reverse, would cheat one side.
   check((stellar === "mainnet") === (e.LIGHTNING === "mainnet"), "STELLAR_NETWORK and LIGHTNING must both be mainnet or both be test networks");
-  check(paymentRoom < e.REFUND_SECONDS, "REFUND_SECONDS is too short for LN_MAX_BLOCKS");
-  check(e.REFUND_SECONDS <= 7 * 86_400, "REFUND_SECONDS cannot be more than seven days");
+  check(paymentRoom < refundSeconds, "REFUND_SECONDS is too short for LN_MAX_BLOCKS");
+  check(refundSeconds <= 7 * 86_400, "REFUND_SECONDS cannot be more than seven days");
   check(e.ACCEPT_SECONDS >= 60 && e.ACCEPT_SECONDS <= 3600, "ACCEPT_SECONDS must be between 60 and 3600");
   check(e.MIN_STROOPS > 0 && e.MIN_STROOPS <= e.MAX_STROOPS, "MIN_STROOPS must be above zero and below MAX_STROOPS");
   check(e.RECEIVE_WINDOW_SECONDS >= 60 && e.RECEIVE_WINDOW_SECONDS <= 1800, "RECEIVE_WINDOW_SECONDS must be between 60 and 1800");
@@ -193,7 +199,7 @@ export function readConfig(env: Record<string, string | undefined>) {
       feeBps: e.FEE_BPS,
       quoteSeconds: e.QUOTE_SECONDS,
       acceptSeconds: e.ACCEPT_SECONDS,
-      refundSeconds: e.REFUND_SECONDS,
+      refundSeconds,
     },
     tab: e.TAB_CONTRACT === undefined ? null : { contract: e.TAB_CONTRACT, earlier: e.TAB_EARLIER.split(",").map((c) => c.trim()).filter((c) => c !== "" && c !== e.TAB_CONTRACT), minStroops: e.TAB_MIN_STROOPS, maxStroops: e.TAB_MAX_STROOPS },
     house: e.HOUSE_SECRET === undefined ? null : { key: Keypair.fromSecret(e.HOUSE_SECRET), maxSats: e.HOUSE_MAX_SATS, perDay: e.HOUSE_PER_DAY, acceptSeconds: e.ACCEPT_SECONDS },

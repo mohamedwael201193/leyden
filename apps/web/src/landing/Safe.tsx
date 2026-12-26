@@ -8,7 +8,7 @@ import { Sky } from '../figures/Sky';
 const CASES: { name: string; title: string; text: string; moments: [Moment, Moment] }[] = [
   { name: 'The provider goes silent', title: 'Two minutes, then home', text: 'If nobody promises to pay, anyone can send the dollars back. They can only land in your wallet.', moments: ['silent', 'refund'] },
   { name: 'The shop cannot be paid', title: 'Back at once', text: 'A failed Lightning payment moves nothing. The provider returns your dollars right away.', moments: ['failed', 'refund'] },
-  { name: 'The provider breaks its promise', title: 'It pays you for that', text: 'After two days the dollars can come back without it. A tenth of the payment comes on top, out of the bond that it had to leave in the contract.', moments: ['silent', 'refund'] },
+  { name: 'The provider breaks its promise', title: 'It pays you for that', text: 'It has five hours, about twice as long as a Lightning payment can take here. After that the dollars can come back without it. A tenth of the payment comes on top, out of the bond that it had to leave in the contract.', moments: ['silent', 'refund'] },
   { name: 'Somebody guesses the secret', title: 'The jar stays shut', text: 'The contract checks every guess against the bill. A wrong one opens nothing.', moments: ['wrong', 'silent'] },
 ];
 

@@ -38,6 +38,15 @@ Before each release, AI reviewers that had no part in writing the code tried to 
 | A receiver whose account has no line for USDC would have shown the secret in a claim that cannot succeed | The whole payment, if the provider is dishonest | The app asks the dollar's contract first and keeps the secret | `an account that cannot take dollars is known before a secret is shown` in [pay](../packages/pay/test/jar.test.ts) |
 | The script for the main network tied the jar to its price guard for ever without asking the guard once | A jar whose price check does not work | It asks all three oracles before anything is paid, and the guard before the jar is made. It stops when one is silent or 2% from the market | `pnpm mainnet:proof deploy` |
 
+## In what we had chosen
+
+Two outside reviews of 26 and 27 December called these holes. One was a setting of ours, and the other is a rule of Lightning that we did not guard well enough.
+
+| What was wrong | What could happen | What we did |
+|---|---|---|
+| A provider had 48 hours after its promise, everywhere | It could keep a payer's dollars for two days and watch the price | 5 hours on the test network, twice the longest life of a Lightning payment there. `refundSeconds` follows the network in use |
+| Nothing asked whether a scanned bill might be paid already | Somebody pays an old bill once more, and a dishonest provider that knows its secret collects for nothing | A bill older than ten minutes is refused until the person says that nobody has paid it, in the library, so for every wallet that uses it. We also looked at asking the shop's node with a small part of the payment. LND refuses a part of a bill that is paid, but LDK, as we read its code, keeps it waiting like any other. The answer would have been a false comfort, so we left it out |
+
 ## In what we said
 
 A reviewer who did not know the project went through every sentence. These were not true, and are corrected:

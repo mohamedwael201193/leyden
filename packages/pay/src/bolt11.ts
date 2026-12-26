@@ -25,6 +25,21 @@ export interface Invoice {
   minFinalBlocks: number;
 }
 
+/** After ten minutes somebody may have paid a bill already, or the same person with another wallet that seemed to hang. */
+export const OLD_BILL_SECONDS = 600;
+/**
+ * What to tell a payer about an old bill, or null for a fresh one. A Lightning node takes one payment for a bill. Whoever
+ * has learned its secret from the first one can keep a second one, on any wallet and on any chain. A payer cannot see from
+ * the bill whether that has happened, but can see how old it is.
+ */
+export function oldBill(bill: Pick<Invoice, "createdAt">, now: number = Math.floor(Date.now() / 1000)): string | null {
+  const age = now - bill.createdAt;
+  if (age <= OLD_BILL_SECONDS) return null;
+  const minutes = Math.floor(age / 60);
+  const text = minutes < 120 ? `${String(minutes)} minutes` : minutes < 2880 ? `${String(Math.floor(minutes / 60))} hours` : `${String(Math.floor(minutes / 1440))} days`;
+  return `This bill is ${text} old. If somebody has paid it already, a second payment can be lost. Ask the shop for a new one.`;
+}
+
 export type InvoiceErrorCode =
   | "empty"
   | "not_invoice"

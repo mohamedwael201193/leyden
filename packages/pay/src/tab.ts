@@ -6,7 +6,7 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { concatBytes, hexToBytes, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { hash, Keypair, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
-import { decodeInvoice } from "./bolt11.ts";
+import { decodeInvoice, oldBill } from "./bolt11.ts";
 import type { Invoice } from "./bolt11.ts";
 import { accountArg, amountArg, Caller, countArg, hashArg, intoContract, SIGNING_SECONDS, timeArg } from "./caller.ts";
 import type { SmartPayer, Unsigned } from "./caller.ts";
@@ -236,9 +236,17 @@ export class TabWallet {
     }
   }
 
-  /** Pays one Lightning invoice from the tab. `most` is the payer's own limit for it, in stroops. */
-  buy(text: string, most: bigint, marketPrice: string | number): Promise<Bought> {
-    return this.#alone(() => this.#buy(decodeInvoice(text), most, marketPrice));
+  /**
+   * Pays one Lightning invoice from the tab. `most` is the payer's own limit for it, in stroops. A bill that is older than
+   * ten minutes is refused, because it may be paid already, unless `nobodyHasPaid` says that it is not.
+   */
+  buy(text: string, most: bigint, marketPrice: string | number, { nobodyHasPaid = false }: { nobodyHasPaid?: boolean } = {}): Promise<Bought> {
+    return this.#alone(() => {
+      const bill = decodeInvoice(text);
+      const old = nobodyHasPaid ? null : oldBill(bill);
+      if (old !== null) throw new ProviderError("old_bill", `${old} Nothing was paid.`);
+      return this.#buy(bill, most, marketPrice);
+    });
   }
 
   /** What is still on the tab. */

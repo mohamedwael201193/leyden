@@ -23,11 +23,12 @@ const HOUR = 3600;
 const PRICE = "50000.00";
 const PAYER = Keypair.random().publicKey();
 
-/** Runs two hundred times as fast as a real clock, and can jump. */
+/** Starts now, because a payer looks at the age of a bill. Runs two hundred times as fast as a real clock, and can jump. */
 class QuickClock implements Clock {
+  readonly #start = Date.now();
   readonly #began = performance.now();
   #jumped = 0;
-  now = (): number => START * 1000 + Math.floor((performance.now() - this.#began) * 200) + this.#jumped;
+  now = (): number => this.#start + Math.floor((performance.now() - this.#began) * 200) + this.#jumped;
   jump = (seconds: number): void => void (this.#jumped += seconds * 1000);
   sleep(ms: number, signal?: AbortSignal): Promise<void> {
     return new Promise((done) => {
@@ -220,6 +221,13 @@ test("twenty purchases, one closing transaction, and every cent is where it belo
   expect(ledger.got.get(PAYER)).toBe(2n * DOLLAR - spent);
   expect([...node.sent.values()].every((n) => n === 1)).toBe(true);
   await expect(wallet.buy(shop().text, DOLLAR, PRICE)).rejects.toThrow(/closed/);
+});
+
+test("an old bill is not paid from a tab before somebody says that nobody has paid it", async () => {
+  const { wallet } = payer();
+  const old = shop(21, { createdAt: Math.floor(Date.now() / 1000) - 700 });
+  await expect(wallet.buy(old.text, DOLLAR, PRICE)).rejects.toThrow(/11 minutes old.*Nothing was paid/);
+  expect((await wallet.buy(old.text, DOLLAR, PRICE, { nobodyHasPaid: true })).secret).toBe(old.secret);
 });
 
 test("the price covers the way, and the payer checks it", async () => {

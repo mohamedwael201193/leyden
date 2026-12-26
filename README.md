@@ -35,7 +35,7 @@ No wallet, no account, no key. Every step sends real transactions on public test
 | [Change one letter](https://leyden-pay.vercel.app/#read) of the bill | 5 s | The live contract refuses it |
 | [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Buy the lines** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
 | [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser makes 73 checks on public networks, and never asks our provider. If one cannot be made, it says which. Two wallet services do not answer browsers, so our site passes their answers on, and of the contract files GitHub tells a browser only the hash. `pnpm verify` asks and reads them all directly |
-| `node scripts/judge.mjs` in a fresh clone | 10 min | 386 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
+| `node scripts/judge.mjs` in a fresh clone | 10 min | 390 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
 
 ## Who it is for
 
@@ -107,7 +107,7 @@ No contract has an owner, takes a fee, can be paused or changed. Dollars leave t
 | If | Then |
 |---|---|
 | The provider never promises | After two minutes anyone can send the dollars back, and only to you. The app does it by itself. If you have closed it, the provider's server does |
-| It promises and then stops | After 48 hours they come back with a tenth on top, out of its bond |
+| It promises and then stops | After 5 hours they come back with a tenth on top, out of its bond |
 | The Lightning payment fails | The provider gives them back at once |
 | One oracle lies or stops | The [price guard](contracts/price) takes the middle one of three, and only if a second one agrees. Two that have both stopped do not beat the one that is awake |
 | The provider of your tab disappears | You say so to the contract, and one hour later everything comes back |
@@ -125,7 +125,7 @@ No contract has an owner, takes a fee, can be paused or changed. Dollars leave t
 | A provider that has not paid the shop guesses its secret | `WrongSecret` | [062a9204…](https://stellar.expert/explorer/testnet/tx/062a9204eddcadda880eebe5288f48d3dea9276fbb000cbf8806375e00a57c3a) |
 | The payer takes the dollars back while the provider still has time | `TooEarly` | [164bec2b…](https://stellar.expert/explorer/testnet/tx/164bec2b20a8b36fec15e5ce20a617a9f6b26e4051d91ba15f5c119315664abc) |
 
-What we ourselves got wrong, and the test that guards each fault now: [**docs/FOUND.md**](docs/FOUND.md). What is still open, first of all two people who pay the same bill: [known limits](SECURITY.md#known-limits).
+What we ourselves got wrong, and the test that guards each fault now: [**docs/FOUND.md**](docs/FOUND.md). What is still open: [known limits](SECURITY.md#known-limits).
 
 ## Two more locks
 
@@ -237,7 +237,7 @@ How it all fits together, and what happens when anything stops half way: [docs/A
 
 ## How it is tested
 
-- **386 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
+- **390 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
 - **The tests are tested.** [A tool](contracts/mutants.py) breaks the contracts in small ways, one at a time, and counts what the tests notice: 244 of 257. The other 13 change nothing or cannot be reached.
 - **The live site is tested too.** Every six hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site. The red runs of 25 and 26 December are real: in six of them this repository was still private, so GitHub did not hand out the contract files that the check compares, and [the others are explained](docs/FOUND.md#on-the-live-site).
 - **The code on Stellar is this code.** GitHub [builds the contracts in public](https://github.com/mohamedwael201193/leyden/releases), and `pnpm verify` compares them byte for byte.

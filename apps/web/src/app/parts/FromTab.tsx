@@ -1,3 +1,4 @@
+import { History } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -5,6 +6,7 @@ import { dollars, sats, short } from '../../lib/format';
 import { receiverSaysPaid } from '../../lib/shop';
 import { Deal, Problem } from '../pages/Pay';
 import type { Pay } from '../usePay';
+import { Note } from './Note';
 import { Printer } from './Printer';
 
 /** Under a dollar, four places say more than two. */
@@ -13,7 +15,7 @@ const satsOf = (msat: bigint | null) => Number(((msat ?? 0n) + 999n) / 1000n);
 
 /** The price of an invoice while a tab is open. The jar stays one press away. */
 export function TabPrice({ flow }: { flow: Pay }) {
-  const { invoice, tab, stroops, market, to, check } = flow.fromTab!;
+  const { invoice, tab, stroops, market, to, check, old } = flow.fromTab!;
   const fair = (Number(invoice.msat) / 1e11) * market * 1e7;
   const over = Number(stroops) - fair;
   const left = BigInt(tab.amount) - BigInt(tab.spent) - BigInt(stroops);
@@ -32,12 +34,17 @@ export function TabPrice({ flow }: { flow: Pay }) {
       <Deal rows={rows} />
       <div className="row">
         <button type="button" className="btn" disabled={busy} onClick={() => void flow.payTab()}>
-          {busy ? 'Paying the shop' : 'Pay from your tab'}
+          {busy ? 'Paying the shop' : old ? 'Nobody has paid it, so pay' : 'Pay from your tab'}
         </button>
         <button type="button" className="btn btn--line" disabled={busy} onClick={flow.reset}>
           Cancel
         </button>
       </div>
+      {old && (
+        <Note icon={History} name="Has anybody paid this already?">
+          {old}
+        </Note>
+      )}
       <button type="button" className="link" disabled={busy} onClick={() => void flow.read(invoice.text, { check, to, jar: true })}>
         Pay it through the jar instead, on the ledger
       </button>

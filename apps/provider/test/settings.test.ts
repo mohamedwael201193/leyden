@@ -41,6 +41,19 @@ test("real dollars never meet test bitcoin", () => {
   expect(() => readConfig({ ...env, LN_MAX_BLOCKS: "4000" })).toThrow(/REFUND_SECONDS/);
 });
 
+test("a payer waits no longer for a broken promise than Lightning needs", () => {
+  const wait = (more: Record<string, string>): number => readConfig({ ...env, ...more }).limits.refundSeconds;
+  const real = { STELLAR_RPC_URL: "https://rpc.example", STELLAR_NETWORK: "mainnet", LIGHTNING: "mainnet", PUBLIC_URL: "https://p.example" };
+  expect(wait({})).toBe(5 * 3600);
+  expect(wait(real)).toBe(48 * 3600);
+  expect(wait({ REFUND_SECONDS: "20000" })).toBe(20_000);
+  // A mint decides by itself how long a payment may stay open, so a provider without a node needs more.
+  expect(wait({ LIGHTNING_WALLET: "ecash", ECASH_MINT_URL: "https://mint.example" })).toBe(94_320);
+  // Longer than the longest payment, in every case.
+  for (const more of [{}, real]) expect(readConfig({ ...env, ...more }).lightning.paymentRoom).toBeLessThan(wait(more));
+  expect(() => readConfig({ ...env, REFUND_SECONDS: "9000" })).toThrow(/too short/);
+});
+
 test("the Lightning node learns only what it needs", () => {
   const given = { ...env, LN_SEED: "ab", DATABASE_URL: "postgres://x", LN_RGS: "", LN_BIN: "node", SHOP_LN_TOKEN: "s" };
   expect(childEnv(given, readConfig(given).lightning)).toEqual({

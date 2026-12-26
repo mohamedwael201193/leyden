@@ -1,6 +1,7 @@
 import type { Transaction } from "@stellar/stellar-sdk";
 import { readAllowance } from "./allowance.ts";
 import type { AllowanceKey, AllowanceState } from "./allowance.ts";
+import { decodeInvoice, oldBill } from "./bolt11.ts";
 import { accountArg, amountArg, billArg, Caller, countArg, hashArg, intoContract, timeArg } from "./caller.ts";
 import type { SmartPayer, Unsigned } from "./caller.ts";
 import { toHex } from "./hex.ts";
@@ -159,13 +160,16 @@ export class Jar extends Caller {
    * oracles on the ledger. When those have no fresh price it stops with `no_price` and builds nothing, so that no wallet
    * signs without that limit by accident. `withoutPrice` goes on all the same. Only pass it after the person has been told
    * that nobody but the wallet itself has compared the price.
+   *
+   * A bill that is older than ten minutes stops it with `old_bill`, because it may be paid already. `nobodyHasPaid` goes on.
+   * Only pass it after the person has said so.
    */
   async buildLock(
     payer: string,
     quote: Quote,
     bill: string,
     smart?: SmartPayer,
-    { withoutPrice = false }: { withoutPrice?: boolean } = {},
+    { withoutPrice = false, nobodyHasPaid = false }: { withoutPrice?: boolean; nobodyHasPaid?: boolean } = {},
   ): Promise<Unsigned & { acceptBy: number; refundAt: number; /** Whether the contract compares the price as well. */ fair: boolean }> {
     const { contract, token } = this.config;
     if (quote.contract !== contract || quote.token !== token) {
@@ -173,6 +177,8 @@ export class Jar extends Caller {
     }
     const now = await this.now();
     if (now >= quote.expiresAt) throw new LedgerError("quote_expired", "The quote has expired. Ask for a new one.");
+    const old = nobodyHasPaid ? null : oldBill(decodeInvoice(bill), now);
+    if (old !== null) throw new LedgerError("old_bill", old);
     const [acceptBy, refundAt] = [now + quote.acceptSeconds, now + quote.refundSeconds];
     const source = await this.account(smart?.feePayer ?? payer);
     const build = (mostOver: number): Promise<Transaction> =>

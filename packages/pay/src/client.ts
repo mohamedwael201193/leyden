@@ -16,9 +16,9 @@ import { PurchaseSchema, TabPriceSchema, TabViewSchema } from "./tab-wire.ts";
 import type { Purchase, TabPrice, TabView, Voucher } from "./tab-wire.ts";
 
 export class ProviderError extends Error {
-  readonly code: ErrorCode | "unreachable" | "bad_answer";
+  readonly code: ErrorCode | "unreachable" | "bad_answer" | "old_bill";
   readonly status: number;
-  constructor(code: ErrorCode | "unreachable" | "bad_answer", message: string, status = 0) {
+  constructor(code: ErrorCode | "unreachable" | "bad_answer" | "old_bill", message: string, status = 0) {
     super(message);
     this.name = "ProviderError";
     this.code = code;
