@@ -9,7 +9,7 @@ You do not need this to try Leyden: `pnpm dev` and every demo command use the li
 | It can | Pay shops | Pay shops and receive for others |
 | Who keeps your bitcoin | The mint. Never give it more than you can lose | You |
 
-Both need a machine that stays on, and a bond: at least a dollar in the contract, and ten times less than what you want to have open at once. It is yours, and you can take the free part out at any time.
+Both need a machine that stays on, and a bond in the contract: one dollar for the place on the list, and a tenth of what you want to have open at once. It is yours. You can take the free part out at any time, and everything when you leave the list.
 
 ## The short way: ecash
 
@@ -18,7 +18,7 @@ pnpm install && pnpm --filter @leyden/pay build
 cd apps/provider
 node src/door.ts keys | head -1 > .env      # a new Stellar key. Keep this file out of git
 cat >> .env <<'END'
-JAR_CONTRACT=CAZ6RQF3TOIYS25I2ZYZZOGWVFCAWOJMDY44KCFLMQK2774IBF6MGK6O
+JAR_CONTRACT=CAWO4MCPBKCAT5A36EIZLIGHKCR3DGFIHS5ZVH5LFBFQXJPXA7DKUKKP
 LIGHTNING=mutinynet
 LIGHTNING_WALLET=ecash
 ECASH_MINT_URL=https://cashu.mutinynet.com
@@ -47,7 +47,7 @@ docker build -t leyden .
 ```bash
 docker run --rm leyden node dist/door.js keys > provider.env
 cat >> provider.env <<'END'
-JAR_CONTRACT=CAZ6RQF3TOIYS25I2ZYZZOGWVFCAWOJMDY44KCFLMQK2774IBF6MGK6O
+JAR_CONTRACT=CAWO4MCPBKCAT5A36EIZLIGHKCR3DGFIHS5ZVH5LFBFQXJPXA7DKUKKP
 LIGHTNING=mutinynet
 LN_ESPLORA=https://mutinynet.com/api
 LN_DIR=data/lightning
@@ -97,7 +97,7 @@ For a public address, set `ALLOWED_ORIGINS` to your site and `TRUST_PROXY=1` beh
 
 ## Pay for your visitors
 
-`HOUSE_SECRET` is the key of a second account of yours. With it, `POST /api/house` with an invoice of up to `HOUSE_MAX_SATS` puts that account's dollars into the jar for it, and the usual payment follows. It is for people who want to see a payment and have no Stellar wallet. It can cost at most `HOUSE_PER_DAY` such invoices a day, each address on the internet gets three, and dollars that nobody promises for come back by themselves. The rules are in [`house.ts`](../apps/provider/src/house.ts) and its [tests](../apps/provider/test/house.test.ts).
+`HOUSE_SECRET` is the key of a second account of yours. With it, `POST /api/house` with an invoice of up to `HOUSE_MAX_SATS` puts that account's dollars into the jar for it, and the usual payment follows. It is for people who want to see a payment and have no Stellar wallet. At most `HOUSE_PER_DAY` of them arrive in a day. Ten times as many may be tried, because a failed one costs only network fees, and nobody should be able to close the house with invoices that cannot be paid. Each address on the internet gets three. Dollars that nobody promises for come back by themselves. The rules are in [`house.ts`](../apps/provider/src/house.ts) and its [tests](../apps/provider/test/house.test.ts).
 
 Two or three providers can share one machine and one port, each with its own account and database: see the first lines of [`two.ts`](../apps/provider/src/two.ts).
 

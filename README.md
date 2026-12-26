@@ -7,7 +7,7 @@
   <a href="https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/leyden/ci.yml?branch=main&style=for-the-badge&label=Checks&labelColor=17202B" alt="Checks"></a>
   <a href="https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml"><img src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/leyden/live.yml?branch=main&style=for-the-badge&label=Live%20payments&labelColor=17202B" alt="Live payments"></a>
   <a href="https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml"><img src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/leyden/clone.yml?branch=main&style=for-the-badge&label=Fresh%20clone&labelColor=17202B" alt="Fresh clone"></a>
-  <a href="https://stellar.expert/explorer/testnet/contract/CAZ6RQF3TOIYS25I2ZYZZOGWVFCAWOJMDY44KCFLMQK2774IBF6MGK6O"><img src="https://img.shields.io/badge/Contract-Stellar_testnet-8797A6?style=for-the-badge&labelColor=17202B" alt="Contract on Stellar testnet"></a>
+  <a href="https://stellar.expert/explorer/testnet/contract/CAWO4MCPBKCAT5A36EIZLIGHKCR3DGFIHS5ZVH5LFBFQXJPXA7DKUKKP"><img src="https://img.shields.io/badge/Contract-Stellar_testnet-8797A6?style=for-the-badge&labelColor=17202B" alt="Contract on Stellar testnet"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8797A6?style=for-the-badge&labelColor=17202B" alt="MIT licence"></a>
 </p>
 
@@ -52,9 +52,9 @@ Try it [on the live page](https://leyden-pay.vercel.app/#read): press any letter
 
 | | |
 |---|---|
-| **An allowance that can only pay bills** | You approve a key once, with your fingerprint. A program, a child or a colleague can then pay Lightning bills from your account up to a daily limit, and can send nothing to anybody. [A second contract](contracts/allowance) reads each bill before it lets the key sign |
-| **Anybody can be the provider** | Providers put themselves on a list in the contract, with a bond. One that promises and does not deliver pays a tenth of the payment to you. They need [no Lightning node](docs/PROVIDER.md#the-short-way-ecash) |
-| **Nobody can overcharge you** | The contract knows the satoshis and the dollars, so it can judge the price by itself |
+| **An allowance that can only pay bills** | You approve a key once, with your fingerprint. A program, a child or a colleague can then pay Lightning bills from your account up to a daily limit, and can do nothing else with it. [A second contract](contracts/allowance) reads each bill before it lets the key pay |
+| **Anybody can be the provider** | Providers put themselves on a list in the contract, with a bond. One that promises and then goes silent pays a tenth of the payment to you. They need [no Lightning node](docs/PROVIDER.md#the-short-way-ecash) |
+| **The contract judges the price** | It knows the satoshis and the dollars, so it asks an oracle and refuses what is too expensive |
 | **Receipts for other contracts** | `receipt(hash, node)` returns the secret that a shop's node has given out for its bill |
 
 ## Check it in one command
@@ -72,9 +72,9 @@ It installs from the lockfile, runs every test, checks the public evidence, make
 ```text
 pass  install, from the lockfile
 pass  types
-pass  tests of the library, the providers, the agent, the site   216 tests
-pass  tests of the jar, with 36,000 random calls                 30 tests
-pass  tests of the allowance                                     5 tests
+pass  tests of the library, the providers, the agent, the site   @@TESTS@@ tests
+pass  tests of the jar, with 36,000 random calls                 36 tests
+pass  tests of the allowance                                     8 tests
 pass  every claim in docs/evidence.json, on the public networks  35 checks passed
 pass  a new account pays a real test invoice                     a link to the transaction
 pass  a new account receives a Lightning payment                 a link to the transaction
@@ -168,7 +168,7 @@ sequenceDiagram
 
 - **The shop needs nothing.** Any Lightning invoice, address or LNURL code works, from a wallet that has never heard of Stellar.
 - **No waiting for a stranger.** A provider that stays silent loses the payment after two minutes, not after a day, and the same bill can go to another one. The long deadline starts only once somebody has promised.
-- **Nobody can block a bill.** Any number of people can have dollars in the jar for the same one.
+- **Nobody can block a bill in the jar.** Any number of people can have dollars in it for the same one.
 - **Both directions through one contract**, with no owner in either.
 - **The payer's side trusts no server.** The app reads the invoice too, fetches its own market price, takes the contract from its own build and checks the secret at the end.
 
@@ -234,7 +234,7 @@ The contract reads the bill before anything moves, and your browser says whether
 </tr>
 </table>
 
-One touch gives a key with a daily limit. Hand it over as a QR code, or paste the settings into an AI agent. The key pays Lightning bills and nothing else. If you like, it pays only one shop: paste one of its bills, and the contract reads the shop's node out of it. [Give one](https://leyden-pay.vercel.app/app/allowance), and take it away again.
+One touch gives a key with a daily limit. Hand it over as a QR code, or paste the settings into an AI agent. The key pays Lightning bills and nothing else. If you like, it pays only one Lightning node: paste a bill of the shop, and the contract reads the node out of it. [Give one](https://leyden-pay.vercel.app/app/allowance), and take it away again.
 
 ### 6 · See everybody who can pay
 
@@ -293,6 +293,7 @@ The provider's 1% is inside the price you see. The jar itself charges nothing.
 | The provider pays the shop | The secret opens the jar, and the dollars go to the provider only |
 | The provider never promises | After two minutes anyone can send the dollars back, and they can only go to you. The same bill can then go to another provider |
 | The Lightning payment fails | The provider gives the dollars back at once |
+| Your account cannot take them back | They wait in the jar, and anyone can send them home once it can. The provider is free of its promise |
 | The provider promises and then stops | The way back opens after 48 hours, well after any Lightning payment can still finish, with a tenth of the payment on top from its bond |
 | Somebody guesses a secret | The contract checks it against the hash and nothing moves |
 
@@ -303,16 +304,16 @@ The provider's 1% is inside the price you see. The jar itself charges nothing.
 
 - The jar has no owner, no fee, no pause and no upgrade
 - Dollars leave it in two ways only: to the payee with the secret, or back to the payer
-- A bill that is paid cannot be paid again
+- Once a bill is paid through the jar, nobody can promise for it any more
 - Nobody can stand in the way of somebody else's payment
-- The app signs one exact permission and nothing wider
+- The app signs exactly the call that it has built, whatever a server proposes
 
 </td>
 <td valign="top">
 
 - No audit
 - Two providers, and we run both. If all are offline, nothing new can be paid, and open payments still come home without them
-- Two people who pay the same bill within the same few seconds, one of them through a dishonest provider, can both be charged
+- Two people who pay the same bill, the second of them through a dishonest provider, [can both be charged](SECURITY.md#known-limits)
 - A lost passkey is a lost account. There is no recovery contact yet
 
 </td>
@@ -359,21 +360,21 @@ The full picture, with everything a stranger can and cannot spoil: [SECURITY.md]
 </tr>
 </table>
 
-**Not done yet.** No payment on the main network: [the script](apps/provider/scripts/mainnet.ts) that puts the released jar there is written and was rehearsed on testnet from the first step to the last. `@leyden/pay` is not on npm. The contracts are new since 26 December, so most of what they have carried is our own tests. BOLT 12 offers do not work, because they reveal their hash too late for a jar that is filled first. One payment is between $0.50 and $25.
+**Not done yet.** No payment on the main network: [the script](apps/provider/scripts/mainnet.ts) that puts the released jar there is written and was rehearsed on testnet from the first step to the last. `@leyden/pay` is not on npm. The contracts are new since 26 December: [AI reviewers attacked them](SECURITY.md#how-the-contracts-were-tested), and the ones that run now are the result. So most of what they have carried is our own tests. BOLT 12 offers do not work, because they reveal their hash too late for a jar that is filled first. One payment is between $0.50 and $25.
 
 ## Proof table
 
 | Claim | How to check it | Where it comes from |
 |---|---|---|
 | The code on Stellar is this code | `pnpm verify`, first lines | [public build](https://github.com/mohamedwael201193/leyden/actions/workflows/release-contract.yml) of [`contracts`](contracts) |
-| A contract reads any Lightning bill as other software does | `cargo test bills` in `contracts/jar` | [every example of the specification, 2,000 random bills against another implementation](contracts/jar/src/test/bills.rs) |
+| A contract reads Lightning bills as other software does | `cargo test bills` in `contracts/jar` | [every example of the specification, 2,000 random bills against another implementation](contracts/jar/src/test/bills.rs) |
 | Dollars cannot be created, lost or paid twice | `cargo test` in `contracts/jar` | [36,000 random calls](contracts/jar/src/test/random.rs), checked after every one |
 | A shop is paid in about ten seconds | `pnpm demo`, or pay for a coffee | [9049c7cf…](https://stellar.expert/explorer/testnet/tx/9049c7cf21e3c81c9abb58985797dace41abf1b9cf05fd059fb0a9fd13b10919) to [0eeb6898…](https://stellar.expert/explorer/testnet/tx/0eeb68988ed815b1537f5cc7c61c9d0d1c749b65acb2f9679a57e695cf241574) |
 | A Lightning payment becomes dollars | `pnpm demo:receive`, or use the till | [d8131d36…](https://stellar.expert/explorer/testnet/tx/d8131d36a0a0cdf60e59fee538dedfd8856712f71ed20d2d1ca23898231439f4) to [2bd3f82e…](https://stellar.expert/explorer/testnet/tx/2bd3f82e0be5a4fd382e18b8d764d618a635bba0249654863cece2e0572dcba8) |
-| A key with an allowance can pay bills and nothing else | `pnpm demo:allowance` | [5724fef8…](https://stellar.expert/explorer/testnet/tx/5724fef80d5ed6cf6802e548aea2df091825f016eec457a565073bacc0cf995f), signed by the key and not by the owner |
+| A key with an allowance can pay bills and nothing else | `pnpm demo:allowance`, and [with the ledger's own signature check](contracts/allowance/src/test.rs) | [5724fef8…](https://stellar.expert/explorer/testnet/tx/5724fef80d5ed6cf6802e548aea2df091825f016eec457a565073bacc0cf995f), signed by the key and not by the owner |
 | A silent provider gets nothing | `pnpm demo --refund` | [56301589…](https://stellar.expert/explorer/testnet/tx/56301589ac0d0fa9b4a16739ab02312669a660431548a2f8708f9e7525e64bb2) |
 | A provider needs no Lightning node | [ten minutes](docs/PROVIDER.md#the-short-way-ecash) | [46bbc6b4…](https://stellar.expert/explorer/testnet/tx/46bbc6b43e712c148d0a3be709d95caec572a13d337485af4b3dd4f28b25547f) |
-| An ecash purse survives lost answers and sudden stops | `pnpm test` | [`light.test.ts`](apps/provider/test/light.test.ts), with a mint that signs for real |
+| An ecash purse survives lost answers, a slow mint, sudden stops and two copies at once | `pnpm test` | [`light.test.ts`](apps/provider/test/light.test.ts), with a mint that signs for real |
 | A held payment survives a sudden stop of the node | the `lightning` job in [checks](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml) | [`regtest.mjs`](lightning/test/regtest.mjs), with two real nodes |
 | It works today, not only on the day of the demo | the [live workflow](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) | new accounts pay, sell and cheat every six hours |
 

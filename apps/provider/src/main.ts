@@ -88,12 +88,26 @@ async function main(): Promise<void> {
     : null;
   const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, house, clock, log });
 
-  // Wallets find us on the ledger. Without a bond there are no quotes, but open payments still have to be finished.
-  try {
-    const opened = await ledger.openShop(config.publicUrl, BigInt(stellar.bondStroops));
-    if (opened !== null) log("our address and our bond are on the ledger", { tx: opened, url: config.publicUrl });
-  } catch (e) {
-    log("our bond is not on the ledger", { reason: reasonOf(e) });
+  const over = new AbortController();
+  // Wallets find us on the ledger. Without a bond there are no quotes, but open payments still have to be finished. When
+  // several providers join in the same moment, only one of them gets the next place on the list, and the others ask again.
+  const announce = async (): Promise<boolean> => {
+    try {
+      const opened = await ledger.openShop(config.publicUrl, BigInt(stellar.bondStroops));
+      if (opened !== null) log("our address and our bond are on the ledger", { tx: opened, url: config.publicUrl });
+      return true;
+    } catch (e) {
+      log("our bond is not on the ledger yet", { reason: reasonOf(e) });
+      return false;
+    }
+  };
+  if (!(await announce())) {
+    void (async () => {
+      for (let wait = 5000; !over.signal.aborted; wait = Math.min(wait * 2, 300_000)) {
+        await clock.sleep(wait, over.signal);
+        if (over.signal.aborted || (await announce())) return;
+      }
+    })();
   }
 
   const open = await engine.resume();
@@ -138,7 +152,6 @@ async function main(): Promise<void> {
   let resting: Promise<void> | null = null;
   const rest = (): Promise<void> =>
     (resting ??= Promise.all([scanner.stop(), engine.stop(), receiver.stop(), light?.stop()]).then(() => child?.stop()));
-  const over = new AbortController();
   takeOver(store, clock, over.signal, {
     step: async () => {
       log("a newer copy is here, handing over the node");

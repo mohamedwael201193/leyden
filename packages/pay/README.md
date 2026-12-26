@@ -15,7 +15,7 @@ const provider = new ProviderClient('https://leyden-provider.onrender.com');
 const jar = new Jar({
   rpcUrl: 'https://soroban-testnet.stellar.org',
   networkPassphrase: 'Test SDF Network ; September 2015',
-  contract: 'CAZ6RQF3TOIYS25I2ZYZZOGWVFCAWOJMDY44KCFLMQK2774IBF6MGK6O',
+  contract: 'CAWO4MCPBKCAT5A36EIZLIGHKCR3DGFIHS5ZVH5LFBFQXJPXA7DKUKKP',
   token: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA', // Circle's test USDC
 });
 ```
@@ -69,7 +69,7 @@ const { xdr } = await jar.buildLock(account, quote, invoice.text, {
 });
 ```
 
-The library checks that the permission covers exactly one payment and one transfer, before and after it is signed.
+The library compares the permission byte for byte with the call that it has built, arguments included, before and after it is signed. So the server that proposes it cannot slip in another amount, another bill or another provider.
 
 ### From an allowance
 

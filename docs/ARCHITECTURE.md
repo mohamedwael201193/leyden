@@ -19,7 +19,7 @@ Leyden pays a Lightning invoice with dollars that live on Stellar, and turns a L
 2. The provider sends a quote. It is valid for 60 seconds.
 3. The app compares the quote with a market price that it fetched on its own.
 4. The payer signs one transaction. `pay` hands the contract the bill itself. The contract works out from the shop's signature which node made it, reads the amount and the time, compares the price with an oracle, and moves the dollars into the jar.
-5. The provider reads the lock from the chain, checks every field and calls `accept` with the amount and the deadline that it has seen. A tenth of the amount is tied from its bond.
+5. The provider reads the lock from the chain, checks every field, also that the bill was signed by the node that it is going to pay, and calls `accept` with the amount and the deadline that it has seen. A tenth of the amount is tied from its bond.
 6. The provider pays the invoice. The shop's node answers with the secret.
 7. The provider calls `claim` with the payer and the secret and receives the dollars. The contract keeps the secret as a receipt.
 8. The app checks that SHA-256 of the secret equals the invoice's payment hash. That is the receipt.
@@ -55,9 +55,9 @@ The payer or the receiver may be a contract account (`C...`). The site makes one
 1. The device makes the passkey. The site never sees more than its public key.
 2. The account's address follows from the passkey's id, so no directory is needed. The kit's shared deployer signs only the birth of the account and is no part of it afterwards.
 3. This browser makes two ordinary accounts on the side: one pays network fees from then on, the other buys the first test dollars and moves them in. Neither can touch the account.
-4. To pay, the app simulates `pay`, checks that the permission covers exactly that call and that one transfer, and only then asks for the fingerprint. The signature covers this one permission and ends after about eight minutes. A second simulation, with the signature in place, measures the real cost.
+4. To pay, the app simulates `pay`, checks that the permission is byte for byte the call that it has built, with that one transfer inside, and only then asks for the fingerprint. The signature covers this one permission and ends after about eight minutes. A second simulation, with the signature in place, measures the real cost.
 5. To receive, no fingerprint is needed. `claim` pays the lock's payee, whoever sends it.
-6. On another device the passkey names the account, and the ledger confirms the owner: the expected code, exactly one rule, exactly one passkey, no policies. Then the device's answer is checked against the public key on the ledger.
+6. On another device the passkey names the account, and the ledger confirms the owner: the expected code, exactly one passkey as the owner, and nothing else except allowances that pay through our own jar. An account with a rule that we cannot read is left alone. Then the device's answer is checked against the public key on the ledger.
 
 The fee account is on purpose not a service of ours. A service that sends the claim would learn the receiver's secret before the ledger does, and together with the provider it could take the Lightning payment without paying the receiver.
 
@@ -72,7 +72,7 @@ The code is in [`apps/web/src/lib/passkey.ts`](../apps/web/src/lib/passkey.ts) a
 3. It hashes what the shop has signed and recovers the public key from the signature with `secp256k1_recover`. That key is the shop's Lightning node.
 4. It returns the hash, the node, the amount, SHA-256 of the description, and when the bill was made and ends.
 
-That costs about 4 million of the 400 million instructions that a transaction may use, and `pay` as a whole about 5 million. The longest bill it reads has 1,536 letters.
+That costs about 4 million of the 400 million instructions that a transaction may use, and `pay` as a whole about 5 million. A bill has 300 to 500 letters. The longest one it reads has 4,096, and costs about 24 million.
 
 Knowing the amount in satoshis and the amount in dollars, the contract can judge the price. It asks a price oracle (SEP-40, Reflector on both networks) and refuses more than the payer allows.
 
@@ -80,11 +80,13 @@ Knowing the amount in satoshis and the amount in dollars, the contract can judge
 
 ## Providers, bonds and the list
 
-Anybody can call `open` with a web address and a bond of at least one dollar. `providers` lists them all, so a wallet needs no other directory. The free part of a bond limits what a provider can promise: ten times that much at once. `unbond` takes the free part out again.
+Anybody can call `open` with a web address and a bond of at least one dollar. `providers` lists them all, so a wallet needs no other directory. The first dollar stays for as long as the provider is on the list and stands behind nothing. The rest limits what a provider can promise: ten times the free part at once. `unbond` takes the free part out again, and `leave` ends it and returns everything.
 
-A provider that promises and lets the deadline pass loses a tenth of the payment to the payer. It comes on top of the refund, in the same transaction. That can take 48 hours, because a Lightning payment that is under way cannot be called back sooner.
+A provider that promises and lets the deadline pass loses a tenth of the payment to the payer, whether the payer takes the dollars back or the provider sends them too late. It comes on top of the refund, in the same transaction. That can take 48 hours, because a Lightning payment that is under way cannot be called back sooner.
 
-If a provider stays silent, the payer takes the dollars back after two minutes and can hand the same bill to another one. The app asks our own provider first. The others show their prices when somebody asks for them, or when ours cannot pay.
+If the payer's account takes no dollars, `give_back` cannot work, and the provider would break its promise without a fault of its own. So there is `release`: it ends the promise and touches nothing of the payer's. The dollars wait in the jar, and `refund` sends them as soon as the account takes them.
+
+If a provider stays silent, the payer takes the dollars back after two minutes (the app accepts no quote with more than three) and can hand the same bill to another one. The app asks our own provider first. The others show their prices when somebody asks for them, or when ours cannot pay.
 
 ## An allowance
 
@@ -93,7 +95,7 @@ If a provider stays silent, the payer takes the dollars back after two minutes a
 1. The key signs the call of `pay`. The account asks the policy.
 2. The policy reads the bill with the same code as the jar. It cannot ask the jar, because the jar is waiting for this very answer.
 3. It checks the limit for the period, the list of shops if there is one, and that the price check is on. It notes what the jar may take.
-4. The transfer inside is allowed for exactly that amount, to exactly that jar, once.
+4. The transfer inside is allowed for exactly that amount, to exactly that jar, once, and only under the same signature as the bill. The contract has checked that signature itself a moment earlier, so it knows which one it is. A transfer that was signed on its own would only throw the dollars away.
 
 Everything else that the key signs is refused. The contract also checks the signatures of such keys, so an account needs no further contract. `pnpm demo:allowance` plays the whole story with new accounts.
 
@@ -101,10 +103,10 @@ Everything else that the key signs is refused. The contract also checks the sign
 
 With `LIGHTNING_WALLET=ecash` a provider pays from a purse at a Cashu mint. The mint pays the shop's invoice and shows the secret. [`light.ts`](../apps/provider/src/light.ts) answers the same questions as a real node, and the engine does not know the difference. Two promises have to hold:
 
-- **Asking twice never pays twice.** Each hash has one order at the mint, and the coins for it are set aside first.
-- **"Failed" is final.** Before the provider says it, it trades the coins of that payment for new ones. A request that is still on its way somewhere is worth nothing then.
+- **Asking twice never pays twice.** Each hash has one row in the database and one order at the mint. The row comes first, so two copies of the program cannot both begin.
+- **"Failed" is final.** Before the provider says it, it trades the coins of that payment for new ones and asks the mint once more. A request that is still on its way somewhere is worth nothing then.
 
-[`ecash.ts`](../apps/provider/src/ecash.ts) writes down what it asks the mint to sign before it asks, so an answer that gets lost can be fetched again. Such a provider cannot receive, and it cannot pay an invoice of its own mint, which settles in its books and shows no secret.
+[`ecash.ts`](../apps/provider/src/ecash.ts) writes down what it asks the mint to sign before it asks, so an answer that gets lost can be fetched again. A mint that is only slow may sign after we have asked, so what it does not know yet is kept and asked for again. The mint may set 1% aside for the way, so such a provider has to charge at least that much. Such a provider cannot receive, and it cannot pay an invoice of its own mint, which settles in its books and shows no secret.
 
 ## When something goes wrong
 
@@ -112,6 +114,7 @@ With `LIGHTNING_WALLET=ecash` a provider pays from a purse at a Cashu mint. The 
 |---|---|
 | The provider never answers | After 2 minutes anyone can send the dollars back to the payer, who can give the same bill to another provider |
 | The Lightning payment fails | The provider returns the dollars at once with `give_back` |
+| The payer's account does not take them | The provider lets go with `release`. The dollars wait in the jar, and anyone can send them home once the account takes them |
 | The provider stops after accepting | It continues from its saved state when it starts again. The payer's final refund opens after 48 hours, with a tenth on top from the bond |
 | Somebody else pays the same bill first | The contract refuses a new promise, and dollars that wait for one can go back at once |
 | The shop holds the payment open | The Lightning payment can stay open for at most 288 blocks on Mutinynet (2.4 hours), far less than 48 hours |
