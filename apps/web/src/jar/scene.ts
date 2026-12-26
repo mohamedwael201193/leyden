@@ -183,7 +183,9 @@ export class JarScene {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     const narrow = w / h < 1;
-    this.camera.position.set(1.4, 3.7, narrow ? 15.4 : 12.4);
+    // In a low window the jar steps back, so that its knob stays below the menu.
+    const wide = Math.max(12.4, 10.5 / (1 - 184 / Math.max(h, 420)));
+    this.camera.position.set(1.4, 3.7, narrow ? 15.4 : wide);
     this.camera.lookAt(0.62, 2.02, 0);
     this.camera.updateProjectionMatrix();
     for (const b of this.bolts) (b.material as LineMaterial).resolution.set(w, h);
