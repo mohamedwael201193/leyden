@@ -112,6 +112,8 @@ export const StatusSchema = z.object({
       purchases: z.number().int().nonnegative(),
       stroops,
       open: z.number().int().nonnegative(),
+      /** From the voucher to the shop's secret, the middle one of the last hundred. */
+      medianMs: z.number().int().nonnegative().nullable().optional(),
     })
     .nullable()
     .optional(),

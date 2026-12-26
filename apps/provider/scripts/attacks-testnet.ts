@@ -1,10 +1,11 @@
-// Five thefts, sent for real. A wallet tries every call first and never sends one that fails. Here the calls go out anyway,
-// so the ledger keeps five failed transactions that anybody can look up.
+// Eight thefts, sent for real. A wallet tries every call first and never sends one that fails. Here the calls go out anyway,
+// so the ledger keeps eight failed transactions that anybody can look up.
 //   pnpm demo:attacks
-import { accountArg, amountArg, billArg, countArg, hashArg, Jar, LedgerError, ProviderClient, readContractError, timeArg } from "@leyden/pay";
+import { accountArg, amountArg, billArg, countArg, hashArg, Jar, LedgerError, newTabSecret, ProviderClient, readContractError, TabDesk, tabId, timeArg, toHex, voucherWords } from "@leyden/pay";
+import type { Voucher } from "@leyden/pay";
 import { Contract, Keypair, Networks, Operation, rpc, SorobanDataBuilder, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { createHash, randomBytes } from "node:crypto";
-import { JAR, link, newPayer, PROVIDER_URL, RPC_URL, server, USDC } from "./testnet.ts";
+import { JAR, link, newPayer, PROVIDER_URL, RPC_URL, server, TAB, USDC } from "./testnet.ts";
 
 const jar = new Jar({ rpcUrl: RPC_URL, networkPassphrase: Networks.TESTNET, contract: JAR, token: USDC.contractId(Networks.TESTNET) });
 const contract = new Contract(JAR);
@@ -29,8 +30,8 @@ async function looksAt(...calls: xdr.Operation[]): Promise<{ only: xdr.LedgerKey
 }
 
 /** Signs a call that cannot work, sends it all the same, and says what the ledger made of it. */
-async function steal(what: string, name: string, args: xdr.ScVal[], like: xdr.Operation[]): Promise<void> {
-  const call = new xdr.InvokeContractArgs({ contractAddress: contract.address().toScAddress(), functionName: name, args });
+async function steal(what: string, name: string, args: xdr.ScVal[], like: xdr.Operation[], from = contract): Promise<void> {
+  const call = new xdr.InvokeContractArgs({ contractAddress: from.address().toScAddress(), functionName: name, args });
   const operation = Operation.invokeHostFunction({
     func: xdr.HostFunction.hostFunctionTypeInvokeContract(call),
     // The thief gives every permission that the call could ask for. That is not what stops it.
@@ -86,3 +87,26 @@ await steal("the secret of a finished payment, once more", "claim", [payer, hash
 await steal("the dollars of a finished payment, back to the payer", "refund", [hashArg(last.hash), payer], [
   get(last.hash), contract.call("receipt", hashArg(last.hash), hashArg(lock?.bill?.node ?? "")),
 ]);
+
+// A tab whose provider is the thief. The payer has signed for ten cents, and the thief has never paid the shop.
+const desk = new TabDesk({ rpcUrl: RPC_URL, networkPassphrase: Networks.TESTNET, contract: TAB, token: USDC.contractId(Networks.TESTNET) });
+const victim: Keypair = (await newPayer("60")).key;
+const pen = newTabSecret();
+const id = tabId(pen);
+const open = await desk.open(victim.publicKey(), thief.publicKey(), id, 10_000_000n, 86_400);
+open.transaction.sign(victim);
+await desk.send(open.transaction.toXdr());
+const words = { spent: "0", count: 0, more: "1000000", hash: quote.hash };
+const place = { networkPassphrase: Networks.TESTNET, contract: TAB, id };
+const voucher: Voucher = { ...words, signature: toHex(Keypair.fromSecret(pen).sign(voucherWords(place, words))) };
+const tabs = new Contract(TAB);
+/** The arguments as the thief wants them. The honest call only says which entries of the ledger are looked at. */
+const closing = (v: Voucher, s: string | null): xdr.ScVal[] => {
+  const body = desk.closing(id, v, s).body;
+  if (body.type !== "invokeHostFunction" || body.invokeHostFunctionOp.hostFunction.type !== "hostFunctionTypeInvokeContract") throw new Error("this is no call");
+  return body.invokeHostFunctionOp.hostFunction.invokeContract.args;
+};
+const fair = [desk.closing(id, voucher, null)];
+await steal("a provider writes a larger amount on the payer's voucher", "close", closing({ ...voucher, more: "9000000" }, null), fair, tabs);
+await steal("a provider that has not paid the shop guesses its secret", "close", closing(voucher, guess.toString("hex")), fair, tabs);
+await steal("the payer takes the dollars back while the provider still has time", "refund", [hashArg(id)], fair, tabs);
