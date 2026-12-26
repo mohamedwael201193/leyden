@@ -19,6 +19,8 @@ use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN, Env,
 };
 
+pub mod bill;
+
 /// The provider has to accept between 30 seconds and one hour after the lock.
 pub const MIN_ACCEPT: u64 = 30;
 pub const MAX_ACCEPT: u64 = 3_600;
@@ -166,12 +168,17 @@ impl Jar {
             state: State::Waiting,
         };
         save(&env, &key, &lock);
-        token::Client::new(&env, &token).transfer(
-            &payer,
-            env.current_contract_address(),
-            &amount,
-        );
-        Locked { payee, hash, payer, token, amount, accept_by, refund_at }.publish(&env);
+        token::Client::new(&env, &token).transfer(&payer, env.current_contract_address(), &amount);
+        Locked {
+            payee,
+            hash,
+            payer,
+            token,
+            amount,
+            accept_by,
+            refund_at,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -187,7 +194,11 @@ impl Jar {
         }
         lock.state = State::Accepted;
         save(&env, &key, &lock);
-        Accepted { payee: lock.payee, hash }.publish(&env);
+        Accepted {
+            payee: lock.payee,
+            hash,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -206,7 +217,13 @@ impl Jar {
         lock.state = State::Paid;
         save(&env, &key, &lock);
         pay_out(&env, &lock, &lock.payee);
-        Claimed { payee: lock.payee, hash, secret, amount: lock.amount }.publish(&env);
+        Claimed {
+            payee: lock.payee,
+            hash,
+            secret,
+            amount: lock.amount,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -236,6 +253,11 @@ impl Jar {
         Ok(())
     }
 
+    /// What a Lightning bill says, after its signature was checked.
+    pub fn read(env: Env, text: soroban_sdk::Bytes) -> Result<bill::Bill, bill::BillError> {
+        bill::read(&env, &text)
+    }
+
     pub fn get(env: Env, hash: BytesN<32>) -> Option<Lock> {
         env.storage().persistent().get(&Key::Lock(hash))
     }
@@ -247,7 +269,11 @@ fn is_open(lock: &Lock) -> bool {
 
 fn load(env: &Env, hash: &BytesN<32>) -> Result<(Key, Lock), Error> {
     let key = Key::Lock(hash.clone());
-    let lock = env.storage().persistent().get(&key).ok_or(Error::NotFound)?;
+    let lock = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .ok_or(Error::NotFound)?;
     Ok((key, lock))
 }
 
@@ -258,14 +284,24 @@ fn save(env: &Env, key: &Key, lock: &Lock) {
 }
 
 fn pay_out(env: &Env, lock: &Lock, to: &Address) {
-    token::Client::new(env, &lock.token).transfer(&env.current_contract_address(), to, &lock.amount);
+    token::Client::new(env, &lock.token).transfer(
+        &env.current_contract_address(),
+        to,
+        &lock.amount,
+    );
 }
 
 fn send_home(env: &Env, key: Key, mut lock: Lock, hash: BytesN<32>) {
     lock.state = State::Returned;
     save(env, &key, &lock);
     pay_out(env, &lock, &lock.payer);
-    Returned { payee: lock.payee, hash, payer: lock.payer, amount: lock.amount }.publish(env);
+    Returned {
+        payee: lock.payee,
+        hash,
+        payer: lock.payer,
+        amount: lock.amount,
+    }
+    .publish(env);
 }
 
 #[cfg(test)]

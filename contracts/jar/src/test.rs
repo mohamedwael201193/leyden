@@ -1,4 +1,5 @@
 extern crate std;
+mod bills;
 mod random;
 
 use super::*;
@@ -44,7 +45,12 @@ fn world() -> World {
 impl World {
     fn lock(&self) {
         self.jar.lock(
-            &self.payer, &self.provider, &self.usdc.address, &TEN, &self.hash, &(T0 + 120),
+            &self.payer,
+            &self.provider,
+            &self.usdc.address,
+            &TEN,
+            &self.hash,
+            &(T0 + 120),
             &(T0 + 172_800),
         );
     }
@@ -139,7 +145,13 @@ fn a_used_hash_never_holds_money_again() {
     w.lock();
     let again = |w: &World| {
         w.jar.try_lock(
-            &w.payer, &w.provider, &w.usdc.address, &TEN, &w.hash, &(T0 + 120), &(T0 + 172_800),
+            &w.payer,
+            &w.provider,
+            &w.usdc.address,
+            &TEN,
+            &w.hash,
+            &(T0 + 120),
+            &(T0 + 172_800),
         )
     };
     assert_eq!(again(&w), Err(Ok(Error::HashUsed)));
@@ -153,7 +165,12 @@ fn bad_amounts_and_deadlines_are_refused() {
     let w = world();
     let go = |amount: i128, accept_by: u64, refund_at: u64| {
         w.jar.try_lock(
-            &w.payer, &w.provider, &w.usdc.address, &amount, &w.hash, &(T0 + accept_by),
+            &w.payer,
+            &w.provider,
+            &w.usdc.address,
+            &amount,
+            &w.hash,
+            &(T0 + accept_by),
             &(T0 + refund_at),
         )
     };
