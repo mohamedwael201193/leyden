@@ -130,11 +130,19 @@ const SAY: Record<Phase, string> = {
   stopped: 'Open the payment to see where the dollars are.',
 };
 
-export function Problem({ text }: { text: string | null }) {
+export function Problem({ text, receipt }: { text: string | null; /** A bill that is already paid has one. */ receipt?: string | null }) {
   if (!text) return null;
   return (
     <p className="problem" role="alert">
       {text}
+      {receipt && (
+        <>
+          {' '}
+          <Link className="link" to={`/app/payments/${receipt}`}>
+            See its receipt
+          </Link>
+        </>
+      )}
     </p>
   );
 }
@@ -179,7 +187,7 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
   }
   return (
     <div className="stack">
-      <h2>{rehearse ? 'Pick a coffee for the rehearsal' : 'Buy a coffee, for real'}</h2>
+      <h2>{rehearse ? 'Pick a coffee for the rehearsal' : 'Buy a test coffee'}</h2>
       <div className="menu">
         {MENU.map((m) => (
           <button key={m.name} type="button" disabled={reading || down} onClick={() => void flow.buyFromShop(m.stroops, m.item, rehearse)}>
@@ -221,7 +229,7 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
         </p>
       )}
       {down && <Problem text={`The provider cannot pay right now. ${status.reason ?? ''}`} />}
-      <Problem text={flow.problem} />
+      <Problem text={flow.problem} receipt={flow.paidBefore} />
       {scan && (
         <Scanner
           onClose={() => setScan(false)}
@@ -385,12 +393,21 @@ function Moving({ flow }: { flow: Flow }) {
 function Silent({ flow }: { flow: Flow }) {
   const now = useNow(500);
   const open = now >= flow.acceptBy + 4;
+  // A wallet of one's own wants to be asked. Every other key is in this browser, so the dollars go home by themselves.
+  const byItself = useWallet().kind !== 'own';
+  const { sendHome } = flow;
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!open || !byItself || sent.current) return;
+    sent.current = true;
+    void sendHome();
+  }, [open, byItself, sendHome]);
   return (
     <div className="stack">
       <div className="price">
         <div>
-          <h2>{open ? 'Time is up. Take it back.' : 'Nobody answers'}</h2>
-          <p>{open ? 'The contract now lets anyone send these dollars home. They can only go to you.' : 'The provider has two minutes to promise. After that, the dollars can only go back to you.'}</p>
+          <h2>{open ? (byItself ? 'Time is up' : 'Time is up. Take it back.') : 'Nobody answers'}</h2>
+          <p>{open ? 'The contract now lets anyone send these dollars home. They can only go to you.' : byItself ? 'The provider has two minutes to promise. After that, your dollars go home by themselves. You can leave this page.' : 'The provider has two minutes to promise. After that, the dollars can only go back to you.'}</p>
         </div>
         {!open && <Ring until={flow.acceptBy + 4} total={120} label="The refund opens in" size={96} />}
       </div>
@@ -425,11 +442,11 @@ function Finish({ flow }: { flow: Flow }) {
   return (
     <div className="stack">
       <h2 ref={title} tabIndex={-1}>
-        {back ? 'Your dollars are home' : `${to ? 'Paid' : 'Shop paid'} in ${((flow.shopAt - flow.started) / 1000).toFixed(1)} seconds`}
+        {back ? 'Your dollars are home' : `${to ? 'Paid' : 'Shop paid'} in ${((flow.shopAt - flow.started) / 1000).toFixed(flow.resumed ? 0 : 1)} seconds`}
       </h2>
       <p>
         {!back
-          ? `No company held your money on the way. The ${to ? 'receiver' : 'shop'}’s own secret opened the jar.`
+          ? `Your dollars waited in a contract, and the ${to ? 'receiver' : 'shop'}’s own receipt released them.`
           : why
             ? `The provider sent ${dollars(quote.stroops)} back to your wallet. ${why}`
             : `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.`}

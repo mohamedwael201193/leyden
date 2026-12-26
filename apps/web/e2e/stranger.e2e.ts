@@ -16,7 +16,7 @@ for (const [name, width, height] of [['phone', 390, 844], ['desktop', 1440, 900]
     const page = await browser.newPage({ viewport: { width, height } });
     const problems = watch(page);
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Pay any Lightning code');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Pay a Lightning code');
     await page.locator('#who').scrollIntoViewIfNeeded();
     await expect(page.locator('#who')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -104,7 +104,7 @@ test("the visitor's own browser checks every claim", async ({ page }) => {
   await page.goto('/app/proof');
   await page.getByRole('button', { name: 'Check it all now' }).click();
   await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible({ timeout: 90_000 });
-  await expect(page.locator('.self__sum')).toHaveText(/^(\d+) of \1 claims hold$/);
+  await expect(page.locator('.self__sum')).toHaveText(/^(\d+) of \1 claims hold( \d+ more could not be checked from here\.)?$/);
   expect(await page.locator('.self li.is-ok').count()).toBeGreaterThan(40);
 });
 
@@ -128,9 +128,33 @@ test('the provider stays silent, and the dollars come home', async ({ page }) =>
   await page.getByRole('button', { name: /An espresso/ }).click();
   await page.getByRole('button', { name: /in the jar$/ }).click();
   await expect(page.getByRole('heading', { name: 'Nobody answers' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send my dollars home' })).toBeEnabled({ timeout: 150_000 });
-  await page.getByRole('button', { name: 'Send my dollars home' }).click();
-  await expect(page.getByRole('heading', { name: 'Your dollars are home' })).toBeVisible();
+  // Nobody has to press anything, and a reload changes nothing.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Nobody answers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your dollars are home' })).toBeVisible({ timeout: 200_000 });
+});
+
+test('whoever walks away from a silent provider gets the dollars back on any page', async ({ page }) => {
+  test.setTimeout(260_000);
+  await page.goto('/app?try=refund');
+  await getWallet(page);
+  await page.getByRole('button', { name: /An espresso/ }).click();
+  await page.getByRole('button', { name: /in the jar$/ }).click();
+  await expect(page.getByRole('heading', { name: 'Nobody answers' })).toBeVisible();
+  await page.goto('/app/proof');
+  await expect(page.locator('.in-jar')).toContainText(/in the jar\. If nobody promises, they go home in \d:\d\d/);
+  await expect(page.locator('.in-jar')).toContainText('came home', { timeout: 200_000 });
+});
+
+test('a reload in the middle of a payment ends at the receipt', async ({ page }) => {
+  await page.goto('/app');
+  await getWallet(page);
+  await page.getByRole('button', { name: /An espresso/ }).click();
+  await page.getByRole('button', { name: /in the jar$/ }).click();
+  // Remembered before it leaves the browser.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('leyden.payments') ?? '')).toContain('lockTx');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /^Shop paid in \d+ seconds$/ })).toBeVisible({ timeout: 90_000 });
 });
 
 test('an open tab pays an ordinary address in a moment, and the slate counts it', async ({ page }) => {

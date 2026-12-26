@@ -1740,3 +1740,61 @@ span.purse.is-small {
   color: var(--ink);
   font-weight: 700;
 }
+@media (min-width: 961px) and (max-height: 820px) {
+  .side {
+    padding-top: 18px;
+  }
+  .side__brand {
+    padding-bottom: 14px;
+  }
+  .side nav {
+    gap: 2px;
+  }
+  .side nav a {
+    height: 44px;
+  }
+}
+
+/* The lock with 64 pins, on every receipt */
+.pins {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pins__body {
+  fill: #e9c25a;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.pins__plug {
+  fill: #f4d98d;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  transition: fill 0.35s;
+}
+.pins.is-open .pins__plug {
+  fill: #bfe8cf;
+}
+.pins__slot {
+  fill: var(--ink);
+}
+.pins__driver {
+  fill: #9fb0c0;
+}
+.pins__key {
+  fill: var(--paper);
+}
+.is-bad .pins__key {
+  fill: #ff8b7e;
+}
+.is-good .pins__key {
+  fill: #6fe0a2;
+}
+.pins__line {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+}
+.receipt__proof .pins {
+  margin: 16px 0 4px;
+}
