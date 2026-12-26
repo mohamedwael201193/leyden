@@ -22,6 +22,15 @@ export type LedgerErrorCode =
   | "wrong_secret"
   | "too_late"
   | "too_early"
+  | "changed"
+  | "not_accepted"
+  | "small_bond"
+  | "no_amount"
+  | "bill_expired"
+  | "wrong_network"
+  | "too_expensive"
+  | "no_price"
+  | "bad_bill"
   | "no_dollars"
   | "no_trustline"
   | "no_account"
@@ -45,11 +54,11 @@ export class LedgerError extends Error {
   }
 }
 
-/** Numbers 1 to 8 come from the jar, 10 and 13 from the USDC contract. */
+/** 10 and 13 come from the USDC contract, all others from the jar. The jar leaves 9 to 19 free, so no number has two meanings. */
 const CONTRACT_ERRORS: Record<string, [LedgerErrorCode, string]> = {
   1: ["bad_amount", "The amount must be above zero."],
   2: ["bad_deadline", "The deadlines of the lock are not allowed."],
-  3: ["hash_used", "This invoice was already used once. Ask the shop for a new one."],
+  3: ["hash_used", "This invoice is already paid, or your dollars for it are still in the jar."],
   4: ["not_found", "Nothing is locked for this invoice."],
   5: ["closed", "The dollars already left the jar."],
   6: ["wrong_secret", "The secret does not fit the lock."],
@@ -57,6 +66,20 @@ const CONTRACT_ERRORS: Record<string, [LedgerErrorCode, string]> = {
   8: ["too_early", "It is too early to take the dollars back."],
   10: ["no_dollars", "This account does not have enough USDC."],
   13: ["no_trustline", "This account cannot hold USDC yet."],
+  20: ["changed", "The dollars in the jar are not the ones that the provider has seen."],
+  21: ["not_accepted", "No provider has promised to pay this invoice yet."],
+  22: ["small_bond", "This provider's bond is too small for this payment. Choose another one."],
+  23: ["no_amount", "The invoice has no amount. Ask the shop for one with an amount."],
+  24: ["bill_expired", "The invoice runs out too soon. Ask the shop for a new one."],
+  25: ["wrong_network", "The invoice belongs to another Bitcoin network."],
+  26: ["too_expensive", "The contract compared this price with the market and refused it."],
+  27: ["no_price", "The price oracle has no fresh price right now."],
+  28: ["refused", "This step is only for payments to a shop."],
+  40: ["bad_bill", "The contract cannot read this as a Lightning invoice."],
+  41: ["bad_bill", "The contract found a wrong letter in the invoice."],
+  42: ["bad_bill", "The contract cannot read the amount in the invoice."],
+  43: ["bad_bill", "A part of the invoice breaks the rules of Lightning."],
+  44: ["bad_bill", "The shop's signature does not fit the invoice."],
 };
 
 export function readContractError(text: string): LedgerError {

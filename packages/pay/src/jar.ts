@@ -1,21 +1,52 @@
 import { Account, Address, Contract, nativeToScVal, rpc, scValToNative, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { Transaction, xdr } from "@stellar/stellar-sdk";
-import { hexToBytes } from "@noble/hashes/utils.js";
+import { hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { toHex } from "./hex.ts";
 import { LedgerError, prepareCall, readContractError, sendAndWait } from "./ledger.ts";
 import type { SignAuth } from "./ledger.ts";
+import { MAX_PERCENT } from "./quote.ts";
 import type { Quote } from "./schemas.ts";
 
 export type LockState = "waiting" | "accepted" | "paid" | "returned";
 const STATES: readonly LockState[] = ["waiting", "accepted", "paid", "returned"];
 
+/** What the contract itself has read in the shop's bill. */
+export interface LockedBill {
+  /** The Lightning node that signed the bill. */
+  node: string;
+  msat: bigint;
+  /** SHA-256 of what the bill says it is for. */
+  about: string;
+}
+
 export interface Lock {
   payer: string;
   payee: string;
-  token: string;
   amount: bigint;
   acceptBy: number;
   refundAt: number;
   state: LockState;
+  /** Null when a provider holds dollars for a receiver. */
+  bill: LockedBill | null;
+}
+
+/** A provider as the ledger knows it. Anybody can be one, so the address comes from a stranger. */
+export interface Listed {
+  address: string;
+  url: string;
+  /** What it stands to lose, and the part that is tied to open promises. */
+  bond: bigint;
+  tied: bigint;
+  /** Promises that it broke. */
+  broken: number;
+}
+
+/** The proof that a node's bill was paid through the jar. */
+export interface PaidBill {
+  msat: bigint;
+  about: string;
+  secret: string;
+  at: number;
 }
 
 export interface JarConfig {
@@ -45,9 +76,17 @@ export interface SmartPayer {
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 /** A shorter window would expire while the wallet's question is still open. */
 const SIGNING_SECONDS = 120;
+/** The contract shows at most this many providers at once. */
+const PAGE = 50;
 
 export const hashArg = (hash: string): xdr.ScVal => nativeToScVal(hexToBytes(hash), { type: "bytes" });
-const u64 = (n: number): xdr.ScVal => nativeToScVal(BigInt(n), { type: "u64" });
+export const accountArg = (address: string): xdr.ScVal => new Address(address).toScVal();
+export const amountArg = (stroops: bigint | string): xdr.ScVal => nativeToScVal(BigInt(stroops), { type: "i128" });
+export const timeArg = (seconds: number): xdr.ScVal => nativeToScVal(BigInt(seconds), { type: "u64" });
+export const countArg = (n: number): xdr.ScVal => nativeToScVal(n, { type: "u32" });
+export const billArg = (text: string): xdr.ScVal => nativeToScVal(utf8ToBytes(text), { type: "bytes" });
+
+type RawShop = { node: Uint8Array; msat: bigint; about: Uint8Array };
 
 /** The contract as a wallet sees it. It never sees a key: every write returns something to sign. */
 export class Jar {
@@ -61,39 +100,66 @@ export class Jar {
     this.server = new rpc.Server(config.rpcUrl, { allowHttp: config.rpcUrl.startsWith("http://"), timeout: 15_000 });
   }
 
-  /** The lock as the ledger has it now, or null when this hash was never used. */
-  async readLock(hash: string): Promise<Lock | null> {
-    const tx = new TransactionBuilder(new Account(NOBODY, "0"), {
-      fee: "100",
-      networkPassphrase: this.#config.networkPassphrase,
-    })
-      .addOperation(this.#contract.call("get", hashArg(hash)))
-      .setTimeout(60)
-      .build();
-    const seen = await this.server.simulateTransaction(tx);
-    if (rpc.Api.isSimulationError(seen)) throw readContractError(seen.error);
-    if (!seen.result) throw new LedgerError("unknown", "The network gave no answer about the lock.");
-    const raw = scValToNative(seen.result.retval) as {
+  /** The lock as the ledger has it now, or null when this payer never locked anything for this hash. */
+  async readLock(hash: string, payer: string): Promise<Lock | null> {
+    const raw = (await this.#ask("get", hashArg(hash), accountArg(payer))) as {
       payer: string;
       payee: string;
-      token: string;
       amount: bigint;
       accept_by: bigint;
       refund_at: bigint;
       state: number;
+      kind: ["Hold"] | ["Bill", RawShop];
     } | null;
     if (!raw) return null;
     const state = STATES[raw.state];
     if (!state) throw new LedgerError("unknown", "The lock has a state that we do not know.");
+    const shop = raw.kind[0] === "Bill" ? raw.kind[1] : null;
     return {
       payer: raw.payer,
       payee: raw.payee,
-      token: raw.token,
       amount: raw.amount,
       acceptBy: Number(raw.accept_by),
       refundAt: Number(raw.refund_at),
       state,
+      bill: shop && { node: toHex(shop.node), msat: shop.msat, about: toHex(shop.about) },
     };
+  }
+
+  /** The ledger's own proof that this node's bill was paid through the jar, or null. */
+  async receipt(hash: string, node: string): Promise<PaidBill | null> {
+    const raw = (await this.#ask("receipt", hashArg(hash), hashArg(node))) as (Omit<RawShop, "node"> & { secret: Uint8Array; at: bigint }) | null;
+    return raw && { msat: raw.msat, about: toHex(raw.about), secret: toHex(raw.secret), at: Number(raw.at) };
+  }
+
+  /** What the contract reads in a Lightning bill. It fails with the contract's reason when the bill is not good. */
+  async readBill(text: string): Promise<LockedBill & { hash: string; madeAt: number; endsAt: number }> {
+    const raw = (await this.#ask("read", billArg(text))) as RawShop & { hash: Uint8Array; made: bigint; ends: bigint };
+    return {
+      hash: toHex(raw.hash),
+      node: toHex(raw.node),
+      msat: raw.msat,
+      about: toHex(raw.about),
+      madeAt: Number(raw.made),
+      endsAt: Number(raw.ends),
+    };
+  }
+
+  /** Every provider on the ledger that still has a bond. */
+  async providers(): Promise<Listed[]> {
+    const all: Listed[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const page = (await this.#ask("providers", countArg(from), countArg(PAGE))) as [string, Omit<Listed, "address" | "url"> & { url: unknown }][];
+      for (const [address, p] of page) {
+        if (p.bond > 0n) all.push({ address, url: String(p.url), bond: p.bond, tied: p.tied, broken: p.broken });
+      }
+      if (page.length < PAGE) return all;
+    }
+  }
+
+  /** The dollar that this contract was made for. It can never change. */
+  async token(): Promise<string> {
+    return ((await this.#ask("setup")) as { token: string }).token;
   }
 
   /** The ledger's own clock, so that a wrong clock on the phone changes nothing. */
@@ -101,8 +167,17 @@ export class Jar {
     return Number((await this.server.getLatestLedger()).closeTime);
   }
 
-  /** The lock for this quote, simulated and ready for the payer's signature. */
-  async buildLock(payer: string, quote: Quote, smart?: SmartPayer): Promise<Unsigned & { acceptBy: number; refundAt: number }> {
+  /**
+   * The lock for this quote, simulated and ready for the payer's signature. The payer signs for the shop's own bill, and
+   * the contract reads it again: the shop's signature, the amount and the time. It also compares the price with the
+   * oracle on the ledger. `fair` is false when the oracle had no fresh price, and then only the wallet has compared it.
+   */
+  async buildLock(
+    payer: string,
+    quote: Quote,
+    bill: string,
+    smart?: SmartPayer,
+  ): Promise<Unsigned & { acceptBy: number; refundAt: number; fair: boolean }> {
     const { contract, token } = this.#config;
     if (quote.contract !== contract || quote.token !== token) {
       throw new LedgerError("quote_mismatch", "The quote names another contract or another token.");
@@ -110,26 +185,32 @@ export class Jar {
     const now = await this.now();
     if (now >= quote.expiresAt) throw new LedgerError("quote_expired", "The quote has expired. Ask for a new one.");
     const [acceptBy, refundAt] = [now + quote.acceptSeconds, now + quote.refundSeconds];
-    const operation = this.#contract.call(
-      "lock",
-      new Address(payer).toScVal(),
-      new Address(quote.provider).toScVal(),
-      new Address(token).toScVal(),
-      nativeToScVal(BigInt(quote.stroops), { type: "i128" }),
-      hashArg(quote.hash),
-      u64(acceptBy),
-      u64(refundAt),
-    );
-    const transaction = await prepareCall(this.server, {
-      source: await this.#account(smart?.feePayer ?? payer),
-      ...(smart ? { smart: { address: payer, signAuth: smart.signAuth } } : {}),
-      operation,
-      networkPassphrase: this.#config.networkPassphrase,
-      // Past this moment the provider would refuse the lock, so the ledger should too.
-      validUntil: quote.expiresAt,
-      permission: { contract, function: "lock", inside: [{ contract: token, function: "transfer" }] },
+    const source = await this.#account(smart?.feePayer ?? payer);
+    const build = (mostOver: number): Promise<Transaction> =>
+      prepareCall(this.server, {
+        source,
+        ...(smart ? { smart: { address: payer, signAuth: smart.signAuth } } : {}),
+        operation: this.#contract.call(
+          "pay",
+          accountArg(payer),
+          accountArg(quote.provider),
+          amountArg(quote.stroops),
+          billArg(bill.trim().toLowerCase()),
+          timeArg(acceptBy),
+          timeArg(refundAt),
+          countArg(mostOver),
+        ),
+        networkPassphrase: this.#config.networkPassphrase,
+        // Past this moment the provider would refuse the lock, so the ledger should too.
+        validUntil: quote.expiresAt,
+        permission: { contract, function: "pay", inside: [{ contract: token, function: "transfer" }] },
+      });
+    const checked = await build(Math.round(MAX_PERCENT * 100)).catch((e: unknown) => {
+      if (e instanceof LedgerError && e.code === "no_price") return null;
+      throw e;
     });
-    return { transaction, xdr: transaction.toXdr(), acceptBy, refundAt };
+    const transaction = checked ?? (await build(0));
+    return { transaction, xdr: transaction.toXdr(), acceptBy, refundAt, fair: checked !== null };
   }
 
   /** Sends what the wallet signed and returns the transaction's hash once it is on the ledger. */
@@ -138,26 +219,28 @@ export class Jar {
   }
 
   /** The way back after the wait. Any account may send it; the dollars only go to the payer. */
-  async refund(hash: string, caller: string): Promise<Unsigned> {
-    const transaction = await prepareCall(this.server, {
-      source: await this.#account(caller),
-      operation: this.#contract.call("refund", hashArg(hash)),
-      networkPassphrase: this.#config.networkPassphrase,
-      validUntil: (await this.now()) + SIGNING_SECONDS,
-      permission: null,
-    });
-    return { transaction, xdr: transaction.toXdr() };
+  async refund(hash: string, payer: string, caller: string): Promise<Unsigned> {
+    return this.#open(caller, this.#contract.call("refund", hashArg(hash), accountArg(payer)));
   }
 
   async sendRefund(signedXdr: string): Promise<string> {
     return this.#send(signedXdr);
   }
 
-  /** Opens a lock with its secret. The dollars go to the lock's payee, whoever sends it. */
-  async claim(secret: string, caller: string): Promise<Unsigned> {
+  /** Opens the lock of this payer with its secret. The dollars go to the lock's payee, whoever sends it. */
+  async claim(secret: string, payer: string, caller: string): Promise<Unsigned> {
+    return this.#open(caller, this.#contract.call("claim", accountArg(payer), hashArg(secret)));
+  }
+
+  async sendClaim(signedXdr: string): Promise<string> {
+    return this.#send(signedXdr);
+  }
+
+  /** A call that anybody may send, so it must not ask for any permission. */
+  async #open(caller: string, operation: xdr.Operation): Promise<Unsigned> {
     const transaction = await prepareCall(this.server, {
       source: await this.#account(caller),
-      operation: this.#contract.call("claim", hashArg(secret)),
+      operation,
       networkPassphrase: this.#config.networkPassphrase,
       validUntil: (await this.now()) + SIGNING_SECONDS,
       permission: null,
@@ -165,8 +248,19 @@ export class Jar {
     return { transaction, xdr: transaction.toXdr() };
   }
 
-  async sendClaim(signedXdr: string): Promise<string> {
-    return this.#send(signedXdr);
+  /** Asks the contract without sending anything. */
+  async #ask(name: string, ...args: xdr.ScVal[]): Promise<unknown> {
+    const tx = new TransactionBuilder(new Account(NOBODY, "0"), {
+      fee: "100",
+      networkPassphrase: this.#config.networkPassphrase,
+    })
+      .addOperation(this.#contract.call(name, ...args))
+      .setTimeout(60)
+      .build();
+    const seen = await this.server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(seen)) throw readContractError(seen.error);
+    if (!seen.result) throw new LedgerError("unknown", "The network gave no answer.");
+    return scValToNative(seen.result.retval) as unknown;
   }
 
   async #send(signedXdr: string): Promise<string> {

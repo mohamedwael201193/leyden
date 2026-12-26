@@ -144,13 +144,12 @@ export function checkOffer(
 
 /** Why the receiver should not open this lock yet, or null when it is safe to take the dollars now. */
 export function whyNotTake(
-  lock: { payer: string; payee: string; token: string; amount: bigint; acceptBy: number; state: string } | null,
-  offer: Pick<Offer, "provider" | "payee" | "token" | "stroops">,
+  lock: { payer: string; payee: string; amount: bigint; acceptBy: number; state: string } | null,
+  offer: Pick<Offer, "payee" | "stroops">,
   ledgerNow: number,
 ): string | null {
   if (!lock) return "The dollars are not in the jar yet.";
   if (lock.payee !== offer.payee) return "The jar would pay another account.";
-  if (lock.token !== offer.token) return "The jar holds another token.";
   if (lock.amount < BigInt(offer.stroops)) return "The jar holds less than the offer said.";
   if (lock.state !== "waiting") return "The jar is no longer open for you.";
   // The secret becomes public with the transaction, so it must land well before the deadline.
