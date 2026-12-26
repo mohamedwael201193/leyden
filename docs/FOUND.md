@@ -56,6 +56,19 @@ A reviewer who did not know the project went through every sentence. These were 
 - It did not say that Circle can freeze its dollars inside our contracts, too.
 - It said that the code of the jar was byte for byte the file that GitHub builds. Four of the five contracts were. The jar had been built on Windows, where the compiler puts three small functions in another order: the same code, and another file. `pnpm verify` found it on the day this repository became public. Version 2.1.1 on the ledger is the very file from GitHub.
 
+## On the live site
+
+The [live check](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) runs every six hours as a stranger would. These runs were red, and this is why (times are UTC):
+
+| Runs | Why |
+|---|---|
+| Six, from 25 December 00:40 to 26 December 06:29 | This repository was private, and GitHub answered 404 for the contract files of its own releases. Nothing was wrong with a payment |
+| In the last of those six, and on 26 December 18:23 | The site was already the new version, and `main` was not. The old tests looked for screens that had moved. Now `main` follows in the same step |
+| 26 December 18:59 | A test used our library before it was built |
+| 26 December 19:07 | A real fault: on a computer without a graphics card the drawing on the first screen held up the whole page. Such a computer now gets a still picture |
+
+On 26 December the main branch was also red for half an hour, from 21:08 to 21:38. The jar had got a new version number, and the lock file of the allowance still had the old one, so a fresh clone did not build. Every push checks that now.
+
 ## What nobody has looked at yet
 
 - The tab, the price guard and the second key are younger than the rest. An outside reviewer read them at the end, with tests, and found the two faults of the guard above.

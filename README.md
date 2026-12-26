@@ -55,6 +55,8 @@ Today this runs on test networks, so it cannot pay those tills yet. Nobody but u
 
 ## What is new here
 
+Locking money under the hash of a Lightning payment is an old idea, and a well-tried one. We did not invent it. These three things we have not seen before:
+
 **1. The contract reads the bill.** A Lightning invoice is a bill that the shop's own node has signed. Other contracts are *told* what it says: a hash, an amount, a deadline. This one takes the bill itself. It recovers the shop's key from the signature, reads the amount and the time, and refuses a bill with one letter changed. It has read 36 real mainnet invoices from 29 Lightning nodes, all of them right. We searched for another contract that does this, also on other chains, and found none.
 
 <table>
@@ -237,7 +239,7 @@ How it all fits together, and what happens when anything stops half way: [docs/A
 
 - **381 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
 - **The tests are tested.** [A tool](contracts/mutants.py) breaks the contracts in small ways, one at a time, and counts what the tests notice: 244 of 257. The other 13 change nothing or cannot be reached.
-- **The live site is tested too.** Every six hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site.
+- **The live site is tested too.** Every six hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site. The red runs of 25 and 26 December are real: in six of them this repository was still private, so GitHub did not hand out the contract files that the check compares, and [the others are explained](docs/FOUND.md#on-the-live-site).
 - **The code on Stellar is this code.** GitHub [builds the contracts in public](https://github.com/mohamedwael201193/leyden/releases), and `pnpm verify` compares them byte for byte.
 
 ## Where each criterion is answered
