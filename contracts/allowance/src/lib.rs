@@ -6,8 +6,8 @@
 //! their own Lightning nodes have signed are paid.
 //!
 //! This is a policy for OpenZeppelin's smart accounts, the kind that opens with a fingerprint. The account asks it before
-//! every step that the key wants to take. The policy asks the jar to read the bill, so it knows who is paid and what, from
-//! the shop's own signature and not from what the key says.
+//! every step that the key wants to take. The policy reads the bill itself, so it knows who is paid and what, from the
+//! shop's own signature and not from what the key says.
 //!
 //! It also checks the signatures of the keys themselves (Ed25519, the kind that every Stellar account has), so an account
 //! needs no other contract for an allowance. It holds no money and has no owner.
@@ -17,6 +17,10 @@ use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
     symbol_short, Address, Bytes, BytesN, Env, String, TryFromVal, Val, Vec,
 };
+
+/// The jar's own reader of bills, the same file.
+#[path = "../../jar/src/bill.rs"]
+pub mod bill;
 
 const DAY: u32 = 17_280;
 const KEEP: u32 = 60 * DAY;
@@ -56,18 +60,6 @@ pub struct ContextRule {
 
 #[contracttype]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Bill {
-    pub hash: BytesN<32>,
-    pub node: BytesN<33>,
-    pub msat: u64,
-    pub about: BytesN<32>,
-    pub made: u64,
-    pub ends: u64,
-    /// The network, as the jar counts them.
-    pub bitcoin: u32,
-}
-#[contracttype]
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Setup {
     pub token: Address,
     pub bitcoin: u32,
@@ -75,7 +67,6 @@ pub struct Setup {
 }
 #[contractclient(name = "JarClient")]
 pub trait Jar {
-    fn read(env: Env, bill: Bytes) -> Bill;
     fn setup(env: Env) -> Setup;
 }
 
@@ -132,6 +123,8 @@ pub enum Error {
     OverLimit = 66,
     /// The price has to be checked against the market, with no more on top than the owner allows.
     PriceNotChecked = 67,
+    /// This is no Lightning bill.
+    BadBill = 68,
 }
 
 #[contractevent]
@@ -239,7 +232,8 @@ impl Allowance {
             if most_over == 0 || most_over > s.terms.most_over {
                 return Err(Error::PriceNotChecked);
             }
-            let bill = JarClient::new(&env, &s.terms.jar).read(&text);
+            // The jar is waiting for this very answer, so it cannot be asked. The same code reads the bill here.
+            let bill = bill::read(&env, &text).map_err(|_| Error::BadBill)?;
             if !s.terms.shops.is_empty() && !s.terms.shops.contains(&bill.node) {
                 return Err(Error::OtherShop);
             }

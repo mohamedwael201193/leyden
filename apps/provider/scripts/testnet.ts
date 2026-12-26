@@ -7,7 +7,9 @@ export const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.s
 export const server = new rpc.Server(RPC_URL);
 export const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
 /** The jar and the provider that are live now. Point both somewhere else to test your own. */
-export const JAR = process.env.JAR_CONTRACT ?? "CDXVI4WJ2ZOZGRMPJEUR6ZNEDY3NHJUSUZTYULUS4CZ2I2BQQE7SZBCD";
+export const JAR = process.env.JAR_CONTRACT ?? "CAZ6RQF3TOIYS25I2ZYZZOGWVFCAWOJMDY44KCFLMQK2774IBF6MGK6O";
+/** The contract behind allowances, `contracts/allowance`. */
+export const ALLOWANCE = process.env.ALLOWANCE_CONTRACT ?? "CBHFAQG6NUVJVRQC72A6QIK4L4QLLP7QD3MBGTTWGGDKPRMGYPSMCD7Z";
 export const PROVIDER_URL = process.env.PROVIDER_URL ?? "https://leyden-provider.onrender.com";
 export const link = (tx: string): string => `https://stellar.expert/explorer/testnet/tx/${tx}`;
 

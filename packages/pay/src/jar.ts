@@ -1,6 +1,8 @@
 import { Account, Address, Contract, nativeToScVal, rpc, scValToNative, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { Transaction, xdr } from "@stellar/stellar-sdk";
 import { hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { readAllowance } from "./allowance.ts";
+import type { AllowanceKey, AllowanceState } from "./allowance.ts";
 import { toHex } from "./hex.ts";
 import { LedgerError, prepareCall, readContractError, sendAndWait } from "./ledger.ts";
 import type { SignAuth } from "./ledger.ts";
@@ -102,7 +104,7 @@ export class Jar {
 
   /** The lock as the ledger has it now, or null when this payer never locked anything for this hash. */
   async readLock(hash: string, payer: string): Promise<Lock | null> {
-    const raw = (await this.#ask("get", hashArg(hash), accountArg(payer))) as {
+    const raw = (await this.#ask("get", [hashArg(hash), accountArg(payer)])) as {
       payer: string;
       payee: string;
       amount: bigint;
@@ -128,13 +130,13 @@ export class Jar {
 
   /** The ledger's own proof that this node's bill was paid through the jar, or null. */
   async receipt(hash: string, node: string): Promise<PaidBill | null> {
-    const raw = (await this.#ask("receipt", hashArg(hash), hashArg(node))) as (Omit<RawShop, "node"> & { secret: Uint8Array; at: bigint }) | null;
+    const raw = (await this.#ask("receipt", [hashArg(hash), hashArg(node)])) as (Omit<RawShop, "node"> & { secret: Uint8Array; at: bigint }) | null;
     return raw && { msat: raw.msat, about: toHex(raw.about), secret: toHex(raw.secret), at: Number(raw.at) };
   }
 
   /** What the contract reads in a Lightning bill. It fails with the contract's reason when the bill is not good. */
   async readBill(text: string): Promise<LockedBill & { hash: string; madeAt: number; endsAt: number }> {
-    const raw = (await this.#ask("read", billArg(text))) as RawShop & { hash: Uint8Array; made: bigint; ends: bigint };
+    const raw = (await this.#ask("read", [billArg(text)])) as RawShop & { hash: Uint8Array; made: bigint; ends: bigint };
     return {
       hash: toHex(raw.hash),
       node: toHex(raw.node),
@@ -149,7 +151,7 @@ export class Jar {
   async providers(): Promise<Listed[]> {
     const all: Listed[] = [];
     for (let from = 0; ; from += PAGE) {
-      const page = (await this.#ask("providers", countArg(from), countArg(PAGE))) as [string, Omit<Listed, "address" | "url"> & { url: unknown }][];
+      const page = (await this.#ask("providers", [countArg(from), countArg(PAGE)])) as [string, Omit<Listed, "address" | "url"> & { url: unknown }][];
       for (const [address, p] of page) {
         if (p.bond > 0n) all.push({ address, url: String(p.url), bond: p.bond, tied: p.tied, broken: p.broken });
       }
@@ -159,8 +161,14 @@ export class Jar {
 
   /** One provider, or null when it never opened. */
   async provider(address: string): Promise<Listed | null> {
-    const p = (await this.#ask("provider", accountArg(address))) as (Omit<Listed, "address" | "url"> & { url: unknown }) | null;
+    const p = (await this.#ask("provider", [accountArg(address)])) as (Omit<Listed, "address" | "url"> & { url: unknown }) | null;
     return p && { address, url: String(p.url), bond: p.bond, tied: p.tied, broken: p.broken };
+  }
+
+  /** What an allowance still permits, or null when there is none. */
+  async allowance(key: Pick<AllowanceKey, "account" | "allowance" | "rule">): Promise<AllowanceState | null> {
+    const [raw, now] = await Promise.all([this.#ask("get", [accountArg(key.account), countArg(key.rule)], key.allowance), this.now()]);
+    return readAllowance(raw, now);
   }
 
   /** The dollar that this contract was made for. It can never change. */
@@ -254,13 +262,13 @@ export class Jar {
     return { transaction, xdr: transaction.toXdr() };
   }
 
-  /** Asks the contract without sending anything. */
-  async #ask(name: string, ...args: xdr.ScVal[]): Promise<unknown> {
+  /** Asks a contract without sending anything. */
+  async #ask(name: string, args: xdr.ScVal[] = [], contract = this.#config.contract): Promise<unknown> {
     const tx = new TransactionBuilder(new Account(NOBODY, "0"), {
       fee: "100",
       networkPassphrase: this.#config.networkPassphrase,
     })
-      .addOperation(this.#contract.call(name, ...args))
+      .addOperation(new Contract(contract).call(name, ...args))
       .setTimeout(60)
       .build();
     const seen = await this.server.simulateTransaction(tx);

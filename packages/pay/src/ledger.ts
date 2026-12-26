@@ -31,6 +31,8 @@ export type LedgerErrorCode =
   | "too_expensive"
   | "no_price"
   | "bad_bill"
+  | "over_limit"
+  | "not_allowed"
   | "no_dollars"
   | "no_trustline"
   | "no_account"
@@ -80,10 +82,20 @@ const CONTRACT_ERRORS: Record<string, [LedgerErrorCode, string]> = {
   42: ["bad_bill", "The contract cannot read the amount in the invoice."],
   43: ["bad_bill", "A part of the invoice breaks the rules of Lightning."],
   44: ["bad_bill", "The shop's signature does not fit the invoice."],
+  // From the allowance, when a key pays that is not the owner's.
+  61: ["not_allowed", "This key has no allowance any more."],
+  63: ["not_allowed", "The key of the allowance has not signed."],
+  64: ["not_allowed", "An allowance pays Lightning invoices. It cannot do anything else."],
+  65: ["not_allowed", "This shop is not on the list of the allowance."],
+  66: ["over_limit", "This is more than what is left of the allowance."],
+  67: ["not_allowed", "The allowance wants a price that was checked against the market."],
+  68: ["bad_bill", "The allowance cannot read this as a Lightning invoice."],
 };
 
 export function readContractError(text: string): LedgerError {
-  const number = /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
+  // When an account refuses a permission, the first line only says that. The reason of its allowance is in the log below.
+  const inside = /Error\(Auth, InvalidAction\)/.test(text.split("\n")[0] ?? "") ? /Error\(Contract, #(6\d)\)/.exec(text)?.[1] : undefined;
+  const number = inside ?? /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
   const known = number === undefined ? undefined : CONTRACT_ERRORS[number];
   if (known) return new LedgerError(known[0], known[1]);
   return new LedgerError("refused", `The ledger refused the call: ${text.split("\n")[0]?.slice(0, 200) ?? ""}`);
@@ -98,7 +110,8 @@ export interface CallShape {
   inside?: CallShape[];
 }
 
-function matches(tree: InvocationTree, wanted: CallShape): boolean {
+function matches(tree: InvocationTree, wanted: CallShape | "create"): boolean {
+  if (wanted === "create") return tree.type === "create" && tree.invocations.length === 0;
   if (tree.type !== "execute") return false;
   const call = tree.args as ExecuteInvocation;
   const inside = wanted.inside ?? [];
@@ -126,7 +139,7 @@ function asked(entry: xdr.SorobanAuthorizationEntry): string | null | undefined 
  * The simulation proposes what the signer would permit. A hostile contract could slip a second
  * transfer in there, so we sign only when the permission is exactly the call we meant.
  */
-export function checkPermission(auth: readonly xdr.SorobanAuthorizationEntry[], wanted: CallShape | null, signer: string | null = null): void {
+export function checkPermission(auth: readonly xdr.SorobanAuthorizationEntry[], wanted: Permission, signer: string | null = null): void {
   const good =
     auth.length === (wanted ? 1 : 0) &&
     auth.every((a) => wanted !== null && asked(a) === signer && matches(buildInvocationTree(a.rootInvocation), wanted));
@@ -135,13 +148,16 @@ export function checkPermission(auth: readonly xdr.SorobanAuthorizationEntry[], 
   }
 }
 
+/** "create" is the one permission that is no call: opening a new contract. */
+export type Permission = CallShape | "create" | null;
+
 export interface CallPlan {
   source: Account;
   operation: xdr.Operation;
   networkPassphrase: string;
   /** Unix seconds. The ledger ignores the transaction after this moment. */
   validUntil: number;
-  permission: CallShape | null;
+  permission: Permission;
   /** Set when a contract account gives the permission, and `source` only sends the transaction and pays its fee. */
   smart?: { address: string; signAuth: SignAuth };
 }

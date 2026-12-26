@@ -1,4 +1,5 @@
 export * from "./address.ts";
+export * from "./allowance.ts";
 export * from "./bolt11.ts";
 export * from "./client.ts";
 export * from "./hex.ts";

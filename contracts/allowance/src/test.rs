@@ -247,20 +247,8 @@ fn with_a_list_only_those_shops_are_paid() {
         w.pay(DOLLAR, &bill(11, 3, 2_000_000)),
         Err(Error::OtherShop)
     );
-    // What the jar cannot read is no bill of anybody.
-    assert!(w
-        .us
-        .try_enforce(
-            &Context::Contract(ContractContext {
-                contract: w.jar.address.clone(),
-                fn_name: symbol_short!("pay"),
-                args: w.pay_args(&w.account, DOLLAR, "lntbs1", 250)
-            }),
-            &w.signers,
-            &w.rule,
-            &w.account,
-        )
-        .is_err());
+    // What cannot be read is no bill of anybody.
+    assert_eq!(w.pay(DOLLAR, "lntbs1"), Err(Error::BadBill));
 }
 
 #[test]

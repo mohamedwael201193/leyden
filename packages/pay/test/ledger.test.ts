@@ -43,3 +43,9 @@ test("contract errors read as plain sentences", () => {
   expect(readContractError("HostError: Error(Contract, #13)").code).toBe("no_trustline");
   expect(readContractError("HostError: Error(Budget, ExceededLimit)").code).toBe("refused");
 });
+
+test("a refusal of an allowance says why, and not only that the permission is missing", () => {
+  const log = "HostError: Error(Auth, InvalidAction)\n\nEvent log (newest first):\n   0: [Diagnostic Event] topics:[error, Error(Auth, InvalidAction)]\n   1: topics:[error, Error(Contract, #66)], data:\"escalating Ok(ScErrorType::Contract) frame-exit to Err\"";
+  expect(readContractError(log)).toMatchObject({ code: "over_limit", message: "This is more than what is left of the allowance." });
+  expect(readContractError("HostError: Error(Auth, InvalidAction)\nsomething else").code).toBe("refused");
+});
