@@ -490,6 +490,12 @@ impl Jar {
         Ok(())
     }
 
+    /// Pays two months of storage for the contract and its code. Anybody can call it, and a provider does.
+    pub fn stay(env: Env) {
+        env.deployer()
+            .extend_ttl(env.current_contract_address(), KEEP - DAY, KEEP);
+    }
+
     /// What a Lightning bill says, after its signature was checked. Any contract can ask.
     pub fn read(env: Env, bill: Bytes) -> Result<Bill, BillError> {
         bill::read(&env, &bill)
@@ -650,7 +656,10 @@ fn load(env: &Env, hash: &BytesN<32>, payer: &Address) -> Result<(Key, Lock), Er
 fn keep<T: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, value: &T) {
     env.storage().persistent().set(key, value);
     env.storage().persistent().extend_ttl(key, KEEP / 2, KEEP);
-    env.storage().instance().extend_ttl(KEEP / 2, KEEP);
+    // Only what belongs to this contract. Its code is large and shared by everybody, and one payer must not have to pay two
+    // months of rent for it. `stay` does that, and any provider can call it.
+    env.deployer()
+        .extend_ttl_for_contract_instance(env.current_contract_address(), KEEP / 2, KEEP);
 }
 
 fn money(env: &Env) -> token::Client<'_> {
