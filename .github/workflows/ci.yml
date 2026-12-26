@@ -22,7 +22,7 @@ jobs:
 
   contract:
     runs-on: ubuntu-latest
-    strategy: { matrix: { name: [jar, allowance] } }
+    strategy: { matrix: { name: [jar, allowance, tab, price, quantum] } }
     defaults: { run: { working-directory: 'contracts/${{ matrix.name }}' } }
     steps:
       - uses: actions/checkout@v5

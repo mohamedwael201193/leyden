@@ -2,7 +2,7 @@
 
 Works on copies in a temporary folder, a few at the same time. The real files are never touched. It takes about 20 minutes.
     python contracts/mutants.py jar
-    python contracts/mutants.py allowance
+    python contracts/mutants.py allowance        and the same for tab, price and quantum
     python contracts/mutants.py jar 0 20        only the first twenty
 """
 import concurrent.futures as cf
@@ -15,7 +15,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = sys.argv[1] if len(sys.argv) > 1 else 'jar'
-FILES = {'jar': ['lib.rs', 'bill.rs'], 'allowance': ['lib.rs']}[NAME]
+FILES = ['lib.rs', 'bill.rs'] if NAME == 'jar' else ['lib.rs']
+# The allowance reads bills with the jar's own file. The others stand alone.
+CRATES = ('jar', 'allowance') if NAME in ('jar', 'allowance') else (NAME,)
 WORKERS = 2
 
 SWAPS = [
@@ -24,6 +26,7 @@ SWAPS = [
     (r'(?<=[\w)]) \+ (?=[\w(])', ' - '), (r'(?<=[\w)]) - (?=[\w(])', ' + '),
     (r'\n +\w[\w.]*\.require_auth\(\);', '\n'), (r'\n +return Err\(Error::\w+\);', '\n'),
     (r'\n +settle\(&env[^;]*;', '\n'), (r'\n +send\(&?env[^;]*;', '\n'),
+    (r'\n +keep\(&env[^;]*;', '\n'), (r'\n +money\(&env\)\.transfer\([^;]*;', '\n'),
 ]
 
 
@@ -47,9 +50,8 @@ print(f'{len(every)} possible breaks, trying {len(picked)}', flush=True)
 
 
 def prepare(worker):
-    """Both contracts, because the allowance reads bills with the jar's own file."""
     d = f'{tempfile.gettempdir()}/leyden-mutants-{NAME}/{worker}'
-    for crate in ('jar', 'allowance'):
+    for crate in CRATES:
         os.makedirs(f'{d}/{crate}', exist_ok=True)
         for f in ('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'):
             shutil.copy(f'{HERE}/{crate}/{f}', f'{d}/{crate}/{f}')
