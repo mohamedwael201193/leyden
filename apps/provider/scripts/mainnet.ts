@@ -10,7 +10,7 @@
 // The two keys and the purse are made on this computer, in ~/.leyden, and never leave it.
 import { accountArg, amountArg, hashArg, invoiceFrom, Jar, openAddress, prepareCall, readCode, sendAndWait, timeArg } from "@leyden/pay";
 import type { Quote } from "@leyden/pay";
-import { Address, Asset, Contract, Horizon, Keypair, nativeToScVal, Networks, Operation, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Asset, Contract, Horizon, Keypair, nativeToScVal, Networks, Operation, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -27,7 +27,7 @@ const RELEASES = "https://github.com/mohamedwael201193/leyden/releases/download"
  * The ledger names its price before anything is paid. Above `most` XLM nothing is sent.
  */
 const CODES = {
-  guard: { name: "the price guard", hash: "7c1df27776d99a9c3a464fcd33e185697db6baae22f27a48c3683b1bc001dcb8", release: `${RELEASES}/price-v1.0.0_contracts_price_price_pkg1.0.0_cli30.1.0/price_v1.0.0.wasm`, most: 16 },
+  guard: { name: "the price guard", hash: "bf920671786700d5ae569499c2b4cb2ee883b6396a1d3912c6bc020c3a36c08d", release: `${RELEASES}/price-v1.1.0_contracts_price_price_pkg1.1.0_cli30.1.0/price_v1.1.0.wasm`, most: 22 },
   jar: { name: "the jar", hash: "8ec4a913d827e542086c3e0d6464c2a431479473398b361a3d835af2908c8f8b", release: `${RELEASES}/jar-v2.1.0_contracts_jar_jar_pkg2.1.0_cli30.1.0/jar_v2.1.0.wasm`, most: 50 },
 } as const;
 const MOST_FOR_CREATING = 6;
@@ -67,7 +67,8 @@ const PLACES = {
 const network = z.enum(["mainnet", "testnet"]).parse(process.env.NETWORK ?? "mainnet");
 const place = PLACES[network];
 const rpcUrl = process.env.STELLAR_RPC_URL ?? place.rpc;
-const NEED_XLM = 80;
+/** The code of both contracts is about 58, the dollars about 20, and the rest stays in the two accounts. */
+const NEED_XLM = 88;
 const DOLLAR = "1.0000000";
 
 const Kept = z.object({
@@ -211,12 +212,65 @@ async function deploy(): Promise<void> {
   }
   const [guard, jarCode] = [await testedCode(CODES.guard), await testedCode(CODES.jar)];
   const have = await balance(provider.publicKey());
-  if (!have || have.xlm < (kept.guard === null ? 68 : 55)) throw new Error(`Send XLM to ${provider.publicKey()} first.`);
-  await agree(`Uploading two contracts (${String(guard.length + jarCode.length)} bytes, about 55 XLM), and creating the price guard and the jar.`);
+  // Enough for everything, so that it never stops after paying for only one of the two.
+  const need = kept.guard === null ? 66 : 46;
+  if (!have || have.xlm < need) throw new Error(`${String(need)} XLM are needed for this step. Send XLM to ${provider.publicKey()} first.`);
+  await feedsAnswer();
+  await agree(`Uploading two contracts (${String(guard.length + jarCode.length)} bytes, about 58 XLM), and creating the price guard and the jar.`);
   kept.guard ??= await create(CODES.guard, guard, [feeds()]);
   save();
-  kept.contract = await create(CODES.jar, jarCode, [accountArg(token), nativeToScVal(place.bitcoin, { type: "u32" }), accountArg(kept.guard)]);
+  // The jar asks this guard for ever, so it has to work before the jar is made.
+  await guardWorks(kept.guard);
+  const made = await create(CODES.jar, jarCode, [accountArg(token), nativeToScVal(place.bitcoin, { type: "u32" }), accountArg(kept.guard)]);
+  const setup = await new Jar({ rpcUrl, networkPassphrase: place.passphrase, contract: made, token }).setup();
+  if (setup.token !== token || setup.oracle !== kept.guard) throw new Error(`${made} was made with another dollar or another guard. Do not use it.`);
+  kept.contract = made;
   save();
+}
+
+/** Asks a contract without sending anything. */
+async function ask(contractId: string, name: string, ...args: xdr.ScVal[]): Promise<unknown> {
+  const tx = new TransactionBuilder(new Account(provider.publicKey(), "0"), { fee: "100", networkPassphrase: place.passphrase })
+    .addOperation(new Contract(contractId).call(name, ...args))
+    .setTimeout(60)
+    .build();
+  const seen = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(seen) || !seen.result) throw new Error(`${contractId} does not answer to ${name}.`);
+  return scValToNative(seen.result.retval);
+}
+const market = async (): Promise<number> => Number(Price.parse(await (await fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot")).json()).data.amount);
+/** Every price must be near the one of an exchange that none of them belongs to. */
+function near(name: string, price: number, spot: number): void {
+  const off = Math.abs(price / spot - 1) * 100;
+  console.log(`  ${name.padEnd(10)} $${price.toFixed(0)}, ${off.toFixed(2)}% from the exchange`);
+  // The slow feeds write when the price has moved by about half a percent.
+  if (!(off < 2)) throw new Error(`${name} is too far from the market. Nothing was sent.`);
+}
+
+/** Before anything is paid: each oracle is asked in its own language, the way the guard will ask it. */
+async function feedsAnswer(): Promise<void> {
+  const [reflector, redstone, chainlink] = place.oracles;
+  const bitcoin = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), xdr.ScVal.scvSymbol("BTC")]);
+  const [spot, a, decimals, b, c] = await Promise.all([
+    market(),
+    ask(reflector, "lastprice", bitcoin) as Promise<{ price: bigint }>,
+    ask(reflector, "decimals") as Promise<number>,
+    ask(redstone, "read_price_data") as Promise<{ price: bigint }>,
+    ask(chainlink, "latest_round", hashArg(CHAINLINK_BITCOIN), nativeToScVal(18, { type: "u32" })) as Promise<{ answer: bigint }>,
+  ]);
+  console.log(`the three oracles, with bitcoin at $${spot.toFixed(0)}:`);
+  near("Reflector", Number(a.price) / 10 ** decimals, spot);
+  near("RedStone", Number(b.price) / 1e8, spot);
+  near("Chainlink", Number(c.answer) / 1e18, spot);
+}
+
+/** The guard itself: all three feeds answer through it, and it agrees with the market. */
+async function guardWorks(guard: string): Promise<void> {
+  const quotes = (await ask(guard, "quotes")) as unknown[];
+  if (quotes.length !== 3 || quotes.some((q) => q === null || q === undefined)) throw new Error("Not every feed answers through the guard, so no jar was made. Run deploy again later.");
+  const p = (await ask(guard, "lastprice", xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), xdr.ScVal.scvSymbol("BTC")]))) as { price: bigint } | null;
+  if (!p) throw new Error("The guard gives no price, so no jar was made. Run deploy again later.");
+  near("the guard", Number(p.price) / 1e14, await market());
 }
 
 type Path = Horizon.ServerApi.PaymentPathRecord;
@@ -397,6 +451,7 @@ async function refund(): Promise<void> {
 async function pay(): Promise<void> {
   // One that was stopped half way is brought to its end, and nothing new begins with it.
   if (kept.open) {
+    await agree("A payment is still open. Going on with it: the provider promises, and the purse pays the invoice.");
     await settle(true);
     return;
   }
@@ -417,6 +472,8 @@ async function home(to: string): Promise<void> {
   await settle();
   if (!(await balance(to))) throw new Error("That account does not exist on this network yet.");
   await agree(`Sending everything that is left to ${to}. Use your own wallet: an exchange that needs a memo would lose it.`);
+  const sats = await canSend(await purse());
+  if (sats > 0) console.log(`The purse still has ${String(sats)} sats at ${place.mint}. They stay there: run pay again, or import ${join(folder, `${network}-purse.sqlite`)} later.`);
   const listed = kept.contract ? await jar().provider(provider.publicKey()) : null;
   if (listed) await asProvider("The provider is off the list, and its bond is back", "leave", [accountArg(provider.publicKey())]);
   for (const key of [payer, provider]) {
@@ -449,7 +506,7 @@ async function show(): Promise<void> {
   const node = await purse();
   console.log(`purse     ${String(await canSend(node))} sats at ${place.mint}`);
   if (kept.contract) console.log("\nnext: open, fill, refund, pay or home");
-  else if ((a?.xlm ?? 0) < NEED_XLM) console.log(`\nnext: send ${String(NEED_XLM + 5)} XLM to the address above, without a memo`);
+  else if ((a?.xlm ?? 0) < NEED_XLM) console.log(`\nnext: send ${String(NEED_XLM + 2)} XLM to the address above, without a memo`);
   else console.log("\nnext: deploy");
 }
 
