@@ -25,13 +25,13 @@ export function Bill({ invoice }: { invoice: Invoice }) {
       ]
     : [];
   return (
-    <div className="bill">
+    <div className={`bill ${seen.isLoading ? 'is-reading' : ''}`}>
       <h2>{b ? 'The contract has read the bill' : seen.isError ? 'The contract did not answer' : 'The contract is reading the bill'}</h2>
       <BillText text={text} read={!!b} />
       <dl className="bill__lines" aria-busy={seen.isLoading}>
         {b
           ? lines.map((l, i) => (
-              <motion.div key={l.name} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.12 * i, duration: 0.3 }}>
+              <motion.div key={l.name} className={`of-${l.kind}`} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.12 * i, duration: 0.3 }}>
                 <dt>
                   <i className={`is-${l.kind}`} aria-hidden /> {l.name}
                 </dt>
@@ -40,10 +40,10 @@ export function Bill({ invoice }: { invoice: Invoice }) {
             ))
           : [0, 1, 2, 3].map((i) => <span key={i} className={seen.isError ? 'bill__none' : 'wait-bar'} />)}
       </dl>
-      <p className="bill__foot">
+      <p className={`bill__foot ${b ? (same ? 'is-ok' : 'is-bad') : ''}`}>
         {b && same ? (
           <>
-            <Check size={19} aria-hidden /> Your browser reads the same. <a className="link" href={contractLink} target="_blank" rel="noreferrer">See the contract</a>
+            <Check size={19} strokeWidth={3} aria-hidden /> <span>Your browser reads the same.</span> <a className="link" href={contractLink} target="_blank" rel="noreferrer">See the contract</a>
           </>
         ) : b ? (
           'Your browser reads something else. Do not pay this.'

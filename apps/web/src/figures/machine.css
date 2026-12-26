@@ -214,3 +214,7 @@
     animation: none;
   }
 }
+.machine .brace {
+  fill: none;
+  stroke-width: 3;
+}

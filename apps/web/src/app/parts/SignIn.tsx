@@ -1,11 +1,13 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, WalletCards, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, FlaskConical, KeyRound, Lock, WalletCards, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { Finger } from '../../figures/Finger';
 import { loadKit, passkeysWork, prepareHelpers, type Step } from '../../lib/passkey';
 import { useWallet, walletChoices, type Choice } from '../wallet';
+import { Note } from './Note';
+import { Stages } from './Stages';
 
 const STEPS: { at: Step; name: string }[] = [
   { at: 'touch', name: 'Your device checks that it is you' },
@@ -63,18 +65,12 @@ export function WalletStep() {
     return (
       <div className="doors" role="status">
         <h2>{guest ? 'Your test wallet is on its way' : busy}</h2>
-        <ol className="stages">
-          {(guest ? GUEST : [busy]).map((name) => {
-            const done = guest && GUEST.indexOf(name) < GUEST.indexOf(busy);
-            return (
-              <li key={name} className={done ? 'is-done' : name === busy ? 'is-now' : ''}>
-                <span aria-hidden>{done && <Check size={19} strokeWidth={3} />}</span>
-                {name}
-              </li>
-            );
-          })}
-        </ol>
-        {guest && <p className="small">A real account on Stellar&rsquo;s test network, with Circle&rsquo;s test USDC. It takes about eight seconds.</p>}
+        <Stages names={guest ? GUEST : [busy]} at={guest ? GUEST.indexOf(busy) : 0} />
+        {guest && (
+          <Note icon={FlaskConical} name="Test network.">
+            A real account on Stellar&rsquo;s test network, with Circle&rsquo;s test USDC. It takes about eight seconds.
+          </Note>
+        )}
         {theirs && (
           <>
             <p>Approve the connection in its window. If no window opened, press the wallet&rsquo;s icon in your browser&rsquo;s toolbar and unlock it.</p>
@@ -185,7 +181,9 @@ function Pick({ onPick, onBack }: { onPick: (w: Choice) => void; onBack: () => v
         ))}
         {!list && !broken && [0, 1, 2, 3].map((i) => <li key={i} className="pick__wait" />)}
       </ul>
-      <p className="small">Set it to Stellar&rsquo;s test network first. Leyden never sees its key.</p>
+      <Note icon={KeyRound} name="Before you press:">
+        set it to Stellar&rsquo;s test network. Leyden never sees its key.
+      </Note>
     </>
   );
 }
@@ -204,15 +202,8 @@ export function Opening({ step }: { step: Step }) {
             {step === 'touch' ? 'Touch the sensor or look at the camera' : step === 'ready' ? 'It is yours' : STEPS[at]!.name}
           </motion.h2>
         </AnimatePresence>
-        <ol className="stages">
-          {STEPS.map((s, i) => (
-            <li key={s.at} className={i < at ? 'is-done' : i === at ? 'is-now' : ''}>
-              <span aria-hidden>{i < at && <Check size={19} strokeWidth={3} />}</span>
-              {s.name}
-            </li>
-          ))}
-        </ol>
-        <p className="small">Your fingerprint never leaves the device. Leyden only gets a signature.</p>
+        <Stages names={STEPS.map((s) => s.name)} at={at} />
+        <Note icon={Lock}>Your fingerprint never leaves the device. Leyden only gets a signature.</Note>
       </div>
     </div>
   );

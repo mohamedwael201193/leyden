@@ -1,5 +1,5 @@
 import { checkReceipt, decodeInvoice, invoiceFrom, openAddress, readCode, type Invoice, type Payment } from '@leyden/pay';
-import { AtSign, Camera, ExternalLink } from 'lucide-react';
+import { AtSign, Camera, Coins, ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -9,6 +9,7 @@ import { dollars, sats, short } from '../../lib/format';
 import { stepOf } from '../../lib/live';
 import { reach } from '../../lib/reach';
 import { real, realJar, useRealStatus } from '../../lib/real';
+import { Note } from '../parts/Note';
 import { Printer } from '../parts/Printer';
 import { useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';
@@ -194,9 +195,9 @@ function Ask({ most, left, busy, problem, go }: { most: number; left: number | n
       </form>
       <Problem text={problem} />
       {left !== null && (
-        <p className="small">
-          We can pay for {left} more {left === 1 ? 'visitor' : 'visitors'} today.
-        </p>
+        <Note icon={Coins} name="Left for today:">
+          we can pay for {left} more {left === 1 ? 'visitor' : 'visitors'}.
+        </Note>
       )}
       {scan && (
         <Scanner
@@ -220,7 +221,7 @@ function Going({ at, started, sats: n }: { at: number; started: number; sats: nu
         <h2>{sats(n)} on the way</h2>
         <b className="num">{Math.max(0, now - started / 1000).toFixed(1)} s</b>
       </div>
-      <Stages names={STAGES} at={at} />
+      <Stages names={STAGES} at={at} since={started} />
       {at === 3 && (
         <p className="good" role="status">
           Look at your wallet.
@@ -275,10 +276,11 @@ function Slip({ paid }: { paid: Paid }) {
       heading={to ?? (invoice.description || 'Lightning invoice')}
       sub={new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
       stamp="Paid"
+      link={{ url: real.tx(stepOf(payment, 'claimed')?.tx ?? ''), label: 'Scan to see the transaction on Stellar' }}
       lines={[
         [to ? 'They got' : 'You got', sats(payment.sats)],
         ['We paid', dollars(payment.stroops, 3)],
-        ['Secret', short(stepOf(payment, 'shop_paid')?.secret ?? '', 8, 8)],
+        ['Secret', short(stepOf(payment, 'shop_paid')?.secret ?? '', 6, 6)],
         ['Checked here', 'It fits'],
         ['On the ledger', 'The same'],
       ]}

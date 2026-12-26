@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { Ban, Check, KeyRound } from 'lucide-react';
+import { Bot, ChevronDown, Eye, KeyRound, ReceiptText, ScanSearch, Send, ShieldAlert, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
-import { Finger } from '../../figures/Finger';
+import { LimitJar } from '../../figures/LimitJar';
 import { give, given, linkOf, readLink, takeAway, type Held } from '../../lib/allowances';
 import { dollars, short } from '../../lib/format';
 import { jar } from '../../lib/jar';
 import { savedPasskey } from '../../lib/passkey';
+import { Chip, Note } from '../parts/Note';
 import { CopyButton, QrCode } from '../parts/Qr';
 import { KeepIt, WalletStep } from '../parts/SignIn';
 import { useWallet } from '../wallet';
@@ -44,24 +45,27 @@ export function AllowancePage() {
           ) : (
             <>
               <h2>What such a key can do</h2>
-              <ul className="ticks given__can">
-                <li>
-                  <Check size={20} aria-hidden /> Pay a bill that a shop&rsquo;s own Lightning node has signed
-                </li>
-                <li>
-                  <Check size={20} aria-hidden /> At a price that the contract has compared with the market
-                </li>
-                <li className="is-no">
-                  <Ban size={20} aria-hidden /> Take more than the limit, whatever it pays
-                </li>
-                <li className="is-no">
-                  <Ban size={20} aria-hidden /> Raise the limit, or give the key to others
-                </li>
-                <li className="is-no">
-                  <Ban size={20} aria-hidden /> Touch anything else in your account
-                </li>
-              </ul>
-              <p className="small">A contract on Stellar keeps these rules. Whoever steals the key can pay a bill of their own with it, so it is worth the limit of one day to them, and never more.</p>
+              <div className="can">
+                <div className="can__jar">
+                  <LimitJar left={1n} limit={1n} />
+                </div>
+                <div>
+                  <h3>It can</h3>
+                  <ul>
+                    <li>Pay a bill that a shop&rsquo;s own Lightning node has signed</li>
+                    <li>Only at a price that the contract has compared with the market</li>
+                  </ul>
+                  <h3>It cannot</h3>
+                  <ul className="is-no">
+                    <li>Take more than the limit, whatever it pays</li>
+                    <li>Raise the limit, or give the key to others</li>
+                    <li>Touch anything else in your account</li>
+                  </ul>
+                </div>
+              </div>
+              <Note icon={ShieldAlert} name="If somebody steals the key:">
+                they can pay a bill of their own with it, up to the limit of one day, and never more. A contract on Stellar keeps these rules.
+              </Note>
             </>
           )}
         </section>
@@ -130,9 +134,12 @@ function Give({ onMade }: { onMade: (h: Held) => void }) {
         </div>
       </div>
       <details className="given__only">
-        <summary>Only for one Lightning node</summary>
+        <summary>
+          Only for one Lightning node <ChevronDown size={20} aria-hidden />
+        </summary>
         <div className="paste paste--one">
-          <label htmlFor="shop">Paste a bill of the shop. The key then pays only bills of the same node. A shop with its own node is alone there, and one with a wallet service shares it with others.</label>
+          <label htmlFor="shop">A bill of the shop</label>
+          <p>The key then pays only bills of the same node. A shop with its own node is alone there, and one with a wallet service shares it with others.</p>
           <div>
             <input id="shop" value={bill} onChange={(e) => setBill(e.target.value)} placeholder="lntbs…" spellCheck={false} autoComplete="off" />
           </div>
@@ -154,35 +161,44 @@ function HandOver({ held, done }: { held: Held; done: () => void }) {
   return (
     <div className="stack">
       <h2>{name} can pay now</h2>
-      <p>This key is shown once. Whoever has it can spend the allowance, and nothing beyond it.</p>
+      <Note icon={Eye} name="Shown once.">
+        Whoever has this key can spend the allowance, and nothing beyond it.
+      </Note>
       <div className="tabs" role="tablist" aria-label="Who gets it">
         <button type="button" role="tab" aria-selected={!agent} onClick={() => setAgent(false)}>
           A person
         </button>
         <button type="button" role="tab" aria-selected={agent} onClick={() => setAgent(true)}>
-          An AI agent
+          <Bot size={19} aria-hidden /> An AI agent
         </button>
       </div>
       {agent ? (
         <>
-          <p className="small">For any agent that speaks the Model Context Protocol. It gets four tools: what is left, read a bill, pay a bill, pay an address.</p>
+          <p>For any agent that speaks the Model Context Protocol. It gets four tools:</p>
+          <p className="chips">
+            <Chip icon={Wallet}>What is left</Chip>
+            <Chip icon={ScanSearch}>Read a bill</Chip>
+            <Chip icon={ReceiptText}>Pay a bill</Chip>
+            <Chip icon={Send}>Pay an address</Chip>
+          </p>
           <pre className="cmd given__setup" tabIndex={0}>
             <code>{setup.replace(held.secret, `${held.secret.slice(0, 5)}…`)}</code>
           </pre>
-          <CopyButton text={setup} label="Copy the settings" />
         </>
       ) : (
         <>
           <QrCode text={link} exact label="A link that hands over the allowance" className="given__qr" />
-          <CopyButton text={link} label="Copy the link" />
           <a className="link" href={link} target="_blank" rel="noreferrer">
             Or open it in a new tab and pay with it
           </a>
         </>
       )}
-      <button type="button" className="btn btn--line" onClick={done}>
-        Done
-      </button>
+      <div className="row">
+        <CopyButton key={String(agent)} text={agent ? setup : link} label={agent ? 'Copy the settings' : 'Copy the link'} className="btn" />
+        <button type="button" className="btn btn--line" onClick={done}>
+          Done
+        </button>
+      </div>
     </div>
   );
 }
@@ -190,7 +206,6 @@ function HandOver({ held, done }: { held: Held; done: () => void }) {
 function GivenRow({ g, done }: { g: Awaited<ReturnType<typeof given>>[number]; done: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const part = g.state ? Number((g.state.spent * 100n) / g.state.limit) : 0;
   const end = async () => {
     setBusy(true);
     setProblem(null);
@@ -205,16 +220,26 @@ function GivenRow({ g, done }: { g: Awaited<ReturnType<typeof given>>[number]; d
   };
   return (
     <li>
+      <div className="given__jar">{g.state && <LimitJar left={g.state.left} limit={g.state.limit} />}</div>
       <div>
-        <b>{g.name}</b>
-        <span className="num">{g.state ? `${dollars(g.state.left)} of ${dollars(g.state.limit, 0)} left today${g.state.shops.length ? ', for one node' : ''}` : 'Not one of ours. Take it away'}</span>
+        <h3>{g.name}</h3>
+        {g.state ? (
+          <>
+            <p className="given__left num">
+              <b>{dollars(g.state.left)}</b> of {dollars(g.state.limit, 0)} left today
+            </p>
+            <p className="chips">
+              <Chip>{dollars(g.state.spent)} spent</Chip>
+              {g.state.shops.length > 0 && <Chip>For one node</Chip>}
+            </p>
+          </>
+        ) : (
+          <p>Not one of ours. Take it away.</p>
+        )}
+        <button type="button" className="btn btn--line btn--sm" disabled={busy} onClick={() => void end()}>
+          {busy ? 'Taking it' : 'Take it away'}
+        </button>
       </div>
-      <button type="button" className="btn btn--line btn--sm" disabled={busy} onClick={() => void end()}>
-        {busy ? 'Taking it' : 'Take it away'}
-      </button>
-      <span className="given__bar" aria-hidden>
-        <i style={{ width: `${part}%` }} />
-      </span>
       <Problem text={problem} />
     </li>
   );
@@ -246,9 +271,17 @@ export function SpendPage() {
     <div className="card empty lost">
       <div>
         <h1>{state.data ? `${dollars(state.data.limit, 0)} a day for you` : 'Reading your allowance'}</h1>
-        <p>
-          Somebody lets you pay Lightning bills from the account <span className="mono">{short(held.account, 5, 5)}</span>.{state.data ? ` ${dollars(state.data.left)} are left today.` : ''}
-        </p>
+        <p>Somebody lets you pay Lightning bills from their account.</p>
+        <dl className="facts is-row">
+          <div>
+            <dt>Left today</dt>
+            <dd className="num">{state.data ? dollars(state.data.left) : <span className="wait-bar" />}</dd>
+          </div>
+          <div>
+            <dt>From the account</dt>
+            <dd className="mono">{short(held.account, 4, 4)}</dd>
+          </div>
+        </dl>
         <button
           type="button"
           className="btn"
@@ -260,9 +293,11 @@ export function SpendPage() {
         >
           Pay with it
         </button>
-        {w.address && <p className="small">Your own wallet stays in this browser and comes back when you remove the allowance.</p>}
+        {w.address && <Note icon={Wallet}>Your own wallet stays in this browser and comes back when you remove the allowance.</Note>}
       </div>
-      <Finger state="rest" filled={6} />
+      <div className="lost__jar">
+        <LimitJar left={state.data?.left ?? 0n} limit={state.data?.limit ?? 1n} label={state.data ? `A jar with what is left today: ${dollars(state.data.left)} of ${dollars(state.data.limit, 0)}` : 'A jar'} />
+      </div>
     </div>
   );
 }

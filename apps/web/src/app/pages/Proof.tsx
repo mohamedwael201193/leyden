@@ -1,5 +1,6 @@
 import { accountArg, amountArg, billArg, countArg, decodeInvoice, hashArg, timeArg } from '@leyden/pay';
 import { Account, Contract, rpc, TransactionBuilder, type xdr } from '@stellar/stellar-sdk';
+import { ArrowUpRight, ShieldCheck, ShieldX } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -106,33 +107,35 @@ export function ProofPage() {
           ))}
         </div>
       </section>
-      <section className="card stop">
-        <h2>
-          <span className="num">3</span> Pay somebody we do not control
-        </h2>
-        <p>This Lightning address belongs to the test network&rsquo;s own faucet. After you pay it, ask its service whether the money arrived.</p>
-        <div className="row">
-          <Link className="btn" to="/app?code=refund@lnurl.mutinynet.com&amount=1">
-            Pay it $1
-          </Link>
-          <Link className="btn btn--line" to="/app?try=refund">
-            Try the refund
-          </Link>
-        </div>
-      </section>
-      {hasReal && (
+      <div className={hasReal ? 'stops' : 'stops is-one'}>
         <section className="card stop">
           <h2>
-            <span className="num">4</span> Get real bitcoin from us
+            <span className="num">3</span> Pay somebody we do not control
           </h2>
-          <p>Bring an invoice from your own Lightning wallet. We put real dollars into the same contract on the main network, and your wallet gets real bitcoin.</p>
+          <p>This Lightning address belongs to the test network&rsquo;s own faucet. After you pay it, ask its service whether the money arrived.</p>
           <div className="row">
-            <Link className="btn" to="/app/real">
-              Bring an invoice
+            <Link className="btn" to="/app?code=refund@lnurl.mutinynet.com&amount=1">
+              Pay it $1
+            </Link>
+            <Link className="btn btn--line" to="/app?try=refund">
+              Try the refund
             </Link>
           </div>
         </section>
-      )}
+        {hasReal && (
+          <section className="card stop">
+            <h2>
+              <span className="num">4</span> Get real bitcoin from us
+            </h2>
+            <p>Bring an invoice from your own Lightning wallet. We put real dollars into the same contract on the main network, and your wallet gets real bitcoin.</p>
+            <div className="row">
+              <Link className="btn" to="/app/real">
+                Bring an invoice
+              </Link>
+            </div>
+          </section>
+        )}
+      </div>
       <section className="card stop">
         <h2>
           <span className="num">{hasReal ? 5 : 4}</span> Read and run the code
@@ -171,20 +174,21 @@ function Cheat({ title, text, sent, honest = false, run }: Try) {
     <div className="try">
       <div>
         <h3>{title}</h3>
-        <p>
-          {text}{' '}
-          {sent && (
-            <a className="link" href={txLink(sent)} target="_blank" rel="noreferrer">
-              Sent for real, and failed
-            </a>
-          )}
-        </p>
+        <p>{text}</p>
       </div>
-      <button type="button" className="btn btn--line btn--sm" disabled={state === 'busy'} onClick={() => void go()}>
-        {state === 'busy' ? 'Trying' : typeof state === 'object' ? 'Try again' : 'Try it'}
-      </button>
+      <div className="try__row">
+        <button type="button" className="btn btn--line btn--sm" disabled={state === 'busy'} onClick={() => void go()}>
+          {state === 'busy' ? 'Trying' : typeof state === 'object' ? 'Try again' : 'Try it'}
+        </button>
+        {sent && (
+          <a className="chip chip--link" href={txLink(sent)} target="_blank" rel="noreferrer">
+            Sent for real, and failed <ArrowUpRight size={16} aria-hidden />
+          </a>
+        )}
+      </div>
       {typeof state === 'object' && (
         <p className={`try__answer ${state.stopped !== honest ? 'is-ok' : 'is-bad'}`} role="status">
+          {state.stopped !== honest ? <ShieldCheck size={20} aria-hidden /> : <ShieldX size={20} aria-hidden />}
           {honest && !state.stopped ? 'The contract would take it' : state.answer}
         </p>
       )}

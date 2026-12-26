@@ -73,7 +73,9 @@ export function Read() {
         <div>
           <h2 id="read-title">The contract reads the bill itself</h2>
           <p>A Lightning code is a bill that the shop&rsquo;s own node has signed. The jar takes that signature apart on the ledger. Nobody has to tell it who gets paid, how much, or until when, so nobody can lie to it.</p>
-          <p>This is the live contract. Press any letter of the bill to change it.</p>
+          <p>
+            <b>This is the live contract.</b> Press any letter of the bill to change it.
+          </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -96,7 +98,7 @@ export function Read() {
                   <>
                     <dl className="bill__lines bill">
                       {lines.map((l) => (
-                        <div key={l.name}>
+                        <div key={l.name} className={`of-${l.kind}`}>
                           <dt>
                             <i className={`is-${l.kind}`} aria-hidden /> {l.name}
                           </dt>
@@ -112,7 +114,11 @@ export function Read() {
                     </p>
                   </>
                 ) : answer.state === 'reading' ? (
-                  <p className="read__wait">The contract is reading</p>
+                  <div className="read__wait" aria-label="The contract is reading">
+                    {[0, 1, 2, 3].map((i) => (
+                      <span key={i} className="wait-bar" />
+                    ))}
+                  </div>
                 ) : (
                   <p className="read__no">
                     <b>{answer.state === 'refused' ? 'Refused by the contract' : 'No answer'}</b>

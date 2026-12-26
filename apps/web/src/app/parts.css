@@ -1,0 +1,1510 @@
+/* The small objects of the app. They share one wire, one post, one hairline and one paper. */
+
+/* A fact with a name of its own, and short facts in pills */
+.note {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.note svg {
+  margin-top: 2px;
+}
+.note code {
+  font: 600 15px/1 var(--mono);
+}
+.hint {
+  font-size: 16px;
+  font-weight: 600;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.chip svg {
+  flex: none;
+}
+.chip.is-ok {
+  border-color: transparent;
+  background: var(--ok-soft);
+  color: #06502c;
+}
+.chip.is-bad {
+  border-color: transparent;
+  background: var(--bad-soft);
+  color: #7c150c;
+}
+.chip.is-now {
+  border-color: transparent;
+  background: var(--charge);
+}
+.chip--link {
+  min-height: 36px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s;
+}
+.chip--link.mono {
+  font-size: 15px;
+}
+.chip--link svg {
+  transition: transform 0.2s var(--ease);
+}
+.chip--link:hover {
+  border-color: var(--ink);
+  background: var(--charge);
+}
+.chip--link:hover svg {
+  transform: translate(2px, -2px);
+}
+.chip--link:active {
+  background: var(--charge-deep);
+}
+:is(.chip--link, .aside, .self summary, .given__only summary):focus-visible {
+  border-radius: 999px;
+}
+.btn--xs {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+/* A quiet way to something else */
+.asides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+.aside {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: 620 16px/1.3 var(--body);
+  text-align: left;
+  text-decoration: none;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s;
+}
+.aside svg {
+  flex: none;
+}
+.aside svg:last-child {
+  transition: transform 0.2s var(--ease);
+}
+.aside:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+.card .aside:hover:not(:disabled) {
+  background: var(--mist);
+}
+.aside:hover:not(:disabled) svg:last-child {
+  transform: translateX(4px);
+}
+.aside:active:not(:disabled) {
+  background: var(--mist-2);
+}
+.aside:disabled {
+  cursor: default;
+}
+
+/* The wire of a payment */
+.steps {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+}
+.steps__wire {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 21px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--line-strong) 0 5px, transparent 5px 11px);
+}
+.steps__wire i {
+  position: absolute;
+  inset: -1px 0;
+  border-radius: 4px;
+  background: var(--ink);
+  transform-origin: left;
+}
+.steps__wire b {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--charge);
+}
+.steps li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 64px;
+  font-weight: 600;
+  font-size: 16px;
+}
+.steps li:first-of-type {
+  justify-items: start;
+}
+.steps li:last-of-type {
+  justify-items: end;
+}
+.steps__dot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--grey);
+  transition:
+    background-color 0.3s,
+    border-color 0.3s;
+}
+.steps .is-now .steps__dot {
+  border-color: var(--ink);
+  background: var(--charge);
+  color: var(--ink);
+  box-shadow: 0 0 0 5px var(--mist), 0 0 0 6.5px var(--ink);
+}
+.steps .is-done .steps__dot {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* The dial of a deadline */
+.count {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.count svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.count path {
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.count .is-left {
+  stroke: currentColor;
+}
+.count.is-late {
+  color: var(--bad);
+}
+.count b {
+  font: 800 20px/1 var(--display);
+}
+.till .count path {
+  stroke: #41525f;
+}
+.till .count .is-left {
+  stroke: var(--charge);
+}
+.till .count b {
+  font-size: 16px;
+}
+
+/* An offer, line by line */
+.deal {
+  margin: 0;
+  border-block: 1px solid var(--line);
+}
+.deal > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding: 11px 0;
+}
+.deal > div + div {
+  border-top: 1px solid var(--line);
+}
+.deal dt {
+  display: flex;
+  gap: 10px;
+}
+.deal dt svg {
+  flex: none;
+  margin-top: 5px;
+  color: var(--ok);
+}
+.deal dd {
+  margin: 0;
+  font-weight: 680;
+}
+.price__to {
+  margin-top: -10px;
+  font-size: 18px;
+}
+
+/* What happens now: posts on a wire */
+.stages {
+  --post: 32px;
+  list-style: none;
+  margin: 0;
+  padding: 6px 0;
+  display: grid;
+}
+.stages li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 60px;
+  padding: 0 16px 0 12px;
+  border-radius: var(--r-m);
+  color: var(--grey);
+  font-weight: 620;
+  font-size: 18px;
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+}
+.stages li > span {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--post);
+  height: var(--post);
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.stages li + li::before {
+  content: '';
+  position: absolute;
+  left: calc(12px + var(--post) / 2 - 1px);
+  bottom: calc(50% + var(--post) / 2);
+  width: 2px;
+  height: calc(100% - var(--post));
+  background: repeating-linear-gradient(var(--line-strong) 0 4px, transparent 4px 9px);
+}
+.stages li em {
+  margin-left: auto;
+  font: 650 16px/1 var(--mono);
+}
+.stages .is-now {
+  background: var(--charge);
+  color: var(--ink);
+}
+.stages .is-now > span {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--charge);
+}
+/* It flickers like the contact it stands for, and only while the network is really busy with it. */
+.stages .is-now > span svg {
+  animation: contact 0.9s steps(1) infinite;
+}
+@keyframes contact {
+  62% {
+    opacity: 0.45;
+  }
+  70% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.6;
+  }
+  86% {
+    opacity: 1;
+  }
+}
+.stages .is-done {
+  color: var(--ink);
+}
+.stages .is-done > span {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: #fff;
+}
+.stages .is-done::before,
+.stages .is-now::before {
+  background: var(--ok) !important;
+}
+/* Where the seconds went */
+.took {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0;
+}
+.took > div {
+  flex: 1 1 108px;
+  display: grid;
+  gap: 1px;
+  padding-top: 20px;
+  position: relative;
+}
+.took > div::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 10px;
+  background: var(--ok);
+}
+.took > div:first-child::before {
+  border-radius: 9px 0 0 9px;
+}
+.took > div:last-child::before {
+  border-radius: 0 9px 9px 0;
+}
+.took dt {
+  font-size: 16px;
+}
+.took dd {
+  margin: 0;
+  font: 800 21px/1.2 var(--display);
+}
+
+/* The receipt and its paper */
+.printer__window {
+  overflow: hidden;
+  margin: -17px 2% 0;
+  padding: 0 calc(5% + 10px) 34px;
+  position: relative;
+  z-index: 2;
+}
+.paper dl > div {
+  align-items: baseline;
+}
+.paper dt {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.paper dt::after,
+.roll__stub dt::after {
+  content: '';
+  flex: 1;
+  min-width: 10px;
+  border-bottom: 2px dotted var(--line-strong);
+}
+.paper dd {
+  white-space: nowrap;
+}
+.paper__end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 2px dashed var(--ink);
+}
+.paper__qr {
+  width: 104px;
+  margin-left: -7px;
+}
+.stamp {
+  margin: 0 8px 0 auto;
+  padding: 5px 16px;
+  border: 4px solid var(--ok);
+  border-radius: 11px;
+  color: var(--ok);
+  font: 800 27px/1.15 var(--display);
+}
+
+/* Other ways to pay one code */
+.ways {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ways li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.ways b {
+  display: block;
+  font-size: 17px;
+}
+.demo-pay p:not(.problem) {
+  font-size: 16px;
+}
+
+/* Prices of everybody */
+.market > .aside {
+  justify-self: start;
+}
+.market ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+.market li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 104px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.market li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.market li > div > b {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.market li > div > span:not(.chip) {
+  font-size: 16px;
+}
+.market li > .chips {
+  grid-column: 1 / -1;
+  margin-top: -4px;
+}
+.market li > .num {
+  font: 800 21px/1 var(--display);
+}
+.market li > :is(em, .btn) {
+  justify-self: end;
+}
+.market em {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  background: var(--charge);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 680;
+}
+
+/* What happened, and the proof */
+.line {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+}
+.line li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  min-height: 82px;
+}
+.line li + li::before {
+  content: '';
+  position: absolute;
+  left: 17px;
+  bottom: calc(50% + 18px);
+  width: 2px;
+  height: calc(100% - 36px);
+  background: var(--ok);
+}
+.line li > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: #fff;
+}
+.line b {
+  display: block;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.facts {
+  margin: 22px 0 0;
+  display: grid;
+  gap: 18px;
+}
+.facts dt,
+.fit dt {
+  font-size: 16px;
+}
+.facts dd {
+  margin: 4px 0 0;
+  font-weight: 650;
+}
+.facts.is-row {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 20px 0;
+}
+.facts.is-row > div {
+  padding: 2px 18px;
+  border-left: 1px solid var(--line-strong);
+}
+.facts.is-row > div:first-child {
+  padding-left: 0;
+  border: 0;
+}
+.facts.is-row dd {
+  font: 800 25px/1.2 var(--display);
+  letter-spacing: -0.02em;
+}
+.facts.is-row dd.mono {
+  font: 650 19px/1.5 var(--mono);
+  letter-spacing: 0;
+}
+.receipt__proof > .note {
+  margin-top: 22px;
+}
+.hex {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  gap: 2px 1.1ch;
+  font: 600 16px/1.5 var(--mono);
+}
+.verdict {
+  margin-top: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: var(--r-m);
+  background: var(--mist);
+  font-weight: 650;
+  line-height: 1.4;
+}
+.verdict svg {
+  flex: none;
+}
+.verdict.is-ok {
+  background: var(--ok-soft);
+  color: #06502c;
+}
+.verdict.is-bad {
+  background: var(--bad-soft);
+  color: #7c150c;
+}
+/* The secret goes in on top, and the hash of the invoice comes out below. */
+.fit {
+  margin: 22px 0 0;
+}
+.fit dd {
+  margin: 4px 0 0;
+}
+.fit__by {
+  position: relative;
+  display: flex;
+  height: 62px;
+  align-items: center;
+  padding-left: 40px;
+}
+.fit__by::before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 8px;
+  bottom: 12px;
+  width: 2px;
+  background: var(--line-strong);
+}
+.fit__by::after {
+  content: '';
+  position: absolute;
+  left: 11px;
+  bottom: 11px;
+  width: 10px;
+  height: 10px;
+  border: solid var(--line-strong);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.fit__by span {
+  font: 650 15px/1 var(--mono);
+}
+.fit.is-ok .fit__by::before {
+  background: var(--ok);
+}
+.fit.is-ok .fit__by::after {
+  border-color: var(--ok);
+}
+.list__sign {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--wait-soft);
+  color: #6a3f00;
+}
+.list__sign.is-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.list__sign.is-back {
+  background: var(--dollar-soft);
+  color: var(--dollar);
+}
+
+/* The provider: a channel, a strip of totals, and the pace of the last payments */
+.channel {
+  flex-basis: 100% !important;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 24px;
+}
+.channel > i {
+  flex-basis: 100%;
+  display: block;
+  height: 18px;
+  padding: 3px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.channel > i > i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--charge);
+  transition: width 0.45s var(--ease);
+}
+.strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 28px 0 22px;
+}
+.strip > div {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 0 24px;
+}
+.strip > div + div {
+  border-left: 1px solid var(--line);
+}
+.strip dt {
+  font-weight: 620;
+}
+.strip dd {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.strip dt + dd {
+  font: 800 42px/1.05 var(--display);
+  letter-spacing: -0.035em;
+}
+.strip .note {
+  grid-column: 1 / -1;
+  margin: 22px 24px 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.card.pace {
+  margin-top: 20px;
+  padding: clamp(22px, 2.6vw, 34px);
+}
+.pace header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+.pace__plot {
+  position: relative;
+  height: 210px;
+  margin-top: 34px;
+  padding-left: 34px;
+  border-bottom: 2px solid var(--ink);
+}
+.pace__line {
+  position: absolute;
+  inset-inline: 0;
+  height: 0;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 15px;
+  line-height: 1;
+  text-indent: 2px;
+  padding-top: 5px;
+}
+.bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(4px, 1vw, 14px);
+  height: 100%;
+}
+.bars a {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 44px;
+  border: 1.5px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: var(--charge-soft);
+  text-decoration: none;
+  transition: background-color 0.18s;
+}
+.bars a::after {
+  content: '';
+  position: absolute;
+  inset: -40px -4px 0;
+}
+.bars a span {
+  position: absolute;
+  inset: auto 0 calc(100% + 5px);
+  text-align: center;
+  font: 700 16px/1 var(--display);
+}
+.bars a em {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  translate: -50% 0;
+  font: 650 15px/1 var(--body);
+}
+.bars a:last-child {
+  background: var(--charge);
+}
+.bars a:hover {
+  background: var(--ink);
+  color: #fff;
+}
+.bars a:hover span {
+  color: var(--ink);
+}
+.everybody {
+  width: 100%;
+  margin: 22px 0 8px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.everybody thead th {
+  padding: 0 16px 10px 0;
+  font-weight: 500;
+  font-size: 16px;
+}
+.everybody tbody tr {
+  border-top: 1px solid var(--line);
+}
+.everybody tbody :is(th, td) {
+  padding: 18px 16px 18px 0;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.everybody tbody th {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.everybody th b {
+  flex-basis: 100%;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.everybody td.num {
+  font: 800 21px/1 var(--display);
+}
+.rules h2 + p {
+  margin-top: 10px;
+  max-width: 74ch;
+}
+.is-blank {
+  display: grid;
+  align-content: center;
+  gap: 16px;
+  padding: 30px;
+}
+.is-blank .wait-bar:first-child {
+  width: 40%;
+  height: 26px;
+}
+.is-blank .wait-bar {
+  width: 64%;
+  height: 18px;
+}
+
+/* The check: a till that prints one line for every answer */
+.check {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 24px clamp(24px, 3.4vw, 44px);
+  align-items: start;
+}
+.check__do {
+  display: grid;
+  gap: 20px;
+  justify-items: start;
+}
+.meter {
+  display: flex;
+  gap: 5px;
+  width: 100%;
+}
+.meter i {
+  flex: 1;
+  height: 30px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--paper);
+  transition:
+    background-color 0.3s,
+    border-color 0.3s;
+}
+.meter .is-now {
+  border-color: var(--ink);
+  background: var(--charge);
+}
+.meter .is-ok {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.meter .is-bad {
+  border-color: var(--bad);
+  background: var(--bad);
+}
+.self__sum b {
+  font: 800 34px/1.1 var(--display);
+  letter-spacing: -0.03em;
+}
+.self__sum.is-ok b {
+  color: var(--ok);
+}
+.self__sum.is-bad b {
+  color: var(--bad);
+}
+.roll__slot {
+  display: block;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--ink);
+  box-shadow: inset 0 -8px 0 -2px #000;
+}
+.roll__paper {
+  position: relative;
+  margin: -9px 16px 9px;
+  padding: 12px 20px 12px;
+  border: solid var(--line);
+  border-width: 0 1px;
+  background: linear-gradient(rgb(0 0 0 / 0.1), transparent 10px) var(--paper);
+}
+/* The torn edge, with its own line. */
+.roll__paper::after {
+  content: '';
+  position: absolute;
+  inset: 100% -1px auto;
+  height: 9px;
+  background: conic-gradient(from -45deg at 50% 100%, var(--line) 90deg, transparent 0) 0 0 / 14px 8px;
+  rotate: 180deg;
+}
+.roll__stub {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  font: 500 17px/1.4 var(--mono);
+}
+.roll__stub > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.roll__stub dt {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.roll__stub dd {
+  margin: 0;
+  font-weight: 700;
+}
+.roll__stub > div:last-child {
+  padding-top: 14px;
+  border-top: 2px dashed var(--ink);
+}
+.self {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.self > li {
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.self > li + li {
+  border-top: 1px dashed var(--line-strong);
+}
+.self summary {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
+  gap: 10px;
+  align-items: center;
+  min-height: 52px;
+  padding: 9px 0;
+  font-weight: 620;
+  line-height: 1.35;
+  cursor: pointer;
+  list-style: none;
+}
+.self summary::-webkit-details-marker,
+.given__only summary::-webkit-details-marker {
+  display: none;
+}
+.self summary > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+}
+.self summary > span:first-child svg {
+  width: 14px;
+}
+.self summary > .is-ok {
+  background: var(--ok);
+}
+.self summary > .is-bad {
+  background: var(--bad);
+}
+.self summary em {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 2px 9px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 620;
+}
+.self summary > .num {
+  font: 650 16px/1 var(--mono);
+}
+.self summary > svg:last-child,
+.given__only summary svg {
+  transition: rotate 0.2s var(--ease);
+}
+:is(.self details, .given__only)[open] summary > svg:last-child {
+  rotate: 180deg;
+}
+.self summary:hover > span:nth-child(2) {
+  text-decoration: underline;
+  text-decoration-color: var(--charge-deep);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.self details ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px 34px;
+}
+.self details li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.self details li svg {
+  margin-top: 3px;
+}
+.self details li.is-ok svg {
+  color: var(--ok);
+}
+.self details li.is-wrong svg {
+  color: var(--bad);
+}
+.self details li.is-skip {
+  color: var(--grey);
+}
+.self details > .link {
+  margin: 0 0 12px 34px;
+}
+
+/* Attempts to cheat, two in a row */
+.tries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(28px, 4vw, 52px);
+}
+.try {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+}
+.try h3 {
+  font-size: 21px;
+}
+.try h3 + p {
+  margin-top: 6px;
+}
+.try__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.try__answer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font: 600 16px/1.35 var(--mono);
+}
+.try__answer svg {
+  flex: none;
+}
+.try__answer.is-ok {
+  background: var(--ok-soft);
+  color: #06502c;
+}
+.try__answer.is-bad {
+  background: var(--bad-soft);
+  color: #7c150c;
+}
+.stops {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 20px 0;
+}
+.stops.is-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+.stops .stop {
+  margin: 0;
+  align-content: start;
+}
+.stops .stop h2 {
+  font-size: 27px;
+}
+
+/* An allowance is a jar */
+.given {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+}
+.given > li {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 12px 28px;
+  align-items: center;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+.given > li:last-child {
+  padding-bottom: 0;
+}
+.given > li > div:nth-child(2) {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.given .problem {
+  grid-column: 1 / -1;
+}
+.given h3 {
+  font-size: 23px;
+  overflow-wrap: anywhere;
+}
+.given__left b {
+  display: block;
+  font: 800 44px/1 var(--display);
+  letter-spacing: -0.035em;
+}
+.can {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+  margin-top: 22px;
+}
+.can h3 {
+  font-size: 20px;
+}
+.can ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.can ul + h3 {
+  margin-top: 18px;
+}
+.can li {
+  position: relative;
+  padding: 7px 0 7px 30px;
+  line-height: 1.45;
+}
+.can li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 14px;
+  width: 13px;
+  height: 7px;
+  border: solid var(--ok);
+  border-width: 0 0 3px 3px;
+  rotate: -45deg;
+}
+.can .is-no li::before {
+  top: 17px;
+  width: 15px;
+  height: 3px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--bad);
+  rotate: none;
+}
+.given__only {
+  border-block: 1px solid var(--line);
+}
+.given__only summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.given__only .paste {
+  padding-bottom: 18px;
+}
+.given__only .paste p {
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+.given__qr {
+  display: block;
+  justify-self: center;
+  width: min(100%, 300px);
+  height: auto;
+  border-radius: 20px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.given__setup {
+  max-height: 260px;
+  overflow: auto;
+  font-size: 15px;
+}
+.lost__jar {
+  width: min(100%, 270px);
+  margin-inline: auto;
+}
+.lost .facts {
+  width: 100%;
+  margin: 4px 0;
+}
+.real__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.real__steps li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 561px) {
+  .stack > .btn {
+    justify-self: start;
+  }
+}
+@media (max-width: 960px) {
+  .check,
+  .tries {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 28px;
+  }
+  .strip > div:nth-child(3) {
+    border-left: 0;
+  }
+}
+@media (max-width: 820px) {
+  .stops {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .everybody thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .everybody tbody tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 14px 26px;
+    padding: 18px 0;
+  }
+  .everybody tbody :is(th, td) {
+    padding: 0;
+  }
+  .everybody tbody th,
+  .everybody td:last-child {
+    grid-column: 1 / -1;
+  }
+  .everybody td[data-name]::before {
+    content: attr(data-name);
+    display: block;
+    margin-bottom: 6px;
+    font: 500 15px/1.2 var(--body);
+  }
+}
+@media (max-width: 560px) {
+  .note,
+  .chip,
+  .aside {
+    font-size: 15px;
+  }
+  .asides .aside,
+  .market > .aside {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .aside > span {
+    flex: 1;
+  }
+  .steps li {
+    width: 54px;
+    font-size: 15px;
+  }
+  .steps__dot {
+    width: 40px;
+    height: 40px;
+  }
+  .steps__wire {
+    top: 19px;
+  }
+  .stages li {
+    min-height: 52px;
+    font-size: 17px;
+  }
+  .hex {
+    font-size: 14px;
+  }
+  .paper {
+    padding-inline: 16px;
+    font-size: 15px;
+  }
+  .ways li {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+  .ways .btn {
+    grid-column: 1 / -1;
+  }
+  .market li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .market li > div {
+    grid-column: 1 / -1;
+  }
+  .facts.is-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
+  .facts.is-row > div {
+    padding: 0;
+    border: 0;
+  }
+  .strip {
+    padding-top: 22px;
+  }
+  .strip > div {
+    padding: 0 18px;
+  }
+  .strip dt + dd {
+    font-size: 34px;
+  }
+  .strip .note {
+    margin-inline: 18px;
+  }
+  .pace__plot {
+    height: 170px;
+    padding-left: 24px;
+  }
+  .bars a {
+    border-radius: 5px 5px 0 0;
+  }
+  .bars a span {
+    font-size: 14px;
+  }
+  .roll__paper {
+    margin-inline: 8px;
+    padding-inline: 14px;
+  }
+  .roll__stub {
+    font-size: 15px;
+  }
+  .self details ul {
+    padding-left: 0;
+  }
+  .self details > .link {
+    margin-left: 0;
+  }
+  .line li {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 4px 14px;
+    padding-bottom: 14px;
+  }
+  .line li {
+    align-items: start;
+  }
+  .line li > span {
+    grid-row: span 2;
+  }
+  .line li + li::before {
+    display: none;
+  }
+  .line li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 17px;
+    top: 36px;
+    bottom: 0;
+    width: 2px;
+    background: var(--ok);
+  }
+  .line li > .chip {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .can,
+  .given > li {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 18px;
+  }
+  .can {
+    align-items: start;
+  }
+  .lost__jar {
+    width: 190px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stages .is-now > span svg {
+    animation: none;
+  }
+}
+@media (min-width: 721px) {
+  .everybody :is(th, td):nth-child(2),
+  .everybody :is(th, td):nth-child(3) {
+    width: 124px;
+  }
+  .everybody :is(th, td):last-child {
+    width: 190px;
+    padding-right: 0;
+  }
+  .everybody .chip,
+  .everybody thead th {
+    white-space: nowrap;
+  }
+}
+.tabs button {
+  transition: background-color 0.18s;
+}
+.tabs button:not([aria-selected='true']):hover {
+  background: var(--mist);
+}
+.stack > .tabs {
+  margin: 0;
+}
+.list__what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .deal > div {
+    padding: 8px 0;
+    font-size: 15px;
+  }
+  .deal dt svg {
+    display: none;
+  }
+  .price + .price__to {
+    margin-top: -14px;
+    font-size: 16px;
+  }
+  .roll__paper {
+    margin-inline: 4px;
+    padding-inline: 10px;
+  }
+  .self summary {
+    grid-template-columns: 24px minmax(0, 1fr) auto 17px;
+    gap: 8px;
+    font-size: 16px;
+  }
+  .self summary em {
+    display: table;
+    margin-bottom: 3px;
+  }
+  .list__what b {
+    font-size: 17px;
+    line-height: 1.3;
+  }
+}
