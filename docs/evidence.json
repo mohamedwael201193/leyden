@@ -50,11 +50,11 @@
     {
       "what": "Paid a shop with a public Lightning wallet",
       "ends": "paid",
-      "usdc": "0.5048449",
+      "usdc": "0.5045334",
       "steps": [
-        ["pay", "fa4692ac1c35a8af9505450eae6bc6ed804df2705a84b61a469bfe45b1e36862"],
-        ["accept", "417a672eeba5aa19be3ac5d8bce69fb0a9be3d255e904d51ba8431bd4b7b52e3"],
-        ["claim", "83d4ddc02402d2f9a8a952530224c96f95e935994f13c08a87e34fecdde672cd"]
+        ["pay", "b81bef84d5019aa028b6598dbc3da41429146047bd5bc86482ff0ac619dbe5a7"],
+        ["accept", "52b40095673414bab4acd0b0803e2db95f7e1351226d44156a9f613edf708d2d"],
+        ["claim", "304025c08a95b8ecc8935075b7473c8937ca875d90e06c50d2c3e04a5a75e445"]
       ]
     },
     {
@@ -82,10 +82,10 @@
       "ends": "paid",
       "usdc": "1.0000000",
       "steps": [
-        ["hold", "ccb71d478dbc750ca78a629889bd3709c4152b07256d267ba06a6e463af540c6"],
-        ["claim", "786af5812b9a1efef5357e75868051f6d8b298a654912946edf82fe5bbdb9fd3"]
+        ["hold", "3acc06019178b22f8eb7d7af84d4605e4dbc214359160829108745d9bb8a283f"],
+        ["claim", "cf894873e7d88228742827264ba993a46077ba890a13c40e0fa7ba4aa0ff0909"]
       ],
-      "lightning": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b393-258e-70a2-9751-c53ce960e91f"
+      "lightning": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b3a4-ae27-7b21-9e56-e6434be0154c"
     }
   ],
   "tab": {

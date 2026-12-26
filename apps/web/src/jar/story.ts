@@ -104,11 +104,12 @@ export class Slip {
     const out = Math.min(1, (Math.floor(lines) + smooth(lines % 1)) / 9);
     const t = smooth(part(u, WHEN.fly, WHEN.open));
     this.machine.localToWorld(this.from.set(0, 1.28 - PAPER.h / 2 + out * PAPER.h * 0.97, 0.05));
-    this.lock.localToWorld(this.to.set(0, -0.36, 0.26));
+    this.lock.localToWorld(this.to.set(0, -0.36, 0.52));
     const high = Math.sin(Math.PI * t);
     this.mesh.position.lerpVectors(this.from, this.to, t);
     this.mesh.position.y += high * 0.62;
-    this.mesh.position.z += high * 1.1;
+    // In front of the glass and the lid, all the way.
+    this.mesh.position.z += high * 1.75;
     this.machine.getWorldQuaternion(this.turn);
     this.mesh.quaternion.slerpQuaternions(this.turn, this.front, clamp(t * 1.6));
     this.mesh.scale.setScalar(1 - 0.84 * t ** 3);
