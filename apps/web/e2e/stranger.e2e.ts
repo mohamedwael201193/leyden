@@ -30,13 +30,37 @@ test('a stranger buys an espresso, and the shop’s own wallet confirms it', asy
   await page.goto('/app');
   await getWallet(page);
   await page.getByRole('button', { name: /An espresso/ }).click();
-  await expect(page.getByText('For exactly this code')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The contract has read the bill' })).toBeVisible();
+  await expect(page.getByText('Your browser reads the same.')).toBeVisible();
   await page.getByRole('button', { name: /in the jar$/ }).click();
   await expect(page.getByRole('heading', { name: /^Shop paid in/ })).toBeVisible();
   await page.getByRole('button', { name: 'Ask the shop' }).click();
   await expect(page.getByText('says: paid')).toBeVisible();
   await expect(page.getByRole('link', { name: /See it on Stellar/ })).toHaveAttribute('href', /stellar\.expert\/explorer\/testnet\/tx\/[0-9a-f]{64}/);
   expect(problems).toEqual([]);
+});
+
+test('the live contract reads a bill on the landing page, and refuses it with one letter changed', async ({ page }) => {
+  await page.goto('/?nolenis');
+  const section = page.locator('#read');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section.getByText('1,622 sats')).toBeVisible();
+  await section.locator('.bill__text i').nth(90).click();
+  await expect(section.getByText('Refused by the contract')).toBeVisible();
+  await section.getByRole('button', { name: 'Put the letter back' }).click();
+  await expect(section.getByText('1,622 sats')).toBeVisible();
+});
+
+test('a second provider offers its price for an address, and is paid only when somebody picks it', async ({ page }) => {
+  await page.goto('/app?code=refund@lnurl.mutinynet.com&amount=1');
+  await getWallet(page);
+  await page.getByRole('button', { name: 'Get a price for $1.00' }).click();
+  await page.getByRole('button', { name: 'Ask the other providers for their price' }).click();
+  const other = page.getByRole('listitem').filter({ hasText: 'no broken promise' });
+  await other.getByRole('button', { name: 'Choose' }).click();
+  await expect(other.getByText('Chosen')).toBeVisible();
+  await page.getByRole('button', { name: /in the jar$/ }).click();
+  await expect(page.getByRole('heading', { name: /^Paid in/ })).toBeVisible();
 });
 
 test('a link fills in a Lightning address and an amount, and pays nothing by itself', async ({ page }) => {
@@ -72,8 +96,8 @@ test.describe('on a phone', () => {
 test('the contract refuses every way to cheat, in front of the visitor', async ({ page }) => {
   await page.goto('/app/proof');
   const tries = page.locator('.try');
-  await expect(tries).toHaveCount(3);
-  for (const [i, answer] of ['WrongSecret', 'Closed', 'Closed'].entries()) {
+  await expect(tries).toHaveCount(5);
+  for (const [i, answer] of ['WrongChecksum', 'TooExpensive', 'WrongSecret', 'Closed', 'Closed'].entries()) {
     await tries.nth(i).getByRole('button').click();
     await expect(tries.nth(i).getByRole('status')).toHaveText(`Refused by the contract: ${answer}`);
   }
