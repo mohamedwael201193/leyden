@@ -5,14 +5,16 @@ import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
  * The browser's side of a passkey: ask for a signature, and check one. Nothing here knows about Stellar, and
  * nothing is sent anywhere.
  */
-export type Assertion = { id: Uint8Array<ArrayBuffer>; authenticatorData: Uint8Array<ArrayBuffer>; clientData: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer> };
+export type Assertion = { id: Uint8Array<ArrayBuffer>; authenticatorData: Uint8Array<ArrayBuffer>; clientData: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; /** A second secret that this passkey makes from a question of ours (WebAuthn PRF). Null where the device cannot. */ extra: Uint8Array<ArrayBuffer> | null };
 
 const own = (b: ArrayBuffer | Uint8Array): Uint8Array<ArrayBuffer> => Uint8Array.from(b instanceof Uint8Array ? b : new Uint8Array(b));
 export const toBase64Url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export const fromBase64Url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
-/** Shows the prompt. With an id only that passkey may answer, without one the person picks. */
-export async function askPasskey(challenge: Uint8Array, id?: Uint8Array): Promise<Assertion> {
+type Prf = { prf?: { results?: { first?: ArrayBuffer } } };
+
+/** Shows the prompt. With an id only that passkey may answer, without one the person picks. `extra` asks for the second secret. */
+export async function askPasskey(challenge: Uint8Array, id?: Uint8Array, extra?: Uint8Array): Promise<Assertion> {
   const got = (await navigator.credentials.get({
     publicKey: {
       challenge: own(challenge),
@@ -20,11 +22,13 @@ export async function askPasskey(challenge: Uint8Array, id?: Uint8Array): Promis
       userVerification: 'required',
       timeout: 90_000,
       allowCredentials: id ? [{ type: 'public-key', id: own(id) }] : [],
+      ...(extra ? { extensions: { prf: { eval: { first: own(extra) } } } as AuthenticationExtensionsClientInputs } : {}),
     },
   })) as PublicKeyCredential | null;
   if (!got) throw new Error('The device gave no answer.');
   const r = got.response as AuthenticatorAssertionResponse;
-  return { id: own(got.rawId), authenticatorData: own(r.authenticatorData), clientData: own(r.clientDataJSON), signature: compact(own(r.signature)) };
+  const first = (got.getClientExtensionResults() as Prf).prf?.results?.first;
+  return { extra: first ? own(first) : null, id: own(got.rawId), authenticatorData: own(r.authenticatorData), clientData: own(r.clientDataJSON), signature: compact(own(r.signature)) };
 }
 
 const ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;

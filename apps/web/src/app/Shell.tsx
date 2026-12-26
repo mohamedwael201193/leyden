@@ -11,11 +11,12 @@ import './app.css';
 import './parts.css';
 import { Purse } from './parts/Account';
 
-const PLACES = [
+type Place = { to: string; label: string; /** For the narrow bar of a phone. */ short?: string; title: string; icon: typeof ScanLine; end: boolean };
+const PLACES: Place[] = [
   { to: '/app', label: 'Pay', title: 'Pay a code', icon: ScanLine, end: true },
   { to: '/app/tab', label: 'Tab', title: 'Buy by the cent', icon: Tally5, end: false },
   { to: '/app/receive', label: 'Receive', title: 'Receive dollars', icon: ArrowDownToLine, end: false },
-  { to: '/app/payments', label: 'Payments', title: 'Payments', icon: History, end: false },
+  { to: '/app/payments', label: 'Payments', short: 'Paid', title: 'Payments', icon: History, end: false },
   { to: '/app/shop', label: 'Shop', title: 'Your till', icon: Store, end: false },
   { to: '/app/provider', label: 'Provider', title: 'Provider, live', icon: Radio, end: false },
   { to: '/app/proof', label: 'Proof', title: 'Check it yourself', icon: ShieldCheck, end: false },
@@ -85,10 +86,10 @@ export function Shell() {
         <Outlet />
       </main>
       <nav className="bottom" aria-label="App">
-        {PLACES.filter((p) => p.to !== '/app/provider').map(({ to, label, icon: Icon, end }) => (
+        {PLACES.filter((p) => p.to !== '/app/provider').map(({ to, label, short, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end}>
             <Icon size={22} aria-hidden />
-            <span>{label}</span>
+            <span>{short ?? label}</span>
           </NavLink>
         ))}
       </nav>

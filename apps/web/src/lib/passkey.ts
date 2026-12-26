@@ -1,4 +1,4 @@
-import { prepareCall, sendAndWait, signPermission, type AccountSigner, type AllowanceState, type Permission, type SmartPayer } from '@leyden/pay';
+import { prepareCall, quantumArg, quantumKey, sendAndWait, signPermission, type AccountSigner, type AllowanceState, type Permission, type QuantumKey, type SmartPayer } from '@leyden/pay';
 import { Account, Address, Asset, Contract, hash, Horizon, Keypair, nativeToScVal, Operation, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import { config } from './config';
@@ -101,14 +101,20 @@ async function swap(key: Keypair): Promise<void> {
 
 /** Loaded ahead of time, because a browser shows the fingerprint prompt only right after a press. */
 export const loadKit = () => import('smart-account-kit');
+const loadCeremony = () => import('@simplewebauthn/browser');
 
 let opened: Promise<InstanceType<Awaited<ReturnType<typeof loadKit>>['SmartAccountKit']>> | null = null;
 /** Resolves once the fee account exists. Set while a new account is being made. */
 let feesReady: Promise<unknown> = Promise.resolve();
 
 function kit() {
-  opened ??= loadKit().then(({ SmartAccountKit, IndexedDBStorage }) => {
+  opened ??= Promise.all([loadKit(), loadCeremony()]).then(([{ SmartAccountKit, IndexedDBStorage }, { startRegistration, startAuthentication }]) => {
     const k = new SmartAccountKit({
+      // Some devices make a second secret later only if they were told so at the birth of the passkey.
+      webAuthn: {
+        startRegistration: ({ optionsJSON }) => startRegistration({ optionsJSON: { ...optionsJSON, extensions: { ...optionsJSON.extensions, prf: {} } as typeof optionsJSON.extensions } }),
+        startAuthentication,
+      },
       rpcUrl: config.rpc,
       networkPassphrase: config.passphrase,
       accountWasmHash: CODE,
@@ -225,7 +231,7 @@ async function read(address: string, name: string, ...args: xdr.ScVal[]): Promis
   return scValToNative(seen.result.retval);
 }
 
-export type Rule = { id: number; name: string; signers: [string, string, Uint8Array][]; policies: string[]; valid_until?: number | null };
+export type Rule = { id: number; name: string; signers: [string, string, Uint8Array][]; signer_ids: number[]; policies: string[]; valid_until?: number | null };
 export const looksLikeAllowance = (r: Rule) => r.policies.length === 1 && r.policies[0] === config.allowance && r.signers.length === 1 && r.signers[0]![1] === config.allowance;
 
 /** What an allowance permits, and only if it pays through our own jar. With another contract in that place it could empty the account. */
@@ -253,23 +259,31 @@ export async function rulesOf(address: string): Promise<Rule[]> {
   return rules;
 }
 
+/** The second key of an account, where its owner has added one: its name on the ledger and its number in the rule. */
+export type SecondKey = { name: Uint8Array; id: number };
+type Owner = { key: Uint8Array; second: SecondKey | null };
+
 /**
- * Reads who may open an account, from the ledger itself: exactly one passkey owns it, without extra policies, and
- * every other rule is an allowance.
+ * Reads who may open an account, from the ledger itself: exactly one passkey owns it, perhaps together with a quantum-safe
+ * key, without extra policies, and every other rule is an allowance.
  * Anything else is not an account that Leyden made, and it is left alone.
  */
-async function ownerOf(address: string, credentialId: Uint8Array): Promise<Uint8Array> {
+async function ownerOf(address: string, credentialId: Uint8Array): Promise<Owner> {
   const code = await jar.server.getContractWasmByContractId(address).then((w) => hash(w)).catch(() => null);
   if (!code) throw new Error('This passkey has no Leyden account on the test network.');
   if (Array.from(code, (b) => b.toString(16).padStart(2, '0')).join('') !== CODE) throw new Error('This account runs other code than Leyden expects.');
   const rules = await rulesOf(address);
-  const { signers, policies } = rules.find((r) => r.id === OWNER_RULE) ?? { signers: [], policies: [] };
-  const [kind, checker, key] = signers[0] ?? [];
+  const { signers, policies, signer_ids: ids } = rules.find((r) => r.id === OWNER_RULE) ?? { signers: [], policies: [], signer_ids: [] };
+  const at = signers.findIndex((s) => s[1] === CHECKER);
+  const [kind, checker, key] = signers[at] ?? [];
+  // All keys of a rule have to sign together. So a second one makes the account stronger, and never weaker.
+  const other = signers.findIndex((s) => s[0] === 'External' && s[1] === config.quantum && s[2].length === 32);
+  const count = other === -1 ? 1 : 2;
   const mine = key && key.length === PUBLIC_KEY_BYTES + credentialId.length && credentialId.every((b, i) => key[PUBLIC_KEY_BYTES + i] === b);
   // The owner may have given allowances. Their keys can pay bills up to a limit and cannot change the account.
   const others = await Promise.all(rules.filter((r) => r.id !== OWNER_RULE).map((r) => allowanceOf(address, r)));
-  if (others.includes(null) || signers.length !== 1 || policies.length !== 0 || kind !== 'External' || checker !== CHECKER || !mine) throw new Error('This account has other owners than this passkey.');
-  return Uint8Array.from(key);
+  if (others.includes(null) || signers.length !== count || policies.length !== 0 || kind !== 'External' || checker !== CHECKER || !mine) throw new Error('This account has other owners than this passkey.');
+  return { key: Uint8Array.from(key), second: other === -1 ? null : { name: Uint8Array.from(signers[other]![2]), id: ids[other]! } };
 }
 
 /** Signs in on a browser that does not know the account yet: the passkey names it, and the ledger confirms the owner. */
@@ -278,7 +292,7 @@ export async function findPasskey(): Promise<PasskeyAccount> {
     const challenge = crypto.getRandomValues(new Uint8Array(32));
     const answer = await askPasskey(challenge);
     const address = addressOf(answer.id);
-    const key = await ownerOf(address, answer.id);
+    const { key } = await ownerOf(address, answer.id);
     if (!(await proves(answer, challenge, key.slice(0, PUBLIC_KEY_BYTES)))) throw new Error('The passkey did not prove that this account is yours.');
     if (!feeKey()) {
       const fees = Keypair.random();
@@ -309,17 +323,61 @@ export async function dollarsOf(address: string): Promise<number> {
 /** The owner's passkey, as the account's contract wants it to sign. */
 async function owner(account: PasskeyAccount): Promise<AccountSigner> {
   const id = fromBase64Url(account.credentialId);
-  const key = await ownerOf(account.address, id);
+  const { key, second } = await ownerOf(account.address, id);
+  /** Made by the passkey in the same touch, used once and never kept. */
+  let made: QuantumKey | null = null;
   return {
     account: account.address,
+    ...(second
+      ? {
+          also: [
+            {
+              signer: quantumArg(config.quantum, second.name),
+              sign: (digest: Uint8Array) => {
+                if (!made || made.name.some((b, i) => b !== second.name[i])) throw new Error('This device did not give the second key of the account. Use the device on which you added it.');
+                return made.sign(digest);
+              },
+            },
+          ],
+        }
+      : {}),
     rule: OWNER_RULE,
     signer: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('External'), new Address(CHECKER).toScVal(), xdr.ScVal.scvBytes(key)]),
     sign: async (digest) => {
-      const a = await askPasskey(digest, id);
+      const a = await askPasskey(digest, id, second ? QUESTION : undefined);
+      if (second && a.extra) made = await quantumKey(config.quantum, a.extra);
       const part = (name: string, value: Uint8Array) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(name), val: xdr.ScVal.scvBytes(value) });
       return xdr.ScVal.scvMap([part('authenticator_data', a.authenticatorData), part('client_data', a.clientData), part('signature', a.signature)]).toXDR();
     },
   };
+}
+
+/** What we ask a passkey so that it makes the 32 bytes behind the quantum-safe key. Never changed, or the key would change. */
+const QUESTION = hash(new TextEncoder().encode('Leyden, quantum-safe owner key, 1'));
+
+export const secondKeyOf = async (account: PasskeyAccount): Promise<SecondKey | null> => (await ownerOf(account.address, fromBase64Url(account.credentialId))).second;
+
+/**
+ * Adds the quantum-safe key. The first touch makes it, the second one approves it. From then on the account opens only with
+ * both signatures, and one touch gives both.
+ */
+export async function addSecondKey(account: PasskeyAccount): Promise<string> {
+  let extra: Uint8Array | null;
+  try {
+    ({ extra } = await askPasskey(crypto.getRandomValues(new Uint8Array(32)), fromBase64Url(account.credentialId), QUESTION));
+  } catch (e) {
+    throw plain(e);
+  }
+  if (!extra) throw new Error('This passkey cannot make a second secret. Passkeys kept by Apple or Google can. Nothing was changed.');
+  const { signer } = await quantumKey(config.quantum, extra);
+  const add = new Contract(account.address).call('add_signer', nativeToScVal(OWNER_RULE, { type: 'u32' }), signer);
+  return (await asOwner(account, add, { contract: account.address, function: 'add_signer' })).tx;
+}
+
+/** Takes it away again. This needs both signatures, too. */
+export async function dropSecondKey(account: PasskeyAccount, key: SecondKey): Promise<string> {
+  const drop = new Contract(account.address).call('remove_signer', nativeToScVal(OWNER_RULE, { type: 'u32' }), nativeToScVal(key.id, { type: 'u32' }));
+  return (await asOwner(account, drop, { contract: account.address, function: 'remove_signer' })).tx;
 }
 
 /** What the library needs to pay from a contract account: who pays the fee, and how the owner gives permission. */

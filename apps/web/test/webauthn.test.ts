@@ -15,7 +15,7 @@ function answer(change: { type?: string; challenge?: Uint8Array; origin?: string
   const clientData = Uint8Array.from(utf8ToBytes(JSON.stringify({ type: change.type ?? 'webauthn.get', challenge: toBase64Url(change.challenge ?? challenge), origin: change.origin ?? site.origin })));
   const authenticatorData = Uint8Array.from(concatBytes(sha256(utf8ToBytes(change.host ?? site.host)), new Uint8Array([change.flags ?? 0b101, 0, 0, 0, 1])));
   const der = p256.sign(concatBytes(authenticatorData, sha256(clientData)), change.key ?? secretKey, { format: 'der' });
-  return { id: new Uint8Array([1]), clientData, authenticatorData, signature: compact(der) };
+  return { extra: null, id: new Uint8Array([1]), clientData, authenticatorData, signature: compact(der) };
 }
 
 test('a real answer proves the owner', async () => {

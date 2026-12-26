@@ -10,7 +10,7 @@ import { jar } from '../../lib/jar';
 import { savedPasskey } from '../../lib/passkey';
 import { Chip, Note } from '../parts/Note';
 import { CopyButton, QrCode } from '../parts/Qr';
-import { KeepIt, WalletStep } from '../parts/SignIn';
+import { NeedFinger } from '../parts/SignIn';
 import { useWallet } from '../wallet';
 import { Problem } from './Pay';
 
@@ -70,24 +70,6 @@ export function AllowancePage() {
           )}
         </section>
       </div>
-    </div>
-  );
-}
-
-function NeedFinger() {
-  const w = useWallet();
-  if (!w.address) return <WalletStep />;
-  return (
-    <div className="stack">
-      <h2>This needs a fingerprint account</h2>
-      <p>Only an account that is a contract can give out keys with limits. It opens with your fingerprint, your face or your device&rsquo;s PIN.</p>
-      {w.kind === 'test' ? (
-        <KeepIt />
-      ) : (
-        <button type="button" className="btn" onClick={w.forget}>
-          Open one
-        </button>
-      )}
     </div>
   );
 }

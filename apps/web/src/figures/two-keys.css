@@ -1,0 +1,77 @@
+.two-keys {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.two-keys__wall {
+  fill: var(--mist-2);
+  stroke: var(--ink);
+  stroke-width: 2.4;
+}
+.two-keys__door {
+  fill: #f8fafc;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+}
+.two-keys__bolt {
+  fill: var(--line-strong);
+}
+.two-keys__plate {
+  fill: var(--ink);
+}
+.two-keys text {
+  fill: var(--ink);
+  font: 700 18px var(--display);
+  text-anchor: middle;
+}
+.two-keys text.is-soft {
+  font: 500 15.5px var(--body);
+}
+.two-keys text.two-keys__number {
+  fill: var(--charge);
+  font: 700 17px var(--mono);
+}
+.two-keys__lock {
+  fill: var(--mist);
+  stroke: var(--ink);
+  stroke-width: 2.4;
+}
+.two-keys__hole {
+  fill: var(--ink);
+}
+.two-keys__key circle,
+.two-keys__key path {
+  fill: #b9c6d2;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.two-keys__key.is-gold circle,
+.two-keys__key.is-gold path {
+  fill: var(--charge);
+}
+.two-keys__key circle.two-keys__eye,
+.two-keys__key.is-gold circle.two-keys__eye {
+  fill: #f8fafc;
+}
+.two-keys.is-busy .two-keys__lock {
+  animation: lock-wait 1.1s ease-in-out infinite alternate;
+}
+@keyframes lock-wait {
+  to {
+    fill: var(--charge-soft);
+  }
+}
+@media (max-width: 560px) {
+  .two-keys text {
+    font-size: 21px;
+  }
+  .two-keys text.is-soft {
+    font-size: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .two-keys.is-busy .two-keys__lock {
+    animation: none;
+  }
+}

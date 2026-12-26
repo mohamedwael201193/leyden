@@ -5,7 +5,7 @@ async function giveSensor(page: Page, saysYes = true) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: saysYes, automaticPresenceSimulation: true },
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: saysYes, automaticPresenceSimulation: true },
   });
 }
 
@@ -101,4 +101,32 @@ test('an owner gives an allowance, somebody else pays with it, and the owner tak
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Take it away' }).click();
   await expect(page.getByRole('heading', { name: 'What such a key can do' })).toBeVisible();
+});
+
+test('one touch gives two signatures, and a heavy one opens a tab for many light purchases', async ({ page }) => {
+  test.setTimeout(240_000);
+  await giveSensor(page);
+  await page.goto('/app/keys');
+  await page.getByRole('button', { name: /Use your fingerprint or face/ }).click();
+  await page.getByRole('button', { name: 'Add the quantum-safe key' }).click({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'Your account wants both keys now' })).toBeVisible({ timeout: 60_000 });
+  console.log('second key added:', await page.getByRole('link', { name: /The moment it was added/ }).getAttribute('href'));
+
+  await page.getByRole('link', { name: /too large for a payment of a cent/ }).click();
+  await page.getByRole('button', { name: 'Put $1 on a tab' }).click();
+  await page.getByRole('button', { name: 'Buy only the first line' }).click({ timeout: 60_000 });
+  await expect(page.getByText('A word to the wise is enough.')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Start reading' }).or(page.getByRole('button', { name: 'Read on' })).click();
+  await expect(page.getByText('The sleeping fox catches no poultry.')).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('button', { name: 'Close the tab' }).click();
+  await expect(page.getByRole('heading', { name: /purchases, two transactions/ })).toBeVisible({ timeout: 60_000 });
+  console.log('tab:', await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('leyden.tab')!); return `${t.openTx} ${t.closeTx} ${t.count}`; }));
+
+  // Signing in on another device finds the account with both keys, and only both of them can take the second one away.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/app/keys');
+  await page.getByRole('button', { name: 'I already have a Leyden passkey' }).click();
+  await page.getByRole('button', { name: 'Take the second key away' }).click({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'Your account has one key' })).toBeVisible({ timeout: 60_000 });
 });

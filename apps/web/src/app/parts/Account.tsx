@@ -1,6 +1,6 @@
 import NumberFlow from '@number-flow/react';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Check, ChevronRight, CircleDollarSign, Copy, KeyRound, LogOut, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, CircleDollarSign, Copy, KeyRound, LogOut, ShieldPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -155,6 +155,16 @@ function Inside({ onClose }: { onClose: () => void }) {
               onPress={() => {
                 onClose();
                 void go('/app/allowance');
+              }}
+            />
+          )}
+          {w.kind === 'passkey' && (
+            <Row
+              icon={<ShieldPlus size={22} aria-hidden />}
+              name="Quantum-safe second key"
+              onPress={() => {
+                onClose();
+                void go('/app/keys');
               }}
             />
           )}

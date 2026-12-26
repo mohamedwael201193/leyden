@@ -2,6 +2,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom';
 
 import { Machine } from '../figures/Machine';
 import { AllowancePage, SpendPage } from './pages/Allowance';
+import { KeysPage } from './pages/Keys';
 import { PaymentsPage, ReceiptPage } from './pages/Payments';
 import { PayPage } from './pages/Pay';
 import { ProofPage } from './pages/Proof';
@@ -26,6 +27,7 @@ export default function AppRoutes() {
           <Route path="shop" element={<ShopPage />} />
           <Route path="provider" element={<ProviderPage />} />
           <Route path="proof" element={<ProofPage />} />
+          <Route path="keys" element={<KeysPage />} />
           <Route path="allowance" element={<AllowancePage />} />
           <Route path="spend" element={<SpendPage />} />
           <Route path="real" element={<RealPage />} />

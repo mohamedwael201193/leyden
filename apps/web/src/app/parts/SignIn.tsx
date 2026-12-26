@@ -238,3 +238,22 @@ export function KeepIt() {
     </div>
   );
 }
+
+/** For everything that only an account which is a contract can do. */
+export function NeedFinger() {
+  const w = useWallet();
+  if (!w.address) return <WalletStep />;
+  return (
+    <div className="stack">
+      <h2>This needs a fingerprint account</h2>
+      <p>Only an account that is a contract can give out keys with limits. It opens with your fingerprint, your face or your device&rsquo;s PIN.</p>
+      {w.kind === 'test' ? (
+        <KeepIt />
+      ) : (
+        <button type="button" className="btn" onClick={w.forget}>
+          Open one
+        </button>
+      )}
+    </div>
+  );
+}
