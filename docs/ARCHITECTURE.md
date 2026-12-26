@@ -6,9 +6,10 @@ Leyden pays a Lightning invoice with dollars that live on Stellar, and turns a L
 
 | Part | Folder | Job |
 |---|---|---|
-| The jar | `contracts/jar` | A Stellar contract. It holds the payer's dollars until the shop's secret opens it |
+| The jar | `contracts/jar` | A Stellar contract. It reads the shop's bill, holds the payer's dollars until the shop's secret opens it, and keeps the list of providers with their bonds |
+| The allowance | `contracts/allowance` | A policy for smart accounts: a key that can pay bills up to a limit, and nothing else |
 | The provider | `apps/provider` | A program that quotes a price, pays the shop over Lightning and is repaid from the jar |
-| The Lightning node | `lightning` | A small node that the provider talks to on the same machine |
+| The Lightning node | `lightning` | A small node that a provider can talk to on the same machine. A provider can also pay from ecash and have no node |
 | The library | `packages/pay` | Everything a wallet needs: read an invoice, check a quote, lock, follow and take money back |
 | The web app | `apps/web` | The site, the pay app and the live dashboard |
 
@@ -17,10 +18,10 @@ Leyden pays a Lightning invoice with dollars that live on Stellar, and turns a L
 1. The app reads the invoice itself: amount, expiry and payment hash. For a Lightning address or an LNURL code it first asks the shop's service for an invoice of the chosen amount, and checks that the answer fits.
 2. The provider sends a quote. It is valid for 60 seconds.
 3. The app compares the quote with a market price that it fetched on its own.
-4. The payer signs one transaction. `lock` moves the dollars into the jar under the payment hash.
-5. The provider reads the lock from the chain, checks every field and calls `accept`.
+4. The payer signs one transaction. `pay` hands the contract the bill itself. The contract works out from the shop's signature which node made it, reads the amount and the time, compares the price with an oracle, and moves the dollars into the jar.
+5. The provider reads the lock from the chain, checks every field and calls `accept` with the amount and the deadline that it has seen. A tenth of the amount is tied from its bond.
 6. The provider pays the invoice. The shop's node answers with the secret.
-7. The provider calls `claim` with the secret and receives the dollars.
+7. The provider calls `claim` with the payer and the secret and receives the dollars. The contract keeps the secret as a receipt.
 8. The app checks that SHA-256 of the secret equals the invoice's payment hash. That is the receipt.
 
 ## Receiving
@@ -30,7 +31,7 @@ The same jar works the other way round. The receiver's browser makes the secret 
 1. The browser makes a 32-byte secret and sends only its hash, the amount in dollars and the receiver's account.
 2. The provider's node makes a hold invoice for that hash. The receiver's browser checks it: its own hash, the provider's node, the amount and a market price.
 3. Any Lightning wallet pays it. The node holds the payment and does not take it, because it does not know the secret.
-4. The provider checks that the held payment lasts long enough, then calls `lock` with itself as payer and the receiver as payee, under the same hash, for 5 minutes.
+4. The provider checks that the held payment lasts long enough, then calls `hold` with itself as payer and the receiver as payee, under the same hash, for 5 minutes.
 5. The browser reads the lock from the ledger and calls `claim` with the secret. The jar pays the receiver.
 6. The claim made the secret public. The provider reads it from the jar's event and takes the held payment.
 
@@ -39,7 +40,7 @@ The same jar works the other way round. The receiver's browser makes the secret 
 | Nobody pays the code | It runs out after 10 minutes. Nothing moves |
 | The receiver does not claim in time | The provider calls `refund`. Only after the dollars are back on the ledger does the held payment go back to its payer |
 | The held payment would run out too soon | The provider sends it back before any dollars go into the jar |
-| Somebody else used the hash on the ledger | The held payment goes back. No dollars of the provider are in that lock |
+| Somebody else puts dollars under the same hash | Nothing. Each payer has a lock of their own, and the receiver opens the provider's |
 | The Lightning node stops suddenly while it holds a payment | It finds the payment again in its own database. CI checks this with real nodes |
 | The provider restarts in the middle | It continues from its saved state. It never locks twice, and never sends a payment back while its own lock could still be claimed |
 
@@ -54,7 +55,7 @@ The payer or the receiver may be a contract account (`C...`). The site makes one
 1. The device makes the passkey. The site never sees more than its public key.
 2. The account's address follows from the passkey's id, so no directory is needed. The kit's shared deployer signs only the birth of the account and is no part of it afterwards.
 3. This browser makes two ordinary accounts on the side: one pays network fees from then on, the other buys the first test dollars and moves them in. Neither can touch the account.
-4. To pay, the app simulates `lock`, checks that the permission covers exactly that lock and that one transfer, and only then asks for the fingerprint. The signature covers this one permission and ends after about eight minutes. A second simulation, with the signature in place, measures the real cost.
+4. To pay, the app simulates `pay`, checks that the permission covers exactly that call and that one transfer, and only then asks for the fingerprint. The signature covers this one permission and ends after about eight minutes. A second simulation, with the signature in place, measures the real cost.
 5. To receive, no fingerprint is needed. `claim` pays the lock's payee, whoever sends it.
 6. On another device the passkey names the account, and the ledger confirms the owner: the expected code, exactly one rule, exactly one passkey, no policies. Then the device's answer is checked against the public key on the ledger.
 
@@ -62,20 +63,64 @@ The fee account is on purpose not a service of ours. A service that sends the cl
 
 The code is in [`apps/web/src/lib/passkey.ts`](../apps/web/src/lib/passkey.ts) and [`webauthn.ts`](../apps/web/src/lib/webauthn.ts), and the library's part in [`packages/pay/src/ledger.ts`](../packages/pay/src/ledger.ts).
 
+## How the contract reads a bill
+
+`pay` and `read` take the text of a Lightning invoice (BOLT 11). [`bill.rs`](../contracts/jar/src/bill.rs) does what a careful wallet does, inside the contract:
+
+1. It checks the checksum, the network and the amount in front of the border.
+2. It walks through the fields. The payment hash, the payment secret and the description have to be there exactly once.
+3. It hashes what the shop has signed and recovers the public key from the signature with `secp256k1_recover`. That key is the shop's Lightning node.
+4. It returns the hash, the node, the amount, SHA-256 of the description, and when the bill was made and ends.
+
+That costs about 4 million of the 400 million instructions that a transaction may use, and `pay` as a whole about 5 million. The longest bill it reads has 1,536 letters.
+
+Knowing the amount in satoshis and the amount in dollars, the contract can judge the price. It asks a price oracle (SEP-40, Reflector on both networks) and refuses more than the payer allows.
+
+`receipt(hash, node)` returns the secret of a bill that has opened the jar, so that other contracts can act on it. What it proves and what it does not: [SECURITY.md](../SECURITY.md#known-limits).
+
+## Providers, bonds and the list
+
+Anybody can call `open` with a web address and a bond of at least one dollar. `providers` lists them all, so a wallet needs no other directory. The free part of a bond limits what a provider can promise: ten times that much at once. `unbond` takes the free part out again.
+
+A provider that promises and lets the deadline pass loses a tenth of the payment to the payer. It comes on top of the refund, in the same transaction. That can take 48 hours, because a Lightning payment that is under way cannot be called back sooner.
+
+If a provider stays silent, the payer takes the dollars back after two minutes and can hand the same bill to another one. The app asks our own provider first. The others show their prices when somebody asks for them, or when ours cannot pay.
+
+## An allowance
+
+[`contracts/allowance`](../contracts/allowance) is a policy for the same smart accounts. The owner approves it once, with a fingerprint. From then on a second key can pay bills from the account:
+
+1. The key signs the call of `pay`. The account asks the policy.
+2. The policy reads the bill with the same code as the jar. It cannot ask the jar, because the jar is waiting for this very answer.
+3. It checks the limit for the period, the list of shops if there is one, and that the price check is on. It notes what the jar may take.
+4. The transfer inside is allowed for exactly that amount, to exactly that jar, once.
+
+Everything else that the key signs is refused. The contract also checks the signatures of such keys, so an account needs no further contract. `pnpm demo:allowance` plays the whole story with new accounts.
+
+## A provider without a Lightning node
+
+With `LIGHTNING_WALLET=ecash` a provider pays from a purse at a Cashu mint. The mint pays the shop's invoice and shows the secret. [`light.ts`](../apps/provider/src/light.ts) answers the same questions as a real node, and the engine does not know the difference. Two promises have to hold:
+
+- **Asking twice never pays twice.** Each hash has one order at the mint, and the coins for it are set aside first.
+- **"Failed" is final.** Before the provider says it, it trades the coins of that payment for new ones. A request that is still on its way somewhere is worth nothing then.
+
+[`ecash.ts`](../apps/provider/src/ecash.ts) writes down what it asks the mint to sign before it asks, so an answer that gets lost can be fetched again. Such a provider cannot receive, and it cannot pay an invoice of its own mint, which settles in its books and shows no secret.
+
 ## When something goes wrong
 
 | What happens | Result |
 |---|---|
-| The provider never answers | After 2 minutes anyone can send the dollars back to the payer |
+| The provider never answers | After 2 minutes anyone can send the dollars back to the payer, who can give the same bill to another provider |
 | The Lightning payment fails | The provider returns the dollars at once with `give_back` |
-| The provider stops after accepting | It continues from its saved state when it starts again. The payer's final refund opens after 48 hours |
+| The provider stops after accepting | It continues from its saved state when it starts again. The payer's final refund opens after 48 hours, with a tenth on top from the bond |
+| Somebody else pays the same bill first | The contract refuses a new promise, and dollars that wait for one can go back at once |
 | The shop holds the payment open | The Lightning payment can stay open for at most 288 blocks on Mutinynet (2.4 hours), far less than 48 hours |
 
 ## Limits the provider keeps
 
 - One payment is between $0.50 and $25.
 - A payer can have one open payment at a time.
-- The invoice must stay valid for at least 90 seconds after the quote.
+- The invoice must stay valid for at least 200 seconds after the quote: one minute for the quote, two for the promise, and a little more.
 - The provider never pays from its own database alone. It pays only after it has read the lock from the chain.
 - The provider stops quoting when its two price sources differ by more than 0.5%.
 - All promised payments that are not settled yet hold at most $250 together. Above that, new quotes wait.
@@ -128,7 +173,7 @@ All amounts of dollars are strings in stroops of USDC (7 decimals). All times ar
 
 Errors are `{ "error": "code", "message": "one plain sentence" }`. Status 400: `bad_invoice`, `wrong_network`, `no_amount`, `too_small`, `too_large`, `expires_soon`, `already_used`, `busy_payer`, `bad_request`, `unknown_quote`, `wrong_payer`. Status 404: `not_found`. Status 429: `too_many_requests`. Status 503: `not_ready`, `price_disagrees`, `server_error`.
 
-`POST /api/pay` with `{ "quote": "q_...", "payer": "G..." }`. The app calls it after its lock is on the ledger. The provider then reads the lock. The answer is the payment object below. Calling it again is safe.
+`POST /api/pay` with `{ "quote": "q_...", "payer": "G..." }`. The app calls it after its lock is on the ledger. The provider then reads the lock of that payer. The answer is the payment object below. Calling it again is safe.
 
 `GET /api/payments/:hash` returns the payment.
 

@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "e2e": "node scripts/e2e-testnet.ts",
-    "account": "node scripts/testnet-account.ts",
+    "account": "node --env-file-if-exists=.env scripts/testnet-account.ts",
     "fill": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/fill.ts"
   },
   "dependencies": {
