@@ -62,6 +62,16 @@ const hex = (value: unknown): string => toHex(value as Uint8Array);
 const fromHex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], (b) => parseInt(b, 16));
 const short = (text: string): string => `${text.slice(0, 8)}…`;
 
+const Release = z.object({ assets: z.array(z.object({ name: z.string(), digest: z.string().regex(/^sha256:[0-9a-f]{64}$/) })) });
+/** The hash that GitHub wrote down when it took the file of a release in. */
+export async function hashAtGithub(ask: Ask, file: string): Promise<string | null> {
+  const [, repo, tag, name] = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/download\/([^/]+)\/([^/]+)$/.exec(file) ?? [];
+  if (!repo) return null;
+  const answer = await ask(`https://api.github.com/repos/${repo}/releases/tags/${tag}`);
+  if (!answer.ok) return null;
+  return Release.parse(await answer.json()).assets.find((a) => a.name === name)?.digest.slice(7) ?? null;
+}
+
 /** One part after the other, each as soon as it is checked. `ask` fetches a public address. */
 export async function* checkEvidence(raw: unknown, ask: Ask): AsyncGenerator<Part> {
   const evidence = Evidence.parse(raw);
@@ -123,9 +133,14 @@ export async function* checkEvidence(raw: unknown, ask: Ask): AsyncGenerator<Par
     for (const c of evidence.contracts) {
       const onChain = sha256(await jar.server.getContractWasmByContractId(c.address));
       check(onChain === c.code, `${c.name} ${short(c.address)} runs the code ${short(c.code)}`);
-      // GitHub does not let a browser of another site read its files. In a terminal this is checked too.
       const file = await ask(c.release).catch(() => null);
-      if (file?.ok) check(sha256(new Uint8Array(await file.arrayBuffer())) === onChain, 'that is, byte for byte, the file that GitHub built from this source');
+      if (file?.ok) {
+        check(sha256(new Uint8Array(await file.arrayBuffer())) === onChain, 'that is, byte for byte, the file that GitHub built from this source');
+        continue;
+      }
+      // GitHub does not let a browser of another site read the file. It does tell everybody the hash that it has written down for it.
+      const noted = await hashAtGithub(ask, c.release).catch(() => null);
+      if (noted) check(noted === onChain, "GitHub's own record of the file that it built from this source has the same hash");
       else skip(`the file of ${c.name} that GitHub built from this source cannot be read from here`);
     }
   });

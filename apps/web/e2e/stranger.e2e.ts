@@ -13,12 +13,21 @@ function watch(page: Page) {
   return problems;
 }
 
-for (const [name, width, height] of [['phone', 390, 844], ['desktop', 1440, 900]] as const) {
+for (const [name, width, height] of [['phone', 390, 844], ['small phone', 360, 640], ['tablet', 768, 1024], ['desktop', 1440, 900]] as const) {
   test(`the landing page fits a ${name} and throws nothing`, async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width, height } });
     const problems = watch(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('The shop wants bitcoin');
+    // On the smaller screens the picture is below the words, and no line may run into it.
+    const words = (await page.locator('.hero__net').boundingBox())!;
+    const picture = (await page.locator('.hero__scene').boundingBox())!;
+    const card = await page.locator('.hero .live').boundingBox();
+    if (width <= 1000) {
+      expect(words.y + words.height).toBeLessThanOrEqual(picture.y);
+      expect(words.x).toBeGreaterThanOrEqual(12);
+      if (card) expect(picture.y + picture.height).toBeLessThanOrEqual(card.y + 14);
+    } else expect((await page.locator('.hero h1').boundingBox())!.x).toBeLessThan(picture.x);
     await page.locator('#who').scrollIntoViewIfNeeded();
     await expect(page.locator('#who')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -216,6 +225,9 @@ test('an open tab pays an ordinary address in a moment, and the slate counts it'
   await page.getByRole('button', { name: 'Close the tab' }).click();
   await expect(page.getByRole('heading', { name: 'One purchase, two transactions' })).toBeVisible();
   await expect(page.getByText('Settled', { exact: true })).toBeVisible();
+  // It stays in the list of what this browser paid, as the one transaction that it became.
+  await page.goto('/app/payments');
+  await expect(page.getByRole('link', { name: /A tab, [1-9]\d* purchases?.*Settled/ })).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/);
 });
 
 test('a button on another web page pays, and that page checks the receipt by itself', async ({ page, context, baseURL }) => {

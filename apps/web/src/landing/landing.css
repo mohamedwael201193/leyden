@@ -844,15 +844,28 @@
   .how ol {
     margin-top: 18px;
   }
+  /* The picture begins where the words end, however many lines they need, and the card lies below it. */
   .hero {
-    align-items: start;
-    min-height: max(100svh, 880px);
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 80px;
   }
   .hero__copy {
-    padding-top: 112px;
+    padding-block: 98px 0;
+  }
+  .hero p {
+    margin-top: 20px;
+  }
+  .hero__doors {
+    margin-top: 24px;
   }
   .hero__scene {
-    inset: 56.5% 0 78px 0;
+    position: relative;
+    inset: auto;
+    order: 1;
+    flex: 1 0 272px;
+    width: 100%;
+    margin-top: 10px;
   }
   .close__card img {
     inset: auto 0 0 0;
@@ -1231,16 +1244,6 @@
     transform: none;
   }
 }
-@media (max-width: 379px) {
-  .hero {
-    min-height: max(100svh, 990px);
-  }
-}
-@media (min-width: 700px) and (max-width: 1000px) {
-  .hero__scene {
-    inset: 39% 0 84px 0;
-  }
-}
 /* Between a tablet and a laptop the words keep clear of the jar, and the menu folds. */
 @media (max-width: 1240px) {
   .nav nav {
@@ -1450,13 +1453,4 @@
 }
 .tab {
   padding-block: clamp(76px, 7.4vw, 112px);
-}
-@media (max-width: 1000px) {
-  /* The coins fall right behind these words, too. */
-  .hero .hero__net {
-    width: fit-content;
-    border-radius: 8px;
-    background: rgb(255 210 31 / 0.88);
-    box-shadow: 0 0 0 6px rgb(255 210 31 / 0.88);
-  }
 }

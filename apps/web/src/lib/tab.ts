@@ -46,8 +46,27 @@ export const earlierTab = (): MyTab | null => {
   const tab = kept();
   return tab && tab.contract !== config.tab && !tab.closeTx && tab.until > nowSeconds() ? tab : null;
 };
+/** What is left to tell of a tab that is settled. Its key is of no more use and is not kept. */
+export type SettledTab = Pick<MyTab, 'amount' | 'spent' | 'count' | 'openTx' | 'closeTx'> & { at: number };
+const SETTLED = 'leyden.tabs';
+export const settledTabs = (): SettledTab[] => {
+  try {
+    return JSON.parse(localStorage.getItem(SETTLED) ?? '[]') as SettledTab[];
+  } catch {
+    return [];
+  }
+};
+/** When it was opened, in seconds. */
+export const openedAt = (t: Pick<MyTab, 'until'>): number => t.until - DAY;
+/** With the tab that was settled last at the top, and each tab once. */
+export const withSettled = (list: SettledTab[], t: MyTab): SettledTab[] => {
+  const { amount, spent, count, openTx, closeTx } = t;
+  return [{ amount, spent, count, openTx, closeTx, at: openedAt(t) }, ...list.filter((x) => x.openTx !== openTx)].slice(0, 60);
+};
+
 export const TAB_CHANGED = 'leyden:tab';
 export const keepTab = (t: MyTab | null) => {
+  if (t?.closeTx != null) localStorage.setItem(SETTLED, JSON.stringify(withSettled(settledTabs(), t)));
   if (t) localStorage.setItem(KEY, JSON.stringify(t));
   else localStorage.removeItem(KEY);
   dispatchEvent(new Event(TAB_CHANGED));

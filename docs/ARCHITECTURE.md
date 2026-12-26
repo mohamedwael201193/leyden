@@ -86,7 +86,7 @@ Reflector writes every five minutes and may be fifteen minutes old. The other tw
 
 ## A tab
 
-One payment through the jar takes three transactions, about ten seconds and nearly a cent of network fees. [`contracts/tab`](../contracts/tab) is for everything that costs less than that. It is the first hop of a Lightning payment, made of a Stellar contract:
+One payment through the jar takes three transactions, ten to twenty seconds and nearly a cent of network fees. [`contracts/tab`](../contracts/tab) is for everything that costs less than that. It is the first hop of a Lightning payment, made of a Stellar contract:
 
 1. `open` puts dollars on a tab with one provider and names a fresh key.
 2. For each purchase that key signs a voucher: "I have spent this much before, and this much more if you show the secret behind this hash." The hash is the one in the shop's bill.

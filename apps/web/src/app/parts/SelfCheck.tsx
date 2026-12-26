@@ -34,6 +34,8 @@ export function SelfCheck() {
         // This wallet service does not answer browsers of other sites, so this one forwards the question (vercel.json). A shop's
         // invoice and a payer's payment have a door each.
         if (host === 'cashu.mutinynet.com') return fetch(`/${pathname.includes('/mint/') ? 'shop' : 'payer'}-wallet/${pathname.split('/').pop() ?? ''}`, init);
+        // GitHub lets no other site read its files, only their hashes.
+        if (host === 'github.com') return Promise.reject(new Error('not for browsers'));
         return host === 'lnurl.mutinynet.com' ? reach(url, init) : fetch(url, init);
       };
       for await (const part of checkEvidence(evidence, ask)) setParts((p) => [...p, part]);
@@ -74,7 +76,7 @@ export function SelfCheck() {
           <a className="link" href={`${config.repo}/blob/main/docs/evidence.json`} target="_blank" rel="noreferrer">
             the same list
           </a>
-          , and compares every contract with the file that GitHub has built.
+          . It also downloads the files that GitHub has built and compares every byte. A browser may only ask GitHub for their hashes.
         </Note>
       </div>
       <div className="roll">
@@ -107,18 +109,19 @@ export function SelfCheck() {
             <ul className="self">
               {parts.map((p) => {
                 const bad = wrong(p);
+                const held = p.lines.filter((l) => l.state === 'ok').length;
                 const theft = p.title.startsWith(THEFT);
                 const name = theft ? p.title.slice(THEFT.length) : p.title;
                 return (
                   <motion.li key={p.title} initial={still ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}>
-                    <details open={bad}>
+                    <details open={held < p.lines.length}>
                       <summary>
                         <span className={bad ? 'is-bad' : 'is-ok'}>{bad ? ICON.wrong : ICON.ok}</span>
                         <span>
                           {theft && <em>Theft refused</em>} {theft ? name.charAt(0).toUpperCase() + name.slice(1) : name}
                         </span>
-                        <span className="num" aria-label={`${p.lines.filter((l) => l.state === 'ok').length} checks hold`}>
-                          {p.lines.filter((l) => l.state === 'ok').length}/{p.lines.filter((l) => l.state !== 'skip').length}
+                        <span className="num" aria-label={`${held} of ${p.lines.length} checks hold`}>
+                          {held}/{p.lines.length}
                         </span>
                         <ChevronDown size={19} aria-hidden />
                       </summary>

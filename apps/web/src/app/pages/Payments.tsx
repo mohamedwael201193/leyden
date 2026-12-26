@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ArrowUpRight, Check, Hourglass, Landmark, Undo2, X } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { Pins } from '../../figures/Pins';
@@ -16,6 +16,7 @@ import { findPayment, isOurs, placeOf } from '../../lib/providers';
 import { Address, Hex, Note } from '../parts/Note';
 import { useNow } from '../parts/Ring';
 import { Sales } from '../parts/Sales';
+import { openedAt, savedTab, settledTabs, type SettledTab } from '../../lib/tab';
 import { useWallet } from '../wallet';
 
 /** The visitor's own browser does this, and the pins show how each digit falls into place. */
@@ -32,7 +33,7 @@ export function PaymentsPage() {
     <div>
       <header className="head">
         <h1>Payments</h1>
-        <p>{everyone ? 'The latest payments this provider finished, straight from its record.' : received ? 'What this account received here, each with the transaction that paid it.' : 'What this browser paid. Every state below comes from the ledger.'}</p>
+        <p>{everyone ? 'The latest payments this provider finished, straight from its record.' : received ? 'What this account received here, each with the transaction that paid it.' : 'What this browser paid, and the tabs that it bought from.'}</p>
       </header>
       <div className="tabs" role="tablist" aria-label="Whose payments">
         <button type="button" role="tab" aria-selected={!everyone && !received} onClick={() => setParams({})}>
@@ -50,8 +51,15 @@ export function PaymentsPage() {
   );
 }
 
+/** The tab that is open now, and those that are settled. */
+function myTabs(): (SettledTab & { open: boolean })[] {
+  const now = savedTab();
+  const settled = settledTabs().map((t) => ({ ...t, open: false }));
+  return now && now.closeTx == null ? [{ ...now, at: openedAt(now), open: true }, ...settled] : settled;
+}
+
 function MineList() {
-  const [list] = useState(allMine);
+  const [list] = useState(() => [...allMine().map((m) => ({ at: m.at, key: m.quote.hash, row: <MineRow mine={m} /> })), ...myTabs().map((t) => ({ at: t.at, key: t.openTx, row: <TabRow tab={t} /> }))].sort((a, b) => b.at - a.at));
   if (!list.length) {
     return (
       <div className="card empty">
@@ -65,10 +73,42 @@ function MineList() {
   }
   return (
     <ul className="card list">
-      {list.map((m) => (
-        <MineRow key={m.quote.hash} mine={m} />
+      {list.map(({ key, row }) => (
+        <Fragment key={key}>{row}</Fragment>
       ))}
     </ul>
+  );
+}
+
+/** Many purchases in one row: on the ledger they are one, too. */
+function TabRow({ tab }: { tab: SettledTab & { open: boolean } }) {
+  const inside = (
+    <>
+      <Sign tone={tab.open ? 'is-wait' : 'is-ok'} />
+      <span className="list__what">
+        <b>
+          A tab, {tab.count} {tab.count === 1 ? 'purchase' : 'purchases'}
+        </b>
+        <span>{ago(tab.at)}</span>
+      </span>
+      <span className={`tag ${tab.open ? 'is-wait' : 'is-ok'}`}>{tab.open ? 'Open' : 'Settled'}</span>
+      <b className="num list__sum">{dollars(tab.spent, 4)}</b>
+    </>
+  );
+  return (
+    <li>
+      {tab.open ? (
+        <Link to="/app/tab">
+          {inside}
+          <ArrowRight size={20} aria-hidden />
+        </Link>
+      ) : (
+        <a href={txLink(tab.closeTx || tab.openTx)} target="_blank" rel="noreferrer">
+          {inside}
+          <ArrowUpRight size={20} aria-hidden />
+        </a>
+      )}
+    </li>
   );
 }
 

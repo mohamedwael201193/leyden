@@ -110,7 +110,7 @@ function NoTab({ onOpen }: { onOpen: (t: MyTab) => void }) {
           You sign for each thing you buy. Without the shop&rsquo;s own receipt for it, your signature is worth nothing.
         </Note>
         <Note icon={Coins} name="What it costs:">
-          1% of each thing you buy, and at least 2 sats, a tenth of a cent.
+          1% of each thing you buy, and at least 2 sats, a tenth of a cent. For a line of 20 sats that is a tenth of its price. From 200 sats on it is 1%.
         </Note>
       </section>
     </div>
