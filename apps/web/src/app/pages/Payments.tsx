@@ -1,9 +1,12 @@
 import { type Lock, checkReceipt } from '@leyden/pay';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ArrowUpRight, Check, Hourglass, Landmark, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
+import { Pins } from '../../figures/Pins';
 import { txLink } from '../../lib/config';
 import { jar } from '../../lib/jar';
 import { ago, clock, day, dollars, sats, short } from '../../lib/format';
@@ -14,6 +17,9 @@ import { Address, Hex, Note } from '../parts/Note';
 import { useNow } from '../parts/Ring';
 import { Sales } from '../parts/Sales';
 import { useWallet } from '../wallet';
+
+/** The visitor's own browser does this, and the pins show how each digit falls into place. */
+const hashOf = (hex: string) => (/^[0-9a-f]{64}$/i.test(hex) ? bytesToHex(sha256(hexToBytes(hex))) : '0'.repeat(64));
 
 const WORD: Record<Lock['state'], [string, string]> = { waiting: ['Waiting', 'is-wait'], accepted: ['Being paid', 'is-wait'], paid: ['Paid', 'is-ok'], returned: ['Came back', 'is-back'], owed: ['Waits for you', 'is-wait'] };
 
@@ -197,6 +203,7 @@ export function ReceiptPage() {
                 {fits.data ? <Check size={24} strokeWidth={3} aria-hidden /> : <X size={24} strokeWidth={3} aria-hidden />}
                 {fits.data ? 'Your browser hashed the secret, and it fits this invoice.' : 'This secret does not fit the invoice.'}
               </p>
+              <Pins lock={hash} tried={hashOf(secret)} />
               <dl className={`fit ${fits.data ? 'is-ok' : ''}`}>
                 <div>
                   <dt>Secret from the shop</dt>
