@@ -22,3 +22,11 @@ export async function quantumKey(checker: string, seed: Uint8Array): Promise<Qua
   const name = sha256(publicKey);
   return { name, signer: quantumArg(checker, name), sign: (digest) => concatBytes(publicKey, ml_dsa65.sign(digest, secretKey)) };
 }
+
+const KEY_BYTES = 1_952;
+/** Checks a signature the way the contract does: the public key in front has to be the one with this name. */
+export async function checkQuantum(name: Uint8Array, digest: Uint8Array, signed: Uint8Array): Promise<boolean> {
+  const { ml_dsa65 } = await import("@noble/post-quantum/ml-dsa.js");
+  const publicKey = signed.slice(0, KEY_BYTES);
+  return signed.length === KEY_BYTES + 3_309 && sha256(publicKey).every((b, i) => b === name[i]) && ml_dsa65.verify(signed.slice(KEY_BYTES), digest, publicKey);
+}

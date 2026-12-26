@@ -102,22 +102,32 @@ const inOrder = (entries: xdr.ScMapEntry[]): xdr.ScVal => {
   return xdr.ScVal.scvMap(entries.sort((a, b) => (name(a) < name(b) ? -1 : 1)));
 };
 
+const theirs = ({ credentials: c }: xdr.SorobanAuthorizationEntry): xdr.SorobanAddressCredentials | null =>
+  c.type === "sorobanCredentialsAddress" ? c.address : c.type === "sorobanCredentialsAddressV2" ? c.addressV2 : null;
+const under = (i: xdr.SorobanAuthorizedInvocation, rule: number): xdr.ScVal => xdr.ScVal.scvVec(Array.from({ length: callsIn(i) }, () => xdr.ScVal.scvU32(rule)));
+
 /**
- * Signs a permission for an OpenZeppelin smart account (stellar-accounts 0.8.0). The digest covers the account and the
- * rule, so the signature is worth nothing anywhere else.
+ * The 32 bytes that every key of an OpenZeppelin smart account (stellar-accounts 0.8.0) signs for a permission. They cover the
+ * account and the rule, so the signature is worth nothing anywhere else.
  */
+export function permissionDigest(entry: xdr.SorobanAuthorizationEntry, rule: number, networkPassphrase: string, expiration = theirs(entry)?.signatureExpirationLedger ?? 0): Uint8Array {
+  const account = theirs(entry)?.address;
+  if (!account) throw new Error("This permission is not for a contract account.");
+  const payload = hash(buildAuthorizationEntryPreimage(entry, expiration, networkPassphrase).toXdr());
+  return hash(struct({ account: xdr.ScVal.scvAddress(account), context_rule_ids: under(entry.rootInvocation, rule), signature_payload: bytes(payload) }).toXdr());
+}
+
+/** Signs a permission for such an account, with all the keys that its rule asks for. */
 export async function signPermission(entry: string, who: AccountSigner, networkPassphrase: string, expiration: number): Promise<string> {
   const asked = xdr.SorobanAuthorizationEntry.fromXdr(entry, "base64");
   const c = asked.credentials;
-  const old = c.type === "sorobanCredentialsAddress" ? c.address : c.type === "sorobanCredentialsAddressV2" ? c.addressV2 : null;
+  const old = theirs(asked);
   if (!old || Address.fromScAddress(old.address).toString() !== who.account) throw new Error("This permission is for another account.");
-  const rules = xdr.ScVal.scvVec(Array.from({ length: callsIn(asked.rootInvocation) }, () => xdr.ScVal.scvU32(who.rule)));
-  const payload = hash(buildAuthorizationEntryPreimage(asked, expiration, networkPassphrase).toXdr());
-  const digest = hash(struct({ account: address(who.account), context_rule_ids: rules, signature_payload: bytes(payload) }).toXdr());
+  const digest = permissionDigest(asked, who.rule, networkPassphrase, expiration);
   const signers: xdr.ScMapEntry[] = [];
   // One after the other: the first one may be a finger on a sensor, and nothing else should happen before that.
   for (const k of [who, ...(who.also ?? [])]) signers.push(new xdr.ScMapEntry({ key: k.signer, val: bytes(await k.sign(digest)) }));
-  const signature = struct({ context_rule_ids: rules, signers: inOrder(signers) });
+  const signature = struct({ context_rule_ids: under(asked.rootInvocation, who.rule), signers: inOrder(signers) });
   const signed = new xdr.SorobanAddressCredentials({ address: old.address, nonce: old.nonce, signatureExpirationLedger: expiration, signature });
   const credentials = c.type === "sorobanCredentialsAddress" ? xdr.SorobanCredentials.sorobanCredentialsAddress(signed) : xdr.SorobanCredentials.sorobanCredentialsAddressV2(signed);
   return new xdr.SorobanAuthorizationEntry({ credentials, rootInvocation: asked.rootInvocation }).toXdr("base64");

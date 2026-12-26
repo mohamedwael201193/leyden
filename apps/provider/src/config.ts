@@ -128,6 +128,8 @@ export function readConfig(env: Record<string, string | undefined>) {
   check(e.MAX_OPEN_STROOPS >= e.MAX_STROOPS, "MAX_OPEN_STROOPS must be at least MAX_STROOPS");
   check(stellar === "testnet" || (e.PUBLIC_URL ?? "").startsWith("https://"), "PUBLIC_URL must be the https address that wallets can reach");
   check(e.TAB_MIN_STROOPS > 0 && e.TAB_MIN_STROOPS <= e.TAB_MAX_STROOPS, "TAB_MIN_STROOPS must be above zero and below TAB_MAX_STROOPS");
+  // After a tab is closed, the contract keeps a payment that is still on its way for two days.
+  check(e.TAB_CONTRACT === undefined || paymentRoom < 172_800, "LN_MAX_BLOCKS is too long for tabs, which keep a payment for two days");
   check(BigInt(e.BOND_STROOPS) >= LEAST_BOND + BigInt(e.MAX_STROOPS) / 10n, "BOND_STROOPS must be at least a tenth of MAX_STROOPS and one dollar more");
   const ecash = e.LIGHTNING_WALLET === "ecash" ? (e.ECASH_MINT_URL ?? null) : null;
   check(e.LIGHTNING_WALLET === "node" || ecash !== null, "LIGHTNING_WALLET=ecash needs ECASH_MINT_URL");

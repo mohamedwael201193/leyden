@@ -25,6 +25,10 @@ test("a signature is good for its own words and for nothing else", () => {
   expect(checkVoucher(mine, good)).toBe(true);
   for (const change of [{ spent: "6" }, { count: 7 }, { more: "8" }, { hash: "01".repeat(32) }, { signature: "00".repeat(64) }]) expect(checkVoucher(mine, { ...good, ...change })).toBe(false);
   for (const change of [{ networkPassphrase: Networks.PUBLIC }, { contract: `C${"A".repeat(55)}` }, { id: place.id }]) expect(checkVoucher({ ...mine, ...change }, good)).toBe(false);
+  // The ledger takes no key and no signature with an unusual point in it, and neither do we.
+  const zero = `01${"00".repeat(31)}`;
+  expect(checkVoucher({ ...mine, id: zero }, good)).toBe(false);
+  expect(checkVoucher(mine, { ...good, signature: zero + good.signature.slice(64) })).toBe(false);
   expect(checkLook(mine, 9, sign(lookWords(mine, 9)))).toBe(true);
   expect(checkLook(mine, 10, sign(lookWords(mine, 9)))).toBe(false);
   expect(newTabSecret()).not.toBe(secret);

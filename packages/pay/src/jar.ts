@@ -132,9 +132,12 @@ export class Jar extends Caller {
     return readAllowance(raw, now);
   }
 
-  /** The dollar that this contract was made for. It can never change. */
+  /** The dollar that this contract was made for, and the contract that it asks for the price of bitcoin. They can never change. */
+  async setup(): Promise<{ token: string; oracle: string }> {
+    return (await this.ask("setup")) as { token: string; oracle: string };
+  }
   async token(): Promise<string> {
-    return ((await this.ask("setup")) as { token: string }).token;
+    return (await this.setup()).token;
   }
 
   /**

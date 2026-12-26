@@ -1,4 +1,4 @@
-import { decodeInvoice, errorsIn, Jar, toHex } from '@leyden/pay';
+import { checkQuantum, checkVoucher, decodeInvoice, errorsIn, Jar, permissionDigest, PriceGuard, toHex, wrongSignatureIn } from '@leyden/pay';
 import { sha256 as digest } from '@noble/hashes/sha2.js';
 import { Asset, Networks, rpc, scValToNative, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { z } from 'zod';
@@ -27,7 +27,11 @@ export const Evidence = z.object({
     }),
   ),
   /** Calls that were sent although they could not work, and the number of the error with which the contract refused them. */
-  thefts: z.array(z.object({ what: z.string(), call: z.string(), error: z.number().int(), tx: HASH })),
+  thefts: z.array(z.object({ what: z.string(), at: z.enum(['the jar', 'the tab']), call: z.string(), error: z.union([z.number().int(), z.literal('signature')]), tx: HASH })),
+  /** Many Lightning payments that were settled in one transaction: hash, secret, and where the receiver's service answers. */
+  tab: z.object({ open: HASH, close: HASH, payer: z.string(), count: z.number().int(), sats: z.number().int(), receipts: z.array(z.tuple([HASH, HASH, z.url()])) }),
+  /** A call that an account has allowed with two signatures, the second one quantum-safe. */
+  twoKeys: z.object({ what: z.string(), account: z.string(), tx: HASH }),
 });
 export type Evidence = z.infer<typeof Evidence>;
 
@@ -62,7 +66,8 @@ const short = (text: string): string => `${text.slice(0, 8)}…`;
 export async function* checkEvidence(raw: unknown, ask: Ask): AsyncGenerator<Part> {
   const evidence = Evidence.parse(raw);
   const usdc = new Asset('USDC', evidence.usdc);
-  const JAR = evidence.contracts[0]!.address;
+  const place = (name: string): string => evidence.contracts.find((c) => c.name === name)?.address ?? '';
+  const JAR = place('the jar');
   const jar = new Jar({ rpcUrl: evidence.rpc, networkPassphrase: Networks.TESTNET, contract: JAR, token: usdc.contractId(Networks.TESTNET) });
   const get = async (url: string): Promise<Response> => {
     const answer = await ask(url);
@@ -70,25 +75,35 @@ export async function* checkEvidence(raw: unknown, ask: Ask): AsyncGenerator<Par
     return answer;
   };
 
-  /** Which rules of a contract account gave their permission. Rule 0 is the owner's. */
-  const rulesOf = async (tx: string): Promise<string[]> => {
+  /** What was sent, and every permission in it. */
+  const envelopeOf = async (tx: string): Promise<{ bytes: number; auth: xdr.SorobanAuthorizationEntry[] }> => {
     const { envelope_xdr } = z.object({ envelope_xdr: z.string() }).parse(await (await get(`${evidence.horizon}/transactions/${tx}`)).json());
     const sent = TransactionBuilder.fromXdr(envelope_xdr, Networks.TESTNET);
     const inner = 'innerTransaction' in sent ? sent.innerTransaction : sent;
-    const auth = inner.operations.flatMap((o) => (o.type === 'invokeHostFunction' ? (o.auth ?? []) : []));
-    return auth.flatMap(({ credentials: c }) => {
-      const signature = c.type === 'sorobanCredentialsAddress' ? c.address.signature : c.type === 'sorobanCredentialsAddressV2' ? c.addressV2.signature : null;
-      const said = signature?.type === 'scvMap' ? (scValToNative(signature) as { context_rule_ids?: number[] }) : {};
-      return [...new Set((said.context_rule_ids ?? []).map(String))];
-    });
+    return { bytes: Math.floor((envelope_xdr.length * 3) / 4) - (envelope_xdr.match(/=*$/)?.[0].length ?? 0), auth: inner.operations.flatMap((o) => (o.type === 'invokeHostFunction' ? (o.auth ?? []) : [])) };
   };
+  /** How an account has signed: under which rules, and with which keys. */
+  const signedBy = ({ credentials: c }: xdr.SorobanAuthorizationEntry): { rules: number[]; signers: { checker: string; key: Uint8Array; signature: Uint8Array }[] } => {
+    const s = c.type === 'sorobanCredentialsAddress' ? c.address.signature : c.type === 'sorobanCredentialsAddressV2' ? c.addressV2.signature : null;
+    const field = (name: string) => (s?.type === 'scvMap' ? (s.map ?? []) : []).find((e) => scValToNative(e.key) === name)?.val;
+    const signers = field('signers');
+    return {
+      rules: (field('context_rule_ids') ? scValToNative(field('context_rule_ids')!) : []) as number[],
+      signers: (signers?.type === 'scvMap' ? (signers.map ?? []) : []).map((e) => {
+        const [, checker, key] = scValToNative(e.key) as [string, string, Uint8Array];
+        return { checker, key, signature: scValToNative(e.val) as Uint8Array };
+      }),
+    };
+  };
+  /** Which rules of a contract account gave their permission. Rule 0 is the owner's. */
+  const rulesOf = async (tx: string): Promise<string[]> => [...new Set((await envelopeOf(tx)).auth.flatMap((a) => signedBy(a).rules.map(String)))];
 
   /** One call to the jar as the ledger recorded it. */
   const readCall = async (tx: string) => {
     const op = Operations.parse(await (await get(`${evidence.horizon}/transactions/${tx}/operations`)).json())._embedded.records[0];
     if (!op) throw new Error(`the ledger has no operation in ${short(tx)}`);
     const [contract, name, ...args] = op.parameters.map((p) => scValToNative(xdr.ScVal.fromXdr(p.value, 'base64')) as unknown);
-    return { ok: op.transaction_successful, at: Date.parse(op.created_at) / 1000, contract, name, args, moved: op.asset_balance_changes?.[0] };
+    return { ok: op.transaction_successful, at: Date.parse(op.created_at) / 1000, contract, name, args, moved: op.asset_balance_changes?.[0], moves: op.asset_balance_changes ?? [] };
   };
 
   const part = async (title: string, tx: string | undefined, job: (check: (good: boolean, text: string) => void, skip: (text: string) => void) => Promise<void>): Promise<Part> => {
@@ -113,6 +128,15 @@ export async function* checkEvidence(raw: unknown, ask: Ask): AsyncGenerator<Par
       if (file?.ok) check(sha256(new Uint8Array(await file.arrayBuffer())) === onChain, 'that is, byte for byte, the file that GitHub built from this source');
       else skip(`the file of ${c.name} that GitHub built from this source cannot be read from here`);
     }
+  });
+
+  yield await part('The price of bitcoin, from three oracles that do not know each other', undefined, async (check) => {
+    const guard = place('the price guard');
+    check((await jar.setup()).oracle === guard, 'the jar asks the price guard, and this can never change');
+    const seen = await new PriceGuard({ rpcUrl: evidence.rpc, networkPassphrase: Networks.TESTNET, contract: guard, token: '' }).read();
+    const usd = (n: number | null): string => (n === null ? 'nothing fresh' : `$${Math.round(n).toLocaleString('en-US')}`);
+    check(seen.feeds.length === 3, `right now ${seen.feeds.map((f) => `${f.name} says ${usd(f.usd)}`).join(', ')}`);
+    check(seen.usd !== null && seen.feeds.some((f) => f.usd === seen.usd), `the contract takes ${usd(seen.usd)}, and only because a second one says nearly the same`);
   });
 
   for (const p of evidence.payments) {
@@ -172,14 +196,57 @@ export async function* checkEvidence(raw: unknown, ask: Ask): AsyncGenerator<Par
     });
   }
 
+  const { tab } = evidence;
+  yield await part(`${String(tab.count)} Lightning payments from one tab, and two transactions`, tab.close, async (check) => {
+    const TAB = place('the tab');
+    const [open, close, ...sizes] = await Promise.all([readCall(tab.open), readCall(tab.close), envelopeOf(tab.open), envelopeOf(tab.close)]);
+    const [payer, provider, key, amount] = open.args as [string, string, Uint8Array, bigint];
+    const dollars = (n: bigint): string => `$${(Number(n) / 1e7).toFixed(4)}`;
+    const amountOf = (n: bigint): string => (Number(n) / 1e7).toFixed(7);
+    check(open.ok && open.contract === TAB && open.name === 'open' && payer === tab.payer && open.moved?.asset_issuer === evidence.usdc && open.moved.to === TAB && open.moved.amount === amountOf(amount), `open ${short(tab.open)} put ${dollars(amount)} on a tab`);
+    const [id, v] = close.args as [Uint8Array, { spent: bigint; count: number; more: bigint; hash: Uint8Array; signature: Uint8Array }];
+    const voucher = { spent: String(v.spent), count: v.count, more: String(v.more), hash: hex(v.hash), signature: hex(v.signature) };
+    check(hex(id) === hex(key) && checkVoucher({ networkPassphrase: Networks.TESTNET, contract: TAB, id: hex(key) }, voucher), `the payer's key has signed: ${String(v.count)} purchases for ${dollars(v.spent)} together`);
+    const went = (to: string, n: bigint): boolean => close.moves.some((m) => m.asset_issuer === evidence.usdc && m.from === TAB && m.to === to && m.amount === amountOf(n));
+    check(close.ok && close.contract === TAB && close.name === 'close' && v.count === tab.count && went(provider, v.spent) && went(payer, amount - v.spent), `close ${short(tab.close)} paid the provider ${dollars(v.spent)} and sent ${dollars(amount - v.spent)} back`);
+    const bytes = sizes.reduce((n, s) => n + s.bytes, 0);
+    check(true, `both transactions together have ${String(bytes)} bytes, ${String(Math.round(bytes / tab.count))} for each purchase`);
+    const hashes = new Set(tab.receipts.map(([h]) => h));
+    check(hashes.size === tab.count && tab.receipts.every(([h, s]) => sha256(fromHex(s)) === h), `all ${String(hashes.size)} receipts are different, and every secret has the SHA-256 of its bill`);
+    // Nobody can prepare the answers for the ones that are picked here.
+    const rest = [...tab.receipts];
+    const picked = Array.from({ length: Math.min(3, rest.length) }, () => rest.splice(Math.floor(Math.random() * rest.length), 1)[0]!);
+    const answers = await Promise.all(
+      picked.map(async ([h, , url]) => {
+        const said = Settled.parse(await (await get(url)).json());
+        return said.settled === true && decodeInvoice(said.pr ?? '').hash === h;
+      }),
+    );
+    check(answers.length > 0 && answers.every(Boolean), `three of them, picked by chance just now: ${new URL(picked[0]![2]).host} says that they were paid`);
+  });
+
+  const { twoKeys } = evidence;
+  yield await part(twoKeys.what, twoKeys.tx, async (check) => {
+    const [call, { auth }] = await Promise.all([readCall(twoKeys.tx), envelopeOf(twoKeys.tx)]);
+    check(call.ok && call.args[0] === twoKeys.account, `${String(call.name)} ${short(twoKeys.tx)} was allowed by the account ${short(twoKeys.account)}`);
+    const entry = auth[0];
+    if (!entry) throw new Error('there is no permission in this transaction');
+    const { signers, rules } = signedBy(entry);
+    const second = signers.find((s) => s.checker === place('the second key'));
+    check(signers.length === 2 && second !== undefined, 'two different keys have signed for it');
+    const good = second !== undefined && (await checkQuantum(second.key, permissionDigest(entry, rules[0] ?? 0, Networks.TESTNET), second.signature));
+    check(good, `the second signature is ML-DSA-65, ${String(second?.signature.length ?? 0)} bytes with its key, and this ${'window' in globalThis ? 'browser' : 'program'} has checked it, too`);
+  });
+
   for (const t of evidence.thefts) {
     yield await part(`A theft that was sent for real: ${t.what.charAt(0).toLowerCase()}${t.what.slice(1)}`, t.tx, async (check, skip) => {
       const [{ ok, contract, name }, seen] = await Promise.all([readCall(t.tx), jar.server.getTransaction(t.tx)]);
-      check(!ok && contract === JAR && name === t.call, `${String(name)} ${short(t.tx)} is on the ledger, failed, and moved nothing`);
+      check(!ok && contract === place(t.at) && name === t.call, `${String(name)} ${short(t.tx)} is on the ledger, failed, and moved nothing`);
       // The public server keeps reasons for about a week.
-      const errors = seen.status === rpc.Api.GetTransactionStatus.NOT_FOUND ? [] : errorsIn(seen.diagnosticEventsXdr ?? []);
-      if (errors.length === 0) skip('the public server no longer keeps the reason of this one');
-      else check(errors.includes(t.error), `the contract's own reason: error ${String(t.error)}`);
+      const log = seen.status === rpc.Api.GetTransactionStatus.NOT_FOUND ? [] : (seen.diagnosticEventsXdr ?? []);
+      if (log.length === 0) skip('the public server no longer keeps the reason of this one');
+      else if (t.error === 'signature') check(wrongSignatureIn(log), "the network's own reason: the signature is wrong");
+      else check(errorsIn(log).includes(t.error), `the contract's own reason: error ${String(t.error)}`);
     });
   }
 }

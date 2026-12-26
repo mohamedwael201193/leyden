@@ -8,6 +8,7 @@ export * from "./jar.ts";
 export * from "./l402.ts";
 export * from "./ledger.ts";
 export * from "./market.ts";
+export * from "./price.ts";
 export * from "./quantum.ts";
 export * from "./quote.ts";
 export * from "./receipt.ts";

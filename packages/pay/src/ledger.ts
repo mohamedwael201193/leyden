@@ -108,6 +108,10 @@ export function errorsIn(events: readonly xdr.DiagnosticEvent[]): number[] {
   );
 }
 
+/** Whether the network has refused a signature in this log. It ends a call before our contracts can say anything. */
+export const wrongSignatureIn = (events: readonly xdr.DiagnosticEvent[]): boolean =>
+  events.some(({ event: { body } }) => body.v0.topics.some((t) => t.type === "scvError" && t.error.type === "sceCrypto"));
+
 /** `log` has the errors from inside the call. An account that refuses a permission says why only there. */
 export function readContractError(text: string, log: readonly number[] = []): LedgerError {
   const refused = text.startsWith("HostError: Error(Auth,") ? log.find((n) => n >= FROM_ALLOWANCE && n in CONTRACT_ERRORS) : undefined;

@@ -46,9 +46,15 @@ export const voucherWords = (p: TabPlace, v: Omit<Voucher, "signature">): Uint8A
   concatBytes(utf8ToBytes(VOUCHER), place(p), number(BigInt(v.spent), 16), number(BigInt(v.count), 4), number(BigInt(v.more), 16), hexToBytes(v.hash));
 export const lookWords = (p: TabPlace, at: number): Uint8Array => concatBytes(utf8ToBytes(LOOK), place(p), number(BigInt(at), 8));
 
+/** An ordinary point of the curve. Every key and every signature that a wallet makes has only such points. */
+const ordinary = (point: string): boolean => {
+  const p = ed25519.Point.fromHex(point, false);
+  return !p.is0() && p.isTorsionFree();
+};
+/** As strict as the ledger, which takes no others: what we call good here has to be good there. */
 const signedBy = (id: string, words: Uint8Array, signature: string): boolean => {
   try {
-    return ed25519.verify(hexToBytes(signature), words, hexToBytes(id), { zip215: false });
+    return ordinary(id) && ordinary(signature.slice(0, 64)) && ed25519.verify(hexToBytes(signature), words, hexToBytes(id), { zip215: false });
   } catch {
     return false;
   }
