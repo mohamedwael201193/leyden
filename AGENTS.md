@@ -5,7 +5,7 @@ Leyden pays any Lightning invoice or address with USDC on Stellar, and turns Lig
 ## Check it without trusting us
 
 ```bash
-node scripts/judge.mjs   # 3 min: installs, runs every test, checks the evidence, makes two payments, prints one table
+node scripts/judge.mjs   # 4 min: installs, runs every test, checks the evidence, makes three payments, prints one table
 ```
 
 In a clean box: `docker build -f sandbox/Dockerfile -t leyden . && docker run --rm leyden`. Without a network: `docker run --rm --network none leyden --offline`. Or one step at a time:
@@ -43,6 +43,7 @@ cd contracts/allowance && cargo test      # the contract that limits a key
 | What does the app check before it signs? | `packages/pay/src/quote.ts`, `receive.ts`, `address.ts`, `bolt11.ts` |
 | What happens when the provider crashes half way? | `apps/provider/src/engine.ts` (paying), `inbound.ts` (receiving) |
 | How is an incoming payment held? | `lightning/src/main.rs` |
+| How do we pay a small invoice for a visitor? | `apps/provider/src/house.ts`, `apps/web/src/app/pages/Real.tsx` |
 | Which screens exist? | `apps/web/src/app/pages` |
 
 ## Rules for changes
