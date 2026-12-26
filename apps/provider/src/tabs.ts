@@ -104,7 +104,7 @@ export class Tabs {
 
   /** Continues every payment that an earlier run left open. With an age, only those that began so long ago. */
   async resume(olderThanMs = 0): Promise<number> {
-    const rows = await this.#p.db.all("SELECT body FROM provider_purchases WHERE state = 'pending'");
+    const rows = await this.#p.db.all("SELECT p.body AS body FROM provider_purchases p JOIN provider_tabs t ON t.id = p.tab WHERE p.state = 'pending' AND t.contract = $1", [this.offer.contract]);
     const old = rows.map((r) => JSON.parse(String(r.body)) as PurchaseRow).filter((p) => p.startedMs <= this.#p.clock.now() - olderThanMs);
     for (const p of old) this.#start(p.hash);
     return old.length;

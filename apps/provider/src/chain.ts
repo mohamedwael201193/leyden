@@ -89,12 +89,11 @@ const LEDGER_SECONDS = 4;
 /** In ledgers. */
 const TWO_WEEKS = 14 * 17_280;
 
-export class Chain implements Ledger, ReceiveLedger, TabLedger {
+export class Chain implements Ledger, ReceiveLedger {
   readonly #config: ChainConfig;
   readonly #server: rpc.Server;
   readonly #jar: Jar;
   readonly #contract: Contract;
-  readonly #tabs: TabDesk | null;
   readonly #us: string;
   readonly #line = new Line();
 
@@ -102,7 +101,6 @@ export class Chain implements Ledger, ReceiveLedger, TabLedger {
     this.#config = config;
     this.#jar = new Jar({ ...config, networkPassphrase: config.passphrase });
     this.#server = this.#jar.server;
-    this.#tabs = config.tab === null ? null : new TabDesk({ ...config, networkPassphrase: config.passphrase, contract: config.tab });
     this.#contract = new Contract(config.contract);
     this.#us = config.key.publicKey();
   }
@@ -111,7 +109,8 @@ export class Chain implements Ledger, ReceiveLedger, TabLedger {
     const { passphrase } = await this.#server.getNetwork();
     if (passphrase !== this.#config.passphrase) throw new Error("STELLAR_RPC_URL belongs to another network");
     if ((await this.#jar.token()) !== this.#config.token) throw new Error("JAR_CONTRACT holds another token than TOKEN_CONTRACT");
-    if (this.#tabs && (await this.#tabs.token()) !== this.#config.token) throw new Error("TAB_CONTRACT holds another token than TOKEN_CONTRACT");
+    const { tab, token } = this.#config;
+    if (tab !== null && (await new TabDesk({ ...this.#config, networkPassphrase: passphrase, contract: tab }).token()) !== token) throw new Error("TAB_CONTRACT holds another token than TOKEN_CONTRACT");
   }
 
   /**
@@ -183,27 +182,18 @@ export class Chain implements Ledger, ReceiveLedger, TabLedger {
     return this.#line.add(call === "accept", () => this.#sign(operation, permission, remember));
   }
 
-  readTab(id: string): Promise<Tab | null> {
-    return this.#desk().read(id);
-  }
-
-  closeTab(id: string, voucher: Voucher | null, secret: string | null, remember: Remember): Promise<string> {
-    const permission = { contract: this.#config.tab ?? "", function: "close" };
-    return this.#line.add(false, () => this.#sign(this.#desk().closing(id, voucher, secret), permission, remember));
-  }
-
-  claimTab(id: string, secret: string, remember: Remember): Promise<string> {
-    return this.#line.add(false, () => this.#sign(this.#desk().claiming(id, secret), null, remember));
-  }
-
-  giveBackTab(id: string, remember: Remember): Promise<string> {
-    const permission = { contract: this.#config.tab ?? "", function: "give_back" };
-    return this.#line.add(false, () => this.#sign(this.#desk().givingBack(id), permission, remember));
-  }
-
-  #desk(): TabDesk {
-    if (!this.#tabs) throw new Error("this provider keeps no tabs");
-    return this.#tabs;
+  /** The tabs of one contract. All contracts share this account, and so the same line of transactions. */
+  tabs(contract: string): TabLedger {
+    const desk = new TabDesk({ ...this.#config, networkPassphrase: this.#config.passphrase, contract });
+    const send = (operation: ReturnType<Contract["call"]>, call: string | null, remember: Remember): Promise<string> =>
+      this.#line.add(false, () => this.#sign(operation, call === null ? null : { contract, function: call }, remember));
+    return {
+      readTab: (id) => desk.read(id),
+      now: () => this.now(),
+      closeTab: (id, voucher, secret, remember) => send(desk.closing(id, voucher, secret), "close", remember),
+      claimTab: (id, secret, remember) => send(desk.claiming(id, secret), null, remember),
+      giveBackTab: (id, remember) => send(desk.givingBack(id), "give_back", remember),
+    };
   }
 
   waiting(): number {

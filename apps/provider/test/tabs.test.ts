@@ -476,6 +476,20 @@ test("a purchase that was written down and never begun goes on after a minute", 
   await expect.poll(() => tabs.stateOf(late.hash)).toBe("paid");
 });
 
+test("a tab in an earlier contract is still closed in time, and the two do not touch each other", async () => {
+  const { id, wallet } = payer(DOLLAR, 2 * HOUR);
+  const { stroops } = await wallet.buy(shop().text, DOLLAR, PRICE);
+  // The provider moves to another contract. What it kept in the first one stays its business.
+  const later = await Tabs.open({ ...parts, config: { ...parts.config, tab: { ...parts.config.tab, contract: `C${"B".repeat(55)}` } } });
+  clock.jump(HOUR + 2000);
+  await later.tend();
+  expect(ledger.sent).toEqual([]);
+  await tabs.tend();
+  expect(ledger.sent[0]).toMatchObject({ call: "close", voucher: { more: stroops.toString() } });
+  expect((await tabs.look(id)).state).toBe("closed");
+  await later.stop();
+});
+
 test("a node or a ledger that is away only costs time", async () => {
   const { wallet, id } = payer();
   await wallet.buy(shop().text, DOLLAR, PRICE);

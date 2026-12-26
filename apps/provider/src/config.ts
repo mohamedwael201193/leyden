@@ -41,6 +41,8 @@ const Env = z.object({
   JAR_CONTRACT: contract,
   /** Keeps tabs for small purchases. Without it this provider offers none. */
   TAB_CONTRACT: contract.optional(),
+  /** Contracts that kept our tabs before. Nothing new is bought there, but what is open gets closed in time. */
+  TAB_EARLIER: z.string().regex(/^(C[A-Z2-7]{55}(,\s*|$))*$/).default(""),
   TAB_MIN_STROOPS: whole(5_000_000),
   TAB_MAX_STROOPS: whole(250_000_000),
   TOKEN_CONTRACT: contract.optional(),
@@ -193,7 +195,7 @@ export function readConfig(env: Record<string, string | undefined>) {
       acceptSeconds: e.ACCEPT_SECONDS,
       refundSeconds: e.REFUND_SECONDS,
     },
-    tab: e.TAB_CONTRACT === undefined ? null : { contract: e.TAB_CONTRACT, minStroops: e.TAB_MIN_STROOPS, maxStroops: e.TAB_MAX_STROOPS },
+    tab: e.TAB_CONTRACT === undefined ? null : { contract: e.TAB_CONTRACT, earlier: e.TAB_EARLIER.split(",").map((c) => c.trim()).filter((c) => c !== "" && c !== e.TAB_CONTRACT), minStroops: e.TAB_MIN_STROOPS, maxStroops: e.TAB_MAX_STROOPS },
     house: e.HOUSE_SECRET === undefined ? null : { key: Keypair.fromSecret(e.HOUSE_SECRET), maxSats: e.HOUSE_MAX_SATS, perDay: e.HOUSE_PER_DAY, acceptSeconds: e.ACCEPT_SECONDS },
     shop: { mintUrl: e.SHOP_MINT_URL, address: e.LIGHTNING === "mutinynet" ? e.SHOP_ADDRESS : null, nodeUrl: e.SHOP_LN_URL, nodeToken: e.SHOP_LN_TOKEN, note: e.SHOP_NOTE },
     demo: stellar === "testnet" && ecash === null && e.SHOP_LN_URL === undefined && e.DEMO_MAX_STROOPS > 0 ? { maxStroops: e.DEMO_MAX_STROOPS, maxPerHour: 30 } : null,
