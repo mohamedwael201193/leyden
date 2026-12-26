@@ -229,7 +229,16 @@ States: `quoted`, `locked`, `accepted`, `shop_paid`, `claimed`, `returning`, `re
 
 `GET /api/payments?limit=20` returns the latest finished payments, newest first, without payer addresses.
 
-`POST /api/shop/invoice` with `{ "sats": 8262 }` or `{ "stroops": "40000000" }` asks an independent Lightning wallet for a new invoice for the demo shop. The answer is `{ "invoice": "lntbs...", "check": "https://.../v1/mint/quote/bolt11/...", "wallet": "cashu.mutinynet.com" }`. The site forwards `/shop-wallet/:id` straight to that wallet, so the shop's answer never passes through the provider.
+**From a tab.** All four take `tab`, the tab's public key in hex. A refusal always comes before anything is paid.
+
+- `POST /api/tab/price` with `{ "tab", "invoice" }` returns what this invoice costs: the market price, and 1% or two satoshis for the way, whichever is more.
+- `POST /api/tab/buy` with `{ "tab", "invoice", "voucher" }` saves the voucher, pays the invoice and answers with the shop's secret. Asking again with the same voucher gives the same answer.
+- `POST /api/tab/look` with `{ "tab", "at", "signature" }` returns the last voucher and its receipt. Only the tab's own key may look.
+- `POST /api/tab/close` with a last voucher that buys nothing closes the tab and answers with the transaction.
+
+`GET /api/richard/:line` belongs to the demo shop that sells single lines. It answers `402 Payment Required` with one Lightning invoice, written down the L402 way and the MPP way, and gives the line to whoever shows the invoice's secret.
+
+`POST /api/shop/invoice` with `{ "sats": 8262 }` or `{ "stroops": "40000000" }` asks an independent Lightning wallet for a new invoice for the demo shop. There are two of them, and one steps in when the other does not answer. The answer is `{ "invoice": "lntbs...", "check": "https://.../v1/mint/quote/bolt11/...", "wallet": "cashu.mutinynet.com" }`. The site forwards `/shop-wallet/:id` straight to that wallet, so the shop's answer never passes through the provider.
 
 `POST /api/receive` with `{ "hash": "<64 hex>", "stroops": "10000000", "payee": "G..." }` returns an offer: the hold invoice, its sats, the fee inside it, when it ends, how long the receiver has to claim, and the provider's node, contract and token. One account can have one open receipt.
 
