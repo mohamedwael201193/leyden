@@ -38,14 +38,16 @@ export function InTheJar() {
   const now = useNow(1000);
   const busy = useRef(new Set<string>());
   const [home, setHome] = useState<{ hash: string; amount: bigint } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<{ hash: string; text: string } | null>(null);
   const one = seen.data?.[0];
+  /** The trouble with one payment says nothing about the next one. */
+  const problem = trouble && trouble.hash === one?.mine.quote.hash ? trouble.text : null;
   const ready = !!one && now >= one.backAt + LAG;
   const send = async (l: Left) => {
     const { hash } = l.mine.quote;
     if (busy.current.has(hash) || !w.sender) return;
     busy.current.add(hash);
-    setProblem(null);
+    setTrouble(null);
     try {
       const { xdr } = await jar.refund(hash, l.mine.payer, w.sender);
       const refundTx = await jar.sendRefund(await w.sign(xdr));
@@ -58,7 +60,7 @@ export function InTheJar() {
         keep({ ...l.mine, over: true });
         setHome({ hash, amount: l.amount });
         void w.refresh();
-      } else setProblem(e instanceof Error ? e.message : 'That did not work. Please try again.');
+      } else setTrouble({ hash, text: e instanceof Error ? e.message : 'That did not work. Please try again.' });
     } finally {
       busy.current.delete(hash);
       void seen.refetch();
@@ -83,12 +85,10 @@ export function InTheJar() {
               <span>
                 <b className="num">{dollars(one.amount)} in the jar.</b>{' '}
                 {problem ??
-                  (one.promised
-                    ? 'A provider has promised to pay, and is on it.'
-                    : ready
-                      ? w.kind === 'own'
-                        ? 'Nobody promised in time, so you can take them back.'
-                        : 'Nobody promised in time. They are on their way home.'
+                  (ready
+                    ? `${one.promised ? 'The provider broke its promise' : 'Nobody promised in time'}${w.kind === 'own' ? ', so you can take them back.' : '. They are on their way home.'}`
+                    : one.promised
+                      ? 'A provider has promised to pay, and is on it.'
                       : `If nobody promises, they go home in ${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}.`)}
               </span>
             ) : (

@@ -208,8 +208,7 @@ export function usePay() {
         setPayment(p);
         if (p.state === 'accepted') setPhase('accepted');
         if (p.state === 'shop_paid') setPhase('claiming');
-        const [begun, reached] = [stepOf(p, 'locked')?.at, stepOf(p, 'shop_paid')?.at];
-        if (again && begun) setStarted(begun * 1000);
+        const reached = stepOf(p, 'shop_paid')?.at;
         if (reached) setShopAt((t) => t || (again ? reached * 1000 : Date.now()));
         const secret = stepOf(p, 'shop_paid')?.secret;
         if (p.state === 'claimed') {

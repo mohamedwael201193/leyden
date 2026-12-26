@@ -29,14 +29,22 @@ export type MyTab = {
 const KEY = 'leyden.tab';
 const DAY = 86_400;
 
-export const savedTab = (): MyTab | null => {
+const kept = (): MyTab | null => {
   try {
-    const tab = JSON.parse(localStorage.getItem(KEY) ?? 'null') as MyTab | null;
-    // This site knows one contract. A tab in an earlier one is over: its provider has moved on.
-    return tab?.contract === config.tab ? tab : null;
+    return JSON.parse(localStorage.getItem(KEY) ?? 'null') as MyTab | null;
   } catch {
     return null;
   }
+};
+/** The tab of this browser. This site buys only from the contract that it was built with. */
+export const savedTab = (): MyTab | null => {
+  const tab = kept();
+  return tab?.contract === config.tab ? tab : null;
+};
+/** A tab in an earlier version of the contract. Nothing more is bought from it, and its provider closes it in time. */
+export const earlierTab = (): MyTab | null => {
+  const tab = kept();
+  return tab && tab.contract !== config.tab && !tab.closeTx && tab.until > nowSeconds() ? tab : null;
 };
 export const keepTab = (t: MyTab | null) => (t ? localStorage.setItem(KEY, JSON.stringify(t)) : localStorage.removeItem(KEY));
 

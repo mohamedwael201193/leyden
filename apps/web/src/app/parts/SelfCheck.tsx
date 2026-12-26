@@ -13,7 +13,7 @@ const ICON = { ok: <Check size={18} strokeWidth={3} aria-label="holds" />, wrong
 const GROUPS = 4 + evidence.payments.length + evidence.thefts.length;
 
 /** How the list begins the name of every theft. The roll shows it as a sign instead. */
-const THEFT = 'A theft that was sent for real: ';
+const THEFT = 'A theft that was sent to the ledger: ';
 
 /** Everything that we claim about the ledger, looked up by the visitor's own browser. The same code runs in `pnpm verify`. */
 export function SelfCheck() {
@@ -91,7 +91,7 @@ export function SelfCheck() {
                 <dd className="num">{evidence.tab.count}</dd>
               </div>
               <div>
-                <dt>Thefts, sent for real</dt>
+                <dt>Thefts, sent to the ledger</dt>
                 <dd className="num">{evidence.thefts.length}</dd>
               </div>
               <div>

@@ -10,7 +10,7 @@ import { nowSeconds } from '../../lib/clock';
 import { txLink } from '../../lib/config';
 import { clock, day, dollars } from '../../lib/format';
 import { useStatus } from '../../lib/live';
-import { askLine, buyLine, desk, keepTab, openTab, passOf, savedTab, shopSize, walletOf, type Bought, type MyTab } from '../../lib/tab';
+import { askLine, buyLine, desk, earlierTab, keepTab, openTab, passOf, savedTab, shopSize, walletOf, type Bought, type MyTab } from '../../lib/tab';
 import { Borrowed } from '../parts/Borrowed';
 import { Chip, Note } from '../parts/Note';
 import { Printer } from '../parts/Printer';
@@ -46,6 +46,7 @@ export function TabPage() {
 function NoTab({ onOpen }: { onOpen: (t: MyTab) => void }) {
   const w = useWallet();
   const offer = useStatus().data?.tab;
+  const [before] = useState(earlierTab);
   const [amount, setAmount] = useState(AMOUNTS[0]!);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -81,6 +82,14 @@ function NoTab({ onOpen }: { onOpen: (t: MyTab) => void }) {
               {busy ? 'Waiting for the ledger' : offer ? `Put ${dollars(amount, 0)} on a tab` : 'Asking the provider'}
             </button>
             <Problem text={problem} />
+            {before && (
+              <Note icon={Hourglass} name={`Your tab of ${dollars(before.amount, 0)} from before is closing.`}>
+                It is in an earlier version of the contract. The provider closes it by {clock(before.until)}, and what is left comes back by itself.{' '}
+                <a className="link" href={txLink(before.openTx)} target="_blank" rel="noreferrer">
+                  See it on Stellar
+                </a>
+              </Note>
+            )}
             <Note icon={Undo2} name="What you do not spend comes back.">
               Close the tab whenever you like. If the provider is gone, a contract gives everything back an hour after you ask.
             </Note>

@@ -47,7 +47,7 @@ const oneLetter = (bill: string) => {
   return bill.slice(0, at) + (bill[at] === 'q' ? 'p' : 'q') + bill.slice(at + 1);
 };
 
-type Try = { title: string; text: string; /** The same theft, sent for real once. */ sent?: string; /** This one is no theft, and has to be allowed. */ honest?: boolean; run: () => Promise<{ stopped: boolean; answer: string }> };
+type Try = { title: string; text: string; /** The same theft, sent to the ledger once. */ sent?: string; /** This one is no theft, and has to be allowed. */ honest?: boolean; run: () => Promise<{ stopped: boolean; answer: string }> };
 
 /** The same thefts, sent once although they could not work (`pnpm demo:attacks`). The ledger keeps them, and `pnpm verify` checks them. */
 const sentFor = (call: string, error: number) => evidence.thefts.find((x) => x.at === 'the jar' && x.call === call && x.error === error)?.tx;
@@ -186,7 +186,7 @@ function Cheat({ title, text, sent, honest = false, run }: Try) {
         </button>
         {sent && (
           <a className="chip chip--link" href={txLink(sent)} target="_blank" rel="noreferrer">
-            Sent for real, and failed <ArrowUpRight size={16} aria-hidden />
+            Sent to the ledger, and refused <ArrowUpRight size={16} aria-hidden />
           </a>
         )}
       </div>

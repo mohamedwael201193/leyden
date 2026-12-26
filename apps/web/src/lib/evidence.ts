@@ -239,7 +239,7 @@ export async function* checkEvidence(raw: unknown, ask: Ask): AsyncGenerator<Par
   });
 
   for (const t of evidence.thefts) {
-    yield await part(`A theft that was sent for real: ${t.what.charAt(0).toLowerCase()}${t.what.slice(1)}`, t.tx, async (check, skip) => {
+    yield await part(`A theft that was sent to the ledger: ${t.what.charAt(0).toLowerCase()}${t.what.slice(1)}`, t.tx, async (check, skip) => {
       const [{ ok, contract, name }, seen] = await Promise.all([readCall(t.tx), jar.server.getTransaction(t.tx)]);
       check(!ok && contract === place(t.at) && name === t.call, `${String(name)} ${short(t.tx)} is on the ledger, failed, and moved nothing`);
       // The public server keeps reasons for about a week.

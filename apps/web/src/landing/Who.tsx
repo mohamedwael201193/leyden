@@ -18,7 +18,7 @@ export function Who() {
     <section className="who" id="who" aria-labelledby="who-title">
       <div className="wrap">
         <Reveal>
-          <h2 id="who-title">Four people who need this</h2>
+          <h2 id="who-title">Who it is made for</h2>
         </Reveal>
         <ul className="who__people">
           {PEOPLE.map(({ piece, name, text, to, act }) => (

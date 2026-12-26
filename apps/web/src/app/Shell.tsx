@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowDownToLine, History, KeyRound, Radio, ScanLine, ShieldCheck, Store, Tally5 } from 'lucide-react';
+import { ArrowDownToLine, History, KeyRound, Radio, ScanLine, ShieldCheck, ShieldPlus, Store, Tally5 } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
@@ -12,15 +12,16 @@ import './parts.css';
 import { Purse } from './parts/Account';
 import { InTheJar } from './parts/InTheJar';
 
-type Place = { to: string; label: string; /** For the narrow bar of a phone. */ short?: string; title: string; icon: typeof ScanLine; end: boolean };
+type Place = { to: string; label: string; /** For the narrow bar of a phone. */ short?: string; title: string; icon: typeof ScanLine; end: boolean; /** The bar of a phone has room for six. The others stand below the page there. */ below?: boolean };
 const PLACES: Place[] = [
   { to: '/app', label: 'Pay', title: 'Pay a code', icon: ScanLine, end: true },
   { to: '/app/tab', label: 'Tab', title: 'Buy by the cent', icon: Tally5, end: false },
   { to: '/app/receive', label: 'Receive', title: 'Receive dollars', icon: ArrowDownToLine, end: false },
   { to: '/app/payments', label: 'Payments', short: 'Paid', title: 'Payments', icon: History, end: false },
   { to: '/app/shop', label: 'Shop', title: 'Your till', icon: Store, end: false },
-  { to: '/app/allowance', label: 'Allowance', title: 'Give an allowance', icon: KeyRound, end: false },
-  { to: '/app/provider', label: 'Provider', title: 'Provider, live', icon: Radio, end: false },
+  { to: '/app/allowance', label: 'Allowance', title: 'Give an allowance', icon: KeyRound, end: false, below: true },
+  { to: '/app/keys', label: 'Two keys', title: 'Two keys, one touch', icon: ShieldPlus, end: false, below: true },
+  { to: '/app/provider', label: 'Provider', title: 'Provider, live', icon: Radio, end: false, below: true },
   { to: '/app/proof', label: 'Proof', title: 'Check it yourself', icon: ShieldCheck, end: false },
 ];
 
@@ -87,9 +88,16 @@ export function Shell() {
       <main id="work" className="work">
         <InTheJar />
         <Outlet />
+        <nav className="also" aria-label="More of the app">
+          {PLACES.filter((p) => p.below && p !== here).map(({ to, label, icon: Icon }) => (
+            <Link key={to} to={to}>
+              <Icon size={19} aria-hidden /> {label}
+            </Link>
+          ))}
+        </nav>
       </main>
       <nav className="bottom" aria-label="App">
-        {PLACES.filter((p) => p.to !== '/app/provider' && p.to !== '/app/allowance').map(({ to, label, short, icon: Icon, end }) => (
+        {PLACES.filter((p) => !p.below).map(({ to, label, short, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end}>
             <Icon size={22} aria-hidden />
             <span>{short ?? label}</span>

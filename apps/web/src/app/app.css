@@ -1798,3 +1798,30 @@ span.purse.is-small {
 .receipt__proof .pins {
   margin: 16px 0 4px;
 }
+
+/* What the bar of a phone has no room for */
+.also {
+  display: none;
+}
+@media (max-width: 960px) {
+  .also {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    margin-top: 34px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-strong);
+  }
+  .also a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-weight: 600;
+  }
+}
+@media (min-width: 961px) and (max-height: 700px) {
+  .side nav a {
+    height: 40px;
+  }
+}
