@@ -252,7 +252,6 @@
 }
 .route__facts dt {
   font-size: 17px;
-  color: var(--grey);
 }
 .route__facts dd {
   margin: 4px 0 0;
@@ -978,10 +977,6 @@
   padding: 28px;
   border-radius: 26px;
   background: var(--paper);
-  transition: transform 0.2s ease;
-}
-.who__people li:hover {
-  transform: translateY(-2px);
 }
 .who__people h3 {
   font-size: 26px;
@@ -997,14 +992,21 @@
   white-space: nowrap;
   min-height: 44px;
 }
-.who__icon {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--charge);
-  color: var(--ink);
+.who__people .piece {
+  width: auto;
+  height: 118px;
+  justify-self: start;
+  margin: 0 0 6px -4px;
+  transition: transform 0.35s var(--ease);
+}
+.who__people li:hover .piece {
+  transform: translateY(-5px);
+}
+.who__people li .link svg {
+  transition: transform 0.2s var(--ease);
+}
+.who__people li .link:hover svg {
+  transform: translateX(4px);
 }
 @media (max-width: 900px) {
   .who__top,
@@ -1024,55 +1026,89 @@
   font-size: 16px;
   line-height: 1.45;
 }
-/* What the page has checked while it opened */
+/* What the page has checked while it opened: two posts on one wire */
 .live {
+  position: relative;
   list-style: none;
   margin: 26px 0 0;
-  padding: 6px 18px;
-  width: fit-content;
-  max-width: 460px;
-  border-radius: 20px;
-  background: #fff;
-  animation: live-in 0.5s ease-out both;
+  padding: 6px;
+  width: min(100%, 452px);
+  border-radius: var(--r-l);
+  background: var(--paper);
+  box-shadow: 0 16px 30px -22px rgb(90 66 0 / 0.75);
 }
-@keyframes live-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-.live li {
+.live a,
+.live__wait {
+  position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-  padding: 12px 0;
-}
-.live li + li {
-  border-top: 1px solid var(--line);
-}
-.live svg {
-  margin-top: 1px;
-  color: var(--ok);
-}
-.live a {
-  display: block;
+  grid-template-columns: 36px minmax(0, 1fr) 19px;
+  gap: 13px;
+  align-items: center;
+  min-height: 72px;
+  padding: 10px 14px 10px 12px;
+  border-radius: 20px;
   color: var(--ink);
-  text-decoration: none;
   font-size: 16px;
   line-height: 1.35;
+  text-decoration: none;
+  transition: background-color 0.18s;
 }
-.live a:hover b {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-thickness: 2px;
+.live li {
+  position: relative;
 }
-.live b,
-.live span {
+.live li + li::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 29px;
+  top: -18px;
+  width: 2px;
+  height: 36px;
+  background: var(--ink);
+}
+.live i {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--charge);
+}
+.live .is-paid {
+  background: var(--ok);
+  color: #fff;
+}
+.live .is-refused {
+  background: var(--ink);
+  color: #ff8b7e;
+}
+.live a > svg {
+  transition: transform 0.2s var(--ease);
+}
+.live a:hover {
+  background: var(--mist);
+}
+.live a:hover > svg {
+  transform: translateX(3px);
+}
+.live a:active {
+  background: var(--mist-2);
+}
+.live a:focus-visible {
+  border-radius: 20px;
+  outline-offset: -3px;
+}
+.live b {
   display: block;
+  font-weight: 680;
 }
-.live span {
-  color: var(--grey);
+.live .wait-bar {
+  display: block;
+  width: 62%;
+  margin-top: 6px;
 }
 @media (max-width: 1000px) {
   /* At the lower edge of the first screen, below the jar. */
@@ -1091,22 +1127,17 @@
     width: auto;
     max-width: 520px;
     margin: 0;
-    padding: 0 16px;
+    padding: 4px;
   }
-  .live li {
-    padding: 9px 0;
-  }
-  .live a {
+  .live a,
+  .live__wait {
+    min-height: 60px;
+    padding-block: 7px;
     font-size: 15px;
   }
   /* The jar needs the room. The second one waits a little further down, where the bill is. */
   .live li + li {
     display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .live {
-    animation: none;
   }
 }
 .who__top p {
@@ -1179,7 +1210,7 @@
 .read__paper .bill__text {
   margin: 0;
   max-height: none;
-  font-size: clamp(13px, 1.25vw, 17px);
+  font-size: clamp(15px, 1.25vw, 17px);
 }
 .read__answer {
   min-height: 262px;
@@ -1194,10 +1225,15 @@
 .read p.read__foot {
   margin-top: 10px;
   font-size: 16px;
-  color: var(--grey);
 }
-.read p.read__wait {
-  color: var(--grey);
+.read__wait {
+  display: grid;
+  gap: 25px;
+  padding-top: 12px;
+}
+.read__wait .wait-bar {
+  width: 100%;
+  height: 24px;
 }
 .read p.read__no {
   padding: 20px 22px;
@@ -1230,4 +1266,9 @@
 }
 .who__people li {
   padding: 26px;
+}
+@media (max-width: 480px) {
+  .read__paper .bill__text {
+    font-size: 14px;
+  }
 }

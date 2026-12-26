@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { AtSign, Camera, Check, Coffee, ExternalLink, Undo2 } from 'lucide-react';
+import { ArrowRight, AtSign, Camera, Check, Coffee, ExternalLink, Hourglass, Undo2, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -11,12 +11,14 @@ import { receiverSaysPaid } from '../../lib/shop';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Bill } from '../parts/Bill';
 import { Market } from '../parts/Market';
+import { Note } from '../parts/Note';
 import { Printer } from '../parts/Printer';
 import { Ring, useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';
 import { WalletStep } from '../parts/SignIn';
 import { Stages } from '../parts/Stages';
 import { Steps } from '../parts/Steps';
+import { Took } from '../parts/Took';
 import { usePay, type Pay as Flow, type Phase } from '../usePay';
 import { useWallet } from '../wallet';
 
@@ -75,15 +77,23 @@ export function PayPage() {
           {flow.phase !== 'done' && !reading && <p className="pay__say">{wallet.address ? SAY[flow.phase] : 'You, the jar, the provider and the shop.'}</p>}
         </section>
       </div>
-      {wallet.address && group(flow.phase) === 'code' && (
-        <button type="button" className="pay__other" onClick={() => setRehearse(!rehearse)}>
-          {rehearse ? 'Go back to a normal payment' : 'What if the provider disappears? Try the refund'}
-        </button>
-      )}
-      {hasReal && group(flow.phase) === 'code' && (
-        <Link className="pay__other" to="/app/real">
-          See it with real bitcoin. We pay
-        </Link>
+      {group(flow.phase) === 'code' && (wallet.address || hasReal) && (
+        <div className="asides">
+          {wallet.address && (
+            <button type="button" className="aside" onClick={() => setRehearse(!rehearse)}>
+              <Undo2 size={20} aria-hidden />
+              <span>{rehearse ? 'Go back to a normal payment' : 'What if the provider disappears? Try the refund'}</span>
+              <ArrowRight size={18} aria-hidden />
+            </button>
+          )}
+          {hasReal && (
+            <Link className="aside" to="/app/real">
+              <Zap size={20} aria-hidden />
+              <span>See it with real bitcoin. We pay</span>
+              <ArrowRight size={18} aria-hidden />
+            </Link>
+          )}
+        </div>
       )}
     </div>
   );
@@ -255,10 +265,10 @@ function Price({ flow }: { flow: Flow }) {
   const now = useNow(1000);
   const gone = now > quote.expiresAt;
   const short_ = (wallet.balance?.usdc ?? 0) * 1e7 < Number(quote.stroops);
-  const checks = [
-    `${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'} the market, fee included`,
-    'The contract compares this price with the market once more',
-    'Only the provider or you can ever get these dollars',
+  const checks: [string, string][] = [
+    ['Against the market', `${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'}, fee inside`],
+    ['Who compares it again', 'The contract'],
+    ['Who can ever get it', 'The provider or you'],
   ];
   return (
     <div className="stack">
@@ -267,15 +277,10 @@ function Price({ flow }: { flow: Flow }) {
         <Ring until={quote.expiresAt} total={60} label="This price ends in" />
       </div>
       <p className="price__to">
-        <b className="num">{sats(quote.sats)}</b> to <span className="wrap-any">{to ? to.name : `the shop${invoice.description ? `, for ${invoice.description.toLowerCase()}` : ''}`}</span>
+        <b className="num">{sats(quote.sats)}</b> to{' '}
+        <span className="wrap-any">{to ? to.name : `the shop${invoice.description ? `, for ${invoice.description.toLowerCase()}` : ''}`}</span>
       </p>
-      <ul className="ticks">
-        {checks.map((c) => (
-          <li key={c}>
-            <Check size={20} aria-hidden /> {c}
-          </li>
-        ))}
-      </ul>
+      <Deal rows={checks} />
       <div className="row">
         {gone ? (
           <button type="button" className="btn" onClick={() => void flow.read(invoice.text, { check: flow.priced!.check, silent, to })}>
@@ -290,12 +295,34 @@ function Price({ flow }: { flow: Flow }) {
           Cancel
         </button>
       </div>
-      {instead && <p className="small">Another provider pays this one. Ours said: {instead}</p>}
+      {instead && (
+        <Note icon={Zap} name="Another provider pays this one.">
+          Ours said: {instead}
+        </Note>
+      )}
+      <Note icon={Hourglass} name="Worst case:">
+        the provider promises and then stops. Then your dollars can come back after 48 hours, with a tenth on top from its bond.
+      </Note>
       {!silent && <Market flow={flow} />}
-      <p className="small">Worst case: the provider promises and then stops. Then your dollars can come back after 48 hours, with a tenth on top from its bond.</p>
       {short_ && <Problem text={`Your wallet has ${wallet.balance?.usdc?.toFixed(2) ?? '0.00'} test dollars, which is not enough.`} />}
       <Problem text={flow.problem} />
     </div>
+  );
+}
+
+/** What is certain about an offer, each one a name and a value. */
+export function Deal({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className="deal">
+      {rows.map(([name, value]) => (
+        <div key={name}>
+          <dt>
+            <Check size={18} strokeWidth={3} aria-hidden /> {name}
+          </dt>
+          <dd className="num">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -336,7 +363,7 @@ function Moving({ flow }: { flow: Flow }) {
         <h2>Paying {dollars(quote.stroops)}</h2>
         <b className="num">{Math.max(0, now - flow.started / 1000).toFixed(1)} s</b>
       </div>
-      <Stages names={STAGES.map((s) => s.name)} at={at} />
+      <Stages names={STAGES.map((s) => s.name)} at={at} since={flow.started} />
       {paid && (
         <p className="good" role="status">
           The shop has its money.
@@ -398,6 +425,7 @@ function Finish({ flow }: { flow: Flow }) {
             ? `The provider sent ${dollars(quote.stroops)} back to your wallet. ${why}`
             : `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.`}
       </p>
+      {!back && flow.payment && <Took payment={flow.payment} />}
       {!back && check && (
         <div className={`ask ${shop === 'paid' ? 'is-ok' : ''}`}>
           <div>
@@ -450,11 +478,12 @@ function Paper({ flow }: { flow: Flow }) {
       heading={to?.name ?? (invoice.description || 'Lightning payment')}
       sub={new Date(flow.ended).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
       stamp="Paid"
+      link={{ url: `${location.origin}/app/payments/${quote.hash}`, label: 'Scan to open this receipt on another device' }}
       lines={[
         [to ? 'They received' : 'Shop received', sats(quote.sats)],
         ['You paid', dollars(quote.stroops)],
         ['Fee inside', dollars(quote.feeStroops, 3)],
-        ['Secret', short(secret, 8, 8)],
+        ['Secret', short(secret, 6, 6)],
         ['Checked here', flow.verified ? 'It fits' : 'It does not fit'],
       ]}
     >

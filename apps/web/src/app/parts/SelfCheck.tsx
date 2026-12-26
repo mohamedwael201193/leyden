@@ -1,17 +1,23 @@
-import { Check, ExternalLink, Minus, X } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Check, ChevronDown, ExternalLink, Minus, Terminal, X } from 'lucide-react';
 import { useState } from 'react';
 
 import evidence from '../../../../../docs/evidence.json';
 import { config, txLink } from '../../lib/config';
 import type { Part } from '../../lib/evidence';
 import { reach } from '../../lib/reach';
+import { Note } from './Note';
 
 const ICON = { ok: <Check size={18} strokeWidth={3} aria-label="holds" />, wrong: <X size={18} strokeWidth={3} aria-label="does not hold" />, skip: <Minus size={18} strokeWidth={3} aria-label="not checked here" /> };
 /** The payments, the contracts and the thefts, each one a group of checks. */
 const GROUPS = 1 + evidence.payments.length + evidence.thefts.length;
 
+/** How the list begins the name of every theft. The roll shows it as a sign instead. */
+const THEFT = 'A theft that was sent for real: ';
+
 /** Everything that we claim about the ledger, looked up by the visitor's own browser. The same code runs in `pnpm verify`. */
 export function SelfCheck() {
+  const still = useReducedMotion();
   const [parts, setParts] = useState<Part[]>([]);
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'away'>('idle');
   const lines = parts.flatMap((p) => p.lines);
@@ -35,15 +41,17 @@ export function SelfCheck() {
       setState('away');
     }
   };
+  const wrong = (p: Part) => p.lines.some((l) => l.state === 'wrong');
   return (
-    <>
-      <p>
-        Five payments, five thefts and two contracts are written down in our repository. Your browser looks each of them up on Stellar and at the wallet services of the people who were paid. It never asks our provider.
-      </p>
-      <div className="row">
-        <button type="button" className="btn" disabled={state === 'busy'} onClick={() => void run()}>
-          {state === 'busy' ? `Checking ${Math.min(parts.length + 1, GROUPS)} of ${GROUPS}` : state === 'idle' ? 'Check it all now' : 'Check again'}
-        </button>
+    <div className="check">
+      <div className="check__do">
+        <p>Your browser looks every claim up on Stellar, and at the wallet services of the people who were paid. It never asks our provider.</p>
+        <div className="meter" aria-hidden>
+          {Array.from({ length: GROUPS }, (_, i) => {
+            const p = parts[i];
+            return <i key={i} className={p ? (wrong(p) ? 'is-bad' : 'is-ok') : state === 'busy' && i === parts.length ? 'is-now' : ''} />;
+          })}
+        </div>
         {asked > 0 && (
           <p className={`self__sum ${good === asked ? 'is-ok' : 'is-bad'}`} role="status">
             <b className="num">
@@ -52,48 +60,83 @@ export function SelfCheck() {
             {state === 'done' ? (good === asked ? 'claims hold' : 'claims hold. Look at the others') : 'so far'}
           </p>
         )}
+        <button type="button" className="btn" disabled={state === 'busy'} onClick={() => void run()}>
+          {state === 'busy' ? `Checking ${Math.min(parts.length + 1, GROUPS)} of ${GROUPS}` : state === 'idle' ? 'Check it all now' : 'Check again'}
+        </button>
+        {state === 'away' && (
+          <p className="problem" role="alert">
+            The networks did not answer. Please try again.
+          </p>
+        )}
+        <Note icon={Terminal} name="Or in a terminal:">
+          <code>pnpm verify</code> runs the same code on{' '}
+          <a className="link" href={`${config.repo}/blob/main/docs/evidence.json`} target="_blank" rel="noreferrer">
+            the same list
+          </a>
+          , and compares both contracts with the files that GitHub has built.
+        </Note>
       </div>
-      {state === 'away' && (
-        <p className="problem" role="alert">
-          The networks did not answer. Please try again.
-        </p>
-      )}
-      {parts.length > 0 && (
-        <ul className="self">
-          {parts.map((p) => {
-            const bad = p.lines.some((l) => l.state === 'wrong');
-            return (
-              <li key={p.title}>
-                <details open={bad}>
-                  <summary>
-                    <span className={bad ? 'is-bad' : 'is-ok'}>{bad ? ICON.wrong : ICON.ok}</span>
-                    {p.title}
-                  </summary>
-                  <ul>
-                    {p.lines.map((l) => (
-                      <li key={l.text} className={`is-${l.state}`}>
-                        {ICON[l.state]} <span>{l.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {p.tx && (
-                    <a className="link" href={txLink(p.tx)} target="_blank" rel="noreferrer">
-                      See it on Stellar <ExternalLink size={16} aria-hidden />
-                    </a>
-                  )}
-                </details>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <p className="small">
-        The list is{' '}
-        <a className="link" href={`${config.repo}/blob/main/docs/evidence.json`} target="_blank" rel="noreferrer">
-          evidence.json
-        </a>
-        . In a terminal, <code>pnpm verify</code> runs the same code, and also compares both contracts with the files that GitHub has built.
-      </p>
-    </>
+      <div className="roll">
+        <span className="roll__slot" aria-hidden />
+        <div className="roll__paper">
+          {parts.length === 0 ? (
+            <dl className="roll__stub">
+              <div>
+                <dt>Payments</dt>
+                <dd className="num">{evidence.payments.length}</dd>
+              </div>
+              <div>
+                <dt>Thefts, sent for real</dt>
+                <dd className="num">{evidence.thefts.length}</dd>
+              </div>
+              <div>
+                <dt>Contracts</dt>
+                <dd className="num">{evidence.contracts.length}</dd>
+              </div>
+              <div>
+                <dt>{state === 'busy' ? 'Asking the networks' : 'Checked by you'}</dt>
+                <dd>{state === 'busy' ? <span className="wait-bar" /> : 'not yet'}</dd>
+              </div>
+            </dl>
+          ) : (
+            <ul className="self">
+              {parts.map((p) => {
+                const bad = wrong(p);
+                const theft = p.title.startsWith(THEFT);
+                const name = theft ? p.title.slice(THEFT.length) : p.title;
+                return (
+                  <motion.li key={p.title} initial={still ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}>
+                    <details open={bad}>
+                      <summary>
+                        <span className={bad ? 'is-bad' : 'is-ok'}>{bad ? ICON.wrong : ICON.ok}</span>
+                        <span>
+                          {theft && <em>Theft refused</em>} {theft ? name.charAt(0).toUpperCase() + name.slice(1) : name}
+                        </span>
+                        <span className="num" aria-label={`${p.lines.filter((l) => l.state === 'ok').length} checks hold`}>
+                          {p.lines.filter((l) => l.state === 'ok').length}/{p.lines.filter((l) => l.state !== 'skip').length}
+                        </span>
+                        <ChevronDown size={19} aria-hidden />
+                      </summary>
+                      <ul>
+                        {p.lines.map((l) => (
+                          <li key={l.text} className={`is-${l.state}`}>
+                            {ICON[l.state]} <span>{l.text}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {p.tx && (
+                        <a className="link" href={txLink(p.tx)} target="_blank" rel="noreferrer">
+                          See it on Stellar <ExternalLink size={16} aria-hidden />
+                        </a>
+                      )}
+                    </details>
+                  </motion.li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

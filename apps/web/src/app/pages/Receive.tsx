@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ExternalLink, Zap } from 'lucide-react';
+import { Copy, ExternalLink, Gauge, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -10,13 +10,15 @@ import { useStatus } from '../../lib/live';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Borrowed } from '../parts/Borrowed';
 import { DemoPay } from '../parts/DemoPay';
+import { Note } from '../parts/Note';
 import { Printer } from '../parts/Printer';
 import { CopyButton, QrCode } from '../parts/Qr';
 import { Ring, useNow } from '../parts/Ring';
 import { WalletStep } from '../parts/SignIn';
+import { Stages } from '../parts/Stages';
 import { useReceive, type Phase, type Receive } from '../useReceive';
 import { useWallet } from '../wallet';
-import { Problem } from './Pay';
+import { Deal, Problem } from './Pay';
 
 const FAUCET = 'https://faucet.mutinynet.com';
 
@@ -71,16 +73,18 @@ export function ReceivePage() {
 
 function Paper({ flow }: { flow: Receive }) {
   const offer = flow.offer!;
+  const tx = claimOf(flow);
   return (
     <Printer
       heading="Received"
       sub={new Date(flow.doneAt || Date.now()).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
       stamp="In"
+      link={tx ? { url: txLink(tx), label: 'Scan to see the transaction on Stellar' } : undefined}
       lines={[
         ['They paid', sats(offer.sats)],
         ['You got', dollars(offer.stroops)],
         ['Fee inside', dollars(offer.feeStroops, 3)],
-        ['Your secret', short(flow.kept?.secret ?? '', 8, 8)],
+        ['Your secret', short(flow.kept?.secret ?? '', 6, 6)],
       ]}
     >
       <Link className="link" to="/app/payments?of=received">
@@ -128,7 +132,11 @@ function Amount({ flow }: { flow: Receive }) {
           {asking ? 'Asking the provider for a code' : `Make a code for ${stroops ? dollars(stroops) : 'it'}`}
         </button>
       </div>
-      {room !== null && room > 0 && <p className="small">The provider can take up to {sats(room)} over Lightning right now.</p>}
+      {room !== null && room > 0 && (
+        <Note icon={Gauge} name="Room right now:">
+          up to {sats(room)} over Lightning.
+        </Note>
+      )}
       {down && <Problem text={status.reason ?? 'The provider is not ready.'} />}
       <Problem text={flow.problem} />
     </form>
@@ -139,11 +147,11 @@ function Offer({ flow }: { flow: Receive }) {
   const offer = flow.offer!;
   const now = useNow(1000);
   const gone = now > offer.expiresAt;
-  const checks = [
-    'For your own secret, which never left this browser',
-    'Made by the provider’s own Lightning node',
-    flow.percent === null ? 'Checked against the market price' : `You get ${Math.abs(flow.percent).toFixed(1)}% ${flow.percent >= 0 ? 'more' : 'less'} than the sats are worth, fee included`,
-    `Then ${Math.round(offer.windowSeconds / 60)} minutes for this browser to take the dollars`,
+  const checks: [string, string][] = [
+    ['The secret', 'Never left this browser'],
+    ['Who made the code', 'The provider’s node'],
+    ['Against the market', flow.percent === null ? 'Checked' : `${Math.abs(flow.percent).toFixed(1)}% ${flow.percent >= 0 ? 'above' : 'below'}, fee inside`],
+    ['Time to take the dollars', `${Math.round(offer.windowSeconds / 60)} minutes, here`],
   ];
   return (
     <div className="stack">
@@ -154,27 +162,32 @@ function Offer({ flow }: { flow: Receive }) {
       <p className="price__to">
         arrive when someone pays <b className="num">{sats(offer.sats)}</b>
       </p>
-      <ul className="ticks">
-        {checks.map((c) => (
-          <li key={c}>
-            <Check size={20} aria-hidden /> {c}
-          </li>
-        ))}
-      </ul>
+      <Deal rows={checks} />
       {gone ? (
         <p className="busy" role="status">The code has run out. Nothing was paid.</p>
       ) : (
         <>
           <DemoPay offer={offer} />
-          <div className="row">
-            <CopyButton text={offer.invoice} className="btn btn--line" />
-            <a className="btn btn--line" href={FAUCET} target="_blank" rel="noreferrer">
-              <Zap size={19} aria-hidden /> Pay it from the faucet <ExternalLink size={16} aria-hidden />
-            </a>
-          </div>
+          <ul className="ways" aria-label="Other ways to pay it">
+            <li>
+              <Copy size={21} aria-hidden />
+              <span>
+                <b>Any Mutinynet wallet</b> Paste the code there, or scan it.
+              </span>
+              <CopyButton text={offer.invoice} className="btn btn--line btn--sm" />
+            </li>
+            <li>
+              <Zap size={21} aria-hidden />
+              <span>
+                <b>The network&rsquo;s faucet</b> Sign in, and paste the code under Lightning.
+              </span>
+              <a className="btn btn--line btn--sm" href={FAUCET} target="_blank" rel="noreferrer">
+                Open it <ExternalLink size={16} aria-hidden />
+              </a>
+            </li>
+          </ul>
         </>
       )}
-      <p className="small">Any Mutinynet wallet can pay it too. On the faucet, sign in and paste the code under Lightning.</p>
       <Problem text={flow.problem} />
     </div>
   );
@@ -191,14 +204,7 @@ function Moving({ flow }: { flow: Receive }) {
         <h2>Receiving {dollars(offer.stroops)}</h2>
         {flow.heldAt > 0 && <b className="num">{Math.max(0, now - flow.heldAt / 1000).toFixed(1)} s</b>}
       </div>
-      <ol className="stages">
-        {STAGES.map((name, i) => (
-          <li key={name} className={i < at ? 'is-done' : i === at ? 'is-now' : ''}>
-            <span aria-hidden>{i < at && <Check size={19} strokeWidth={3} />}</span>
-            {name}
-          </li>
-        ))}
-      </ol>
+      <Stages names={STAGES} at={at} since={flow.heldAt} />
       {flow.problem && takeBy !== null && (
         <div className="price">
           <p>Your dollars still wait in the jar. If nobody takes them in time, the payer gets the payment back.</p>
@@ -217,9 +223,11 @@ function Moving({ flow }: { flow: Receive }) {
   );
 }
 
+const claimOf = (flow: Receive) => flow.kept?.claimTx ?? flow.receipt?.steps.find((s) => s.name === 'opened')?.tx;
+
 function Finish({ flow }: { flow: Receive }) {
   const offer = flow.offer;
-  const tx = flow.kept?.claimTx ?? flow.receipt?.steps.find((s) => s.name === 'opened')?.tx;
+  const tx = claimOf(flow);
   const text: Record<string, [string, string]> = {
     done: [`${offer ? dollars(offer.stroops) : 'The dollars'} arrived`, 'They came out of the jar into your wallet. The provider took the Lightning payment only after that, with the secret your claim made public.'],
     returned: ['Nothing changed hands', 'The dollars were not taken in time, so the jar sent them back to the provider, and only then the Lightning payment went back to its payer.'],

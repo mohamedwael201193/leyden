@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { config, contractLink } from '../../lib/config';
@@ -7,6 +7,8 @@ import { ago, dollars, sats, seconds, short } from '../../lib/format';
 import { paidMs, useLatest, useStatus } from '../../lib/live';
 import { isOurSecond, listed, placeOf } from '../../lib/providers';
 import { Count } from '../../ui/Count';
+import { Broken } from '../parts/Market';
+import { Chip, Note } from '../parts/Note';
 
 const useHeld = (address: string | undefined) =>
   useQuery({
@@ -28,7 +30,7 @@ export function ProviderPage() {
   const { data: s, isLoading, isError, refetch } = useStatus();
   const latest = useLatest(20).data;
   const held = useHeld(s?.provider).data;
-  if (isLoading) return <div className="board" aria-busy="true" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="card tile"><span className="wait-bar" /></div>)}</div>;
+  if (isLoading) return <div className="stack is-loading" aria-busy="true" aria-label="Loading">{[150, 190, 260].map((h) => <div key={h} className="card is-blank" style={{ height: h }}><span className="wait-bar" /><span className="wait-bar" /></div>)}</div>;
   if (isError || !s) {
     return (
       <div className="card empty" role="alert">
@@ -43,6 +45,8 @@ export function ProviderPage() {
   const room = s.price ? Math.floor((s.canSendSats / 1e8) * Number(s.price.usdPerBtc)) : null;
   const times = (latest ?? []).map((p) => ({ hash: p.hash, ms: paidMs(p) })).filter((x): x is { hash: string; ms: number } => x.ms !== null).slice(0, 16).reverse();
   const top = Math.max(1, ...times.map((t) => t.ms));
+  const lines = [5_000, 10_000, 20_000, 40_000].filter((ms) => ms < top);
+  const receive = s.canReceiveSats ?? 0;
   return (
     <div>
       <header className="head">
@@ -53,57 +57,68 @@ export function ProviderPage() {
         <span className="state__lamp" aria-hidden />
         <div>
           <h2>{s.ready ? 'Ready to pay' : 'Not paying right now'}</h2>
-          <p>{s.ready ? `It can still send ${sats(s.canSendSats)}${room !== null ? `, about $${room.toLocaleString('en-US')}` : ''}${s.canReceiveSats ? `, and receive ${sats(s.canReceiveSats)}` : ''}.` : s.reason}</p>
+          <p>{latest?.[0] ? `The last payment finished ${ago(latest[0].updatedAt)}.` : (s.reason ?? 'It pays any code within its limits.')}</p>
+          {!s.ready && s.reason && latest?.[0] && <p>{s.reason}</p>}
         </div>
         <Link className="btn" to="/app">
           Pay a code
         </Link>
+        <Channel send={s.canSendSats} receive={receive} worth={room} />
       </div>
-      <div className="board">
-        <div className="card tile">
-          <h2>Payments finished</h2>
-          <b>
+      <dl className="card strip">
+        <div>
+          <dt>Shops paid</dt>
+          <dd>
             <Count to={s.totals.paid} format={(n) => Math.round(n).toLocaleString('en-US')} />
-          </b>
-          <span>{dollars(s.totals.stroops)} in test dollars, our own tests included</span>
+          </dd>
+          <dd>{dollars(s.totals.stroops)} from jars</dd>
         </div>
-        <div className="card tile">
-          <h2>Sent back</h2>
-          <b>
-            <Count to={s.totals.returned} format={(n) => Math.round(n).toLocaleString('en-US')} />
-          </b>
-          <span>Failed payments. Refunds you rehearse are not counted</span>
-        </div>
-        <div className="card tile">
-          <h2>Received from Lightning</h2>
-          <b>
+        <div>
+          <dt>Received from Lightning</dt>
+          <dd>
             <Count to={s.totals.received ?? 0} format={(n) => Math.round(n).toLocaleString('en-US')} />
-          </b>
-          <span>{dollars(s.totals.receivedStroops ?? '0')} into receivers&rsquo; wallets</span>
+          </dd>
+          <dd>{dollars(s.totals.receivedStroops ?? '0')} to receivers</dd>
         </div>
-        <div className="card tile is-wide">
+        <div>
+          <dt>Failed and sent back</dt>
+          <dd>
+            <Count to={s.totals.returned} format={(n) => Math.round(n).toLocaleString('en-US')} />
+          </dd>
+          <dd>Rehearsed refunds not counted</dd>
+        </div>
+        <div>
+          <dt>In its own wallet</dt>
+          <dd className="num">{held ? `$${held.usdc.toFixed(2)}` : <span className="wait-bar" />}</dd>
+          <dd className="num">{held ? `${Math.round(held.xlm).toLocaleString('en-US')} XLM for network fees` : 'Reading the ledger'}</dd>
+        </div>
+        <Note icon={Info}>All of it is test money, and our own tests are included.</Note>
+      </dl>
+      <section className="card pace">
+        <header>
           <h2>Seconds from lock to paid shop</h2>
-          {times.length ? (
-            <>
-              <div className="bars" role="img" aria-label={`The last ${times.length} payments took between ${seconds(Math.min(...times.map((t) => t.ms)))} and ${seconds(top)}`}>
-                {times.map((t) => (
-                  <Link key={t.hash} to={`/app/payments/${t.hash}`} title={seconds(t.ms)} style={{ height: `${Math.max(8, (t.ms / top) * 100)}%` }}>
-                    <span className="num">{(t.ms / 1000).toFixed(0)}</span>
-                  </Link>
-                ))}
-              </div>
-              <span>{s.totals.medianMs ? `Half of all payments take less than ${seconds(s.totals.medianMs)}` : ''}</span>
-            </>
-          ) : (
-            <span>The first payment will appear here.</span>
-          )}
-        </div>
-        <div className="card tile">
-          <h2>In its own wallet</h2>
-          <b className="num">{held ? `$${held.usdc.toFixed(2)}` : '…'}</b>
-          <span className="num">{held ? `${Math.round(held.xlm).toLocaleString('en-US')} XLM for network fees` : 'Reading the ledger'}</span>
-        </div>
-      </div>
+          {s.totals.medianMs && <Chip tone="is-now">Half take less than {seconds(s.totals.medianMs)}</Chip>}
+        </header>
+        {times.length ? (
+          <div className="pace__plot">
+            {lines.map((ms) => (
+              <span key={ms} className="pace__line num" style={{ bottom: `${(ms / top) * 100}%` }} aria-hidden>
+                {ms / 1000}
+              </span>
+            ))}
+            <div className="bars" role="group" aria-label={`The last ${times.length} payments took between ${seconds(Math.min(...times.map((t) => t.ms)))} and ${seconds(top)}`}>
+              {times.map((t, i) => (
+                <Link key={t.hash} to={`/app/payments/${t.hash}`} aria-label={`${seconds(t.ms)}, open this payment`} style={{ height: `${Math.max(8, (t.ms / top) * 100)}%` }}>
+                  <span className="num">{(t.ms / 1000).toFixed(0)}</span>
+                  {i === times.length - 1 && <em>Latest</em>}
+                </Link>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p>The first payment will appear here.</p>
+        )}
+      </section>
       <section className="card rules">
         <h2>The rules it keeps</h2>
         <dl className="facts is-row">
@@ -142,7 +157,28 @@ export function ProviderPage() {
         </div>
       </section>
       <Everybody ours={s.provider} />
-      {latest?.[0] && <p className="quiet">The last payment finished {ago(latest[0].updatedAt)}.</p>}
+    </div>
+  );
+}
+
+/** What the provider can still move, as one tube: what it can send on the left, what it can take in on the right. */
+function Channel({ send, receive, worth }: { send: number; receive: number; worth: number | null }) {
+  const all = send + receive;
+  if (!all) return null;
+  return (
+    <div className="channel" role="img" aria-label={`It can still send ${sats(send)} and receive ${sats(receive)}`}>
+      <span>
+        Can send <b className="num">{sats(send)}</b>
+        {worth !== null && <span className="num">, about ${worth.toLocaleString('en-US')}</span>}
+      </span>
+      {receive > 0 && (
+        <span>
+          Can receive <b className="num">{sats(receive)}</b>
+        </span>
+      )}
+      <i aria-hidden>
+        <i style={{ width: `${(send / all) * 100}%` }} />
+      </i>
     </div>
   );
 }
@@ -156,23 +192,46 @@ function Everybody({ ours }: { ours: string }) {
       <p>
         Anybody can put themselves on this list with a bond of a dollar or more. The contract keeps the list and the bonds. A provider that promises and does not deliver loses a tenth of the payment to the payer.
       </p>
-      {isError && <p>The ledger did not answer.</p>}
-      <ul className="market__all">
-        {(data ?? []).map((p) => (
-          <li key={p.address}>
-            <div>
-              <b>{/^https?:/.test(p.url) ? placeOf(p.url) : short(p.address, 6, 6)}</b>
-              <a className="link" href={`https://stellar.expert/explorer/testnet/account/${p.address}`} target="_blank" rel="noreferrer">
-                {short(p.address, 5, 5)}
-              </a>
-              {p.address === ours ? <em>This one</em> : isOurSecond(p.url) && <em>Also ours, without a Lightning node</em>}
-            </div>
-            <span className="num">{dollars(p.bond)} bond</span>
-            <span className="num">{dollars(p.tied)} tied to open promises</span>
-            <span className="num">{p.broken === 0 ? 'No broken promise' : `${p.broken} broken promises`}</span>
-          </li>
-        ))}
-      </ul>
+      {isError && <p className="problem">The ledger did not answer.</p>}
+      <table className="everybody">
+        <thead>
+          <tr>
+            <th scope="col">Provider</th>
+            <th scope="col">Bond</th>
+            <th scope="col">Tied now</th>
+            <th scope="col">Its word</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(data ?? []).map((p) => (
+            <tr key={p.address}>
+              <th scope="row">
+                <b>{/^https?:/.test(p.url) ? placeOf(p.url) : short(p.address, 6, 6)}</b>
+                <a className="chip chip--link mono" href={`https://stellar.expert/explorer/testnet/account/${p.address}`} target="_blank" rel="noreferrer">
+                  {short(p.address, 5, 5)} <ArrowUpRight size={16} aria-hidden />
+                </a>
+                {p.address === ours ? <Chip tone="is-now">This one</Chip> : isOurSecond(p.url) && <Chip>Also ours, without a Lightning node</Chip>}
+              </th>
+              <td className="num" data-name="Bond">
+                {dollars(p.bond)}
+              </td>
+              <td className="num" data-name="Tied now">
+                {dollars(p.tied)}
+              </td>
+              <td>
+                <Broken n={p.broken} />
+              </td>
+            </tr>
+          ))}
+          {!data && !isError && (
+            <tr>
+              <td colSpan={4}>
+                <span className="wait-bar" />
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
       <div className="row">
         <a className="link" href={`${config.repo}/blob/main/docs/PROVIDER.md`} target="_blank" rel="noreferrer">
           Run your own, with or without a Lightning node <ArrowUpRight size={17} aria-hidden />

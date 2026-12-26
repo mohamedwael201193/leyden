@@ -240,3 +240,41 @@ function Shop({ paid, failed }: { paid: boolean; failed: boolean }) {
     </>
   );
 }
+
+/** A parcel of code: the library that a wallet takes in. */
+function Library() {
+  return (
+    <>
+      <Box x={-1.3} y={-1.3} w={2.6} d={2.6} h={0.16} />
+      <Box x={-1} y={-1} z={0.16} w={2} d={2} h={1.85} />
+      <FrontFace x={-1} y={1} z={2.01}>
+        <path className="brace" d="M62 48 C44 48 54 86 36 92 C54 98 44 136 62 136 M138 48 C156 48 146 86 164 92 C146 98 156 136 138 136" />
+        <path className="bolt" d="M106 54 L78 98 H98 L90 132 L122 88 H102 Z" />
+      </FrontFace>
+      <SideFace x={1} y={1} z={2.01}>
+        <rect className="panel" x="26" y="30" width="148" height="126" rx="9" />
+        {[62, 90, 118].map((v, i) => (
+          <line key={v} className="vent" x1="48" x2={150 - i * 26} y1={v} y2={v} />
+        ))}
+      </SideFace>
+    </>
+  );
+}
+
+const PIECES = {
+  phone: { box: '-287 -22 124 170', draw: <Wallet /> },
+  till: { box: '-102 176 187 203', draw: <Shop paid={false} failed={false} /> },
+  jar: { box: '-70 -101 139 234', draw: <Jar full still /> },
+  library: { box: '-106 -140 211 202', draw: <Library /> },
+};
+export type PieceName = keyof typeof PIECES;
+
+/** One part of the machine alone. The same drawing says who a section speaks to. */
+export function Piece({ name }: { name: PieceName }) {
+  const { box, draw } = PIECES[name];
+  return (
+    <svg className="machine piece" viewBox={box} aria-hidden>
+      <g className="part is-hot">{draw}</g>
+    </svg>
+  );
+}

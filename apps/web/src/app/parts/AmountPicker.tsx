@@ -33,7 +33,7 @@ export function AmountPicker({ text, onText, label }: { text: string; onText: (t
         </div>
       </div>
       {stroops === null && (
-        <p className="small">
+        <p className="hint" role="status">
           One payment can be from {dollars(least)} to {dollars(most)}.
         </p>
       )}

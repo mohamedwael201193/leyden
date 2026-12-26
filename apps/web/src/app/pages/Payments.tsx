@@ -1,15 +1,16 @@
 import { type Lock, checkReceipt } from '@leyden/pay';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Check, Undo2, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Hourglass, Landmark, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { txLink } from '../../lib/config';
 import { jar } from '../../lib/jar';
 import { ago, clock, day, dollars, sats, short } from '../../lib/format';
-import { stepOf, useLatest } from '../../lib/live';
+import { paidMs, stepOf, useLatest } from '../../lib/live';
 import { allMine, findMine, keep, type Mine } from '../../lib/memory';
 import { findPayment, isOurs, placeOf } from '../../lib/providers';
+import { Address, Hex, Note } from '../parts/Note';
 import { useNow } from '../parts/Ring';
 import { Sales } from '../parts/Sales';
 import { useWallet } from '../wallet';
@@ -65,6 +66,15 @@ function MineList() {
   );
 }
 
+/** The state as a sign at the head of the row, so a list can be read without its words. */
+function Sign({ tone }: { tone: string }) {
+  return (
+    <span className={`list__sign ${tone}`} aria-hidden>
+      {tone === 'is-ok' ? <Check size={21} strokeWidth={3} /> : tone === 'is-back' ? <Undo2 size={20} strokeWidth={2.6} /> : <Hourglass size={19} strokeWidth={2.4} />}
+    </span>
+  );
+}
+
 const useLock = (hash: string, payer: string) => useQuery({ queryKey: ['lock', hash, payer], queryFn: () => jar.readLock(hash, payer), refetchInterval: (q) => (q.state.data && ['paid', 'returned'].includes(q.state.data.state) ? false : 6_000) });
 
 function MineRow({ mine }: { mine: Mine }) {
@@ -73,8 +83,11 @@ function MineRow({ mine }: { mine: Mine }) {
   return (
     <li>
       <Link to={`/app/payments/${mine.quote.hash}`}>
+        <Sign tone={tone} />
         <span className="list__what">
-          <b>{mine.memo || 'Lightning payment'}</b>
+          <b>
+            <Address text={mine.memo || 'Lightning payment'} />
+          </b>
           <span>{ago(mine.at)}</span>
         </span>
         <span className={`tag ${tone}`}>{word}</span>
@@ -104,9 +117,13 @@ function Everyone() {
       {data.map((p) => (
         <li key={p.hash}>
           <Link to={`/app/payments/${p.hash}`}>
+            <Sign tone={p.state === 'claimed' ? 'is-ok' : 'is-back'} />
             <span className="list__what">
               <b>{p.memo || 'Lightning payment'}</b>
-              <span>{ago(p.updatedAt)}</span>
+              <span className="num">
+                {ago(p.updatedAt)}
+                {p.state === 'claimed' && paidMs(p) ? `, in ${Math.round(paidMs(p)! / 1000)} s` : ''}
+              </span>
             </span>
             <span className={`tag ${p.state === 'claimed' ? 'is-ok' : 'is-back'}`}>{p.state === 'claimed' ? 'Paid' : 'Came back'}</span>
             <b className="num list__sum">{dollars(p.stroops)}</b>
@@ -156,7 +173,7 @@ export function ReceiptPage() {
       </nav>
       <header className="head">
         <h1>
-          {dollars(stroops)} {what(mine?.memo || payment.data?.memo)}
+          {dollars(stroops)} <Address text={what(mine?.memo || payment.data?.memo)} />
         </h1>
         {state && <span className={`tag ${state[1]}`}>{state[0]}</span>}
       </header>
@@ -164,49 +181,11 @@ export function ReceiptPage() {
         <section className="card receipt__steps">
           <h2>What happened</h2>
           <ol className="line">
-            {(payment.data?.steps ?? []).map((s) => (
-              <li key={s.name}>
-                <span aria-hidden>
-                  <Check size={18} strokeWidth={3} />
-                </span>
-                <div>
-                  <b>{STEP[s.name]}</b>
-                  <span className="num">{clock(s.at)}</span>
-                </div>
-                {s.tx && (
-                  <a className="link" href={txLink(s.tx)} target="_blank" rel="noreferrer">
-                    Transaction
-                  </a>
-                )}
-              </li>
+            {(payment.data?.steps ?? []).map((s, i, all) => (
+              <Post key={s.name} name={s.name} when={i === 0 ? at(s.at) : after(s.at - all[i - 1]!.at)} tx={s.tx} />
             ))}
-            {!payment.data && mine && (
-              <li>
-                <span aria-hidden>
-                  <Check size={18} strokeWidth={3} />
-                </span>
-                <div>
-                  <b>{STEP.locked}</b>
-                  <span className="num">{clock(mine.at)}</span>
-                </div>
-                <a className="link" href={txLink(mine.lockTx)} target="_blank" rel="noreferrer">
-                  Transaction
-                </a>
-              </li>
-            )}
-            {mine?.refundTx && !payment.data?.steps.some((s) => s.name === 'returned') && (
-              <li>
-                <span aria-hidden>
-                  <Check size={18} strokeWidth={3} />
-                </span>
-                <div>
-                  <b>{STEP.returned}</b>
-                </div>
-                <a className="link" href={txLink(mine.refundTx)} target="_blank" rel="noreferrer">
-                  Transaction
-                </a>
-              </li>
-            )}
+            {!payment.data && mine && <Post name="locked" when={at(mine.at)} tx={mine.lockTx} />}
+            {mine?.refundTx && !payment.data?.steps.some((s) => s.name === 'returned') && <Post name="returned" tx={mine.refundTx} />}
           </ol>
           {lock.data && <TakeBack lock={lock.data} hash={hash} mine={mine} done={() => void lock.refetch()} />}
         </section>
@@ -218,30 +197,41 @@ export function ReceiptPage() {
                 {fits.data ? <Check size={24} strokeWidth={3} aria-hidden /> : <X size={24} strokeWidth={3} aria-hidden />}
                 {fits.data ? 'Your browser hashed the secret, and it fits this invoice.' : 'This secret does not fit the invoice.'}
               </p>
-              <dl className="facts">
+              <dl className={`fit ${fits.data ? 'is-ok' : ''}`}>
                 <div>
                   <dt>Secret from the shop</dt>
-                  <dd className="mono">{secret}</dd>
+                  <dd>
+                    <Hex text={secret} />
+                  </dd>
+                </div>
+                <div className="fit__by" aria-hidden>
+                  <span>SHA-256</span>
                 </div>
                 <div>
                   <dt>Invoice hash</dt>
-                  <dd className="mono">{hash}</dd>
+                  <dd>
+                    <Hex text={hash} />
+                  </dd>
                 </div>
-                {node && (
-                  <div>
-                    <dt>Lightning node that signed the bill, read by the contract</dt>
-                    <dd className="mono">{node}</dd>
-                  </div>
-                )}
               </dl>
+              {node && (
+                <dl className="facts">
+                  <div>
+                    <dt>Lightning node that signed the bill</dt>
+                    <dd>
+                      <Hex text={node} />
+                    </dd>
+                  </div>
+                </dl>
+              )}
             </>
           ) : (
             <p>The shop has not given a secret for this one, so the jar never opened for the provider.</p>
           )}
           {proof.data && (
-            <p className="small">
-              The contract keeps this receipt, and any other contract can ask for it: this node gave out the secret of its bill at {clock(proof.data.at)} on {day(proof.data.at)}.
-            </p>
+            <Note icon={Landmark} name="The contract keeps this receipt.">
+              This node gave out the secret of its bill at {clock(proof.data.at)} on {day(proof.data.at)}. Any other contract can ask for it.
+            </Note>
           )}
           {payment.data && (
             <dl className="facts is-row">
@@ -264,6 +254,27 @@ export function ReceiptPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+const at = (unix: number) => new Date(unix * 1000).toLocaleTimeString('en-GB');
+const after = (s: number) => (s < 1 ? 'less than a second later' : `${Math.round(s)} ${Math.round(s) === 1 ? 'second' : 'seconds'} later`);
+
+/** One thing that happened, and the transaction that proves it. */
+function Post({ name, when, tx }: { name: string; when?: string; tx?: string }) {
+  return (
+    <li>
+      <span aria-hidden>{name === 'returned' ? <Undo2 size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}</span>
+      <div>
+        <b>{STEP[name]}</b>
+        {when && <span className="num">{when}</span>}
+      </div>
+      {tx && (
+        <a className="chip chip--link mono" href={txLink(tx)} target="_blank" rel="noreferrer" aria-label={`Transaction ${short(tx, 4, 4)}`}>
+          {short(tx, 4, 4)} <ArrowUpRight size={16} aria-hidden />
+        </a>
+      )}
+    </li>
   );
 }
 

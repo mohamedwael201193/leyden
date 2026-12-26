@@ -1,6 +1,7 @@
-import { ArrowRight, Bot, Code2, Store, WalletCards } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { Piece, type PieceName } from '../figures/Machine';
 import { config } from '../lib/config';
 import { Count } from '../ui/Count';
 import { Reveal } from '../ui/Reveal';
@@ -10,11 +11,11 @@ const NUMBERS = [
   { to: 26_914, plus: false, text: 'merchants on BTC Map take bitcoin, worldwide', source: 'BTC Map, August 2026', href: 'https://blog.btcmap.org/posts/2026-08/' },
 ];
 
-const PEOPLE = [
-  { icon: WalletCards, name: 'You save in dollars', text: 'Your money is USDC on Stellar and the café takes Lightning. Scan, approve once, and the shop is paid in about ten seconds.', to: '/app', act: 'Pay a code' },
-  { icon: Store, name: 'You sell to people abroad', text: 'Your customer has bitcoin and you need dollars. Type a price, show the code, and close the day in USDC with a list of sales.', to: '/app/shop', act: 'Open a till' },
-  { icon: Bot, name: 'You run an AI agent', text: 'Give it a key with a daily limit. It pays Lightning bills from your account, and a contract on Stellar refuses everything else.', to: '/app/allowance', act: 'Give an allowance' },
-  { icon: Code2, name: 'You build a wallet', text: 'One library adds paying and receiving. It checks every price and every invoice itself, and never sees a key.', to: null, act: 'Read the library' },
+const PEOPLE: { piece: PieceName; name: string; text: string; to: string | null; act: string }[] = [
+  { piece: 'phone', name: 'You save in dollars', text: 'Your money is USDC on Stellar and the café takes Lightning. Scan, approve once, and the shop is paid in about ten seconds.', to: '/app', act: 'Pay a code' },
+  { piece: 'till', name: 'You sell to people abroad', text: 'Your customer has bitcoin and you need dollars. Type a price, show the code, and close the day in USDC with a list of sales.', to: '/app/shop', act: 'Open a till' },
+  { piece: 'jar', name: 'You run an AI agent', text: 'Give it a key with a daily limit. It pays Lightning bills from your account, and a contract on Stellar refuses everything else.', to: '/app/allowance', act: 'Give an allowance' },
+  { piece: 'library', name: 'You build a wallet', text: 'One library adds paying and receiving. It checks every price and every invoice itself, and never sees a key.', to: null, act: 'Read the library' },
 ];
 
 /** Who needs this, with numbers that link to where they come from. */
@@ -43,11 +44,9 @@ export function Who() {
           </dl>
         </Reveal>
         <ul className="who__people">
-          {PEOPLE.map(({ icon: Icon, name, text, to, act }) => (
+          {PEOPLE.map(({ piece, name, text, to, act }) => (
             <li key={name}>
-              <span className="who__icon" aria-hidden>
-                <Icon size={28} strokeWidth={2.2} />
-              </span>
+              <Piece name={piece} />
               <h3>{name}</h3>
               <p>{text}</p>
               {to ? (

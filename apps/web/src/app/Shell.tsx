@@ -8,6 +8,7 @@ import { useStatus } from '../lib/live';
 import { real } from '../lib/real';
 import { Logo } from '../ui/Logo';
 import './app.css';
+import './parts.css';
 import { Purse } from './parts/Account';
 
 const PLACES = [

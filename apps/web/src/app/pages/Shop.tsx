@@ -80,7 +80,7 @@ function OwnTill() {
             <DemoPay offer={offer} />
             <div className="row">
               <CopyButton text={offer.invoice} />
-              <Ring until={offer.expiresAt} total={600} label="This code ends in" size={56} />
+              <Ring until={offer.expiresAt} total={600} label="This code ends in" size={72} />
             </div>
           </div>
         ) : moving && offer ? (
