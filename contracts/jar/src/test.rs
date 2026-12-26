@@ -427,6 +427,21 @@ fn a_provider_promises_only_for_the_dollars_that_it_has_seen() {
 }
 
 #[test]
+fn anybody_can_see_what_the_jar_was_made_with() {
+    let w = world();
+    let s = w.jar.setup();
+    assert_eq!(
+        (s.token, s.bitcoin, s.oracle),
+        (
+            w.usdc.address.clone(),
+            Bitcoin::Signet,
+            w.oracle.address.clone()
+        )
+    );
+    w.jar.stay();
+}
+
+#[test]
 fn a_forged_bill_with_the_same_hash_touches_nothing() {
     let w = world();
     let (thief, helper) = (w.someone(), w.new_provider());

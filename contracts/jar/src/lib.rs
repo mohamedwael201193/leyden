@@ -118,6 +118,14 @@ pub struct Receipt {
 }
 
 #[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setup {
+    pub token: Address,
+    pub bitcoin: Bitcoin,
+    pub oracle: Address,
+}
+
+#[contracttype]
 enum Key {
     Token,
     Bitcoin,
@@ -132,6 +140,7 @@ enum Key {
     Count,
 }
 
+/// 9 to 19 stay free, because the dollar's own contract uses those numbers and wallets have to tell them apart.
 #[contracterror]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -154,23 +163,23 @@ pub enum Error {
     TooEarly = 8,
 
     /// These are not the dollars that the provider has seen.
-    Changed = 9,
+    Changed = 20,
     /// Nobody has promised to pay this bill yet.
-    NotAccepted = 10,
+    NotAccepted = 21,
     /// Not enough free bond for this.
-    BondTooSmall = 11,
+    BondTooSmall = 22,
     /// The shop left the amount open, so the contract cannot know what is paid.
-    OpenAmount = 12,
+    OpenAmount = 23,
     /// The bill runs out before a provider has to answer.
-    BillExpired = 13,
+    BillExpired = 24,
     /// The bill belongs to another Bitcoin network.
-    OtherNetwork = 14,
+    OtherNetwork = 25,
     /// The price is further above the market than the payer allows.
-    TooExpensive = 15,
+    TooExpensive = 26,
     /// The oracle has no fresh price.
-    NoPrice = 16,
+    NoPrice = 27,
     /// Only bills are accepted or given back.
-    NotABillLock = 17,
+    NotABillLock = 28,
 }
 
 #[contractevent]
@@ -517,6 +526,16 @@ impl Jar {
     pub fn stay(env: Env) {
         env.deployer()
             .extend_ttl(env.current_contract_address(), KEEP - DAY, KEEP);
+    }
+
+    /// The money, the bitcoin network and the price oracle that this jar was made with. They never change.
+    pub fn setup(env: Env) -> Setup {
+        let store = env.storage().instance();
+        Setup {
+            token: store.get(&Key::Token).unwrap(),
+            bitcoin: store.get(&Key::Bitcoin).unwrap(),
+            oracle: store.get(&Key::Oracle).unwrap(),
+        }
     }
 
     /// What a Lightning bill says, after its signature was checked. Any contract can ask.
