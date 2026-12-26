@@ -13,7 +13,7 @@ function watch(page: Page) {
   return problems;
 }
 
-for (const [name, width, height] of [['phone', 390, 844], ['small phone', 360, 640], ['tablet', 768, 1024], ['desktop', 1440, 900]] as const) {
+for (const [name, width, height] of [['phone', 390, 844], ['small phone', 360, 640], ['old phone', 375, 667], ['tablet', 768, 1024], ['desktop', 1440, 900]] as const) {
   test(`the landing page fits a ${name} and throws nothing`, async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width, height } });
     const problems = watch(page);

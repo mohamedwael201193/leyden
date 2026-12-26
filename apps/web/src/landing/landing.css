@@ -1244,6 +1244,12 @@
     transform: none;
   }
 }
+/* On the smallest phones the card needs one line more. */
+@media (max-width: 379px) {
+  .hero {
+    padding-bottom: 122px;
+  }
+}
 /* Between a tablet and a laptop the words keep clear of the jar, and the menu folds. */
 @media (max-width: 1240px) {
   .nav nav {
