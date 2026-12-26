@@ -56,6 +56,8 @@ export interface PaidBill {
   at: number;
 }
 
+const NO_PRICE = "The contract cannot compare this price right now: one of its price oracles does not answer properly. Nothing was signed.";
+
 /** The contract shows at most this many providers at once. */
 const PAGE = 50;
 
@@ -126,6 +128,17 @@ export class Jar extends Caller {
     return p && { address, url: String(p.url), bond: p.bond, tied: p.tied, broken: p.broken };
   }
 
+  /** Whether this account can take dollars right now. Ask it before a secret is shown: a claim that fails has shown it. */
+  async takesDollars(account: string): Promise<boolean> {
+    try {
+      return (await this.ask("authorized", [accountArg(account)], this.config.token)) === true;
+    } catch (e) {
+      // The dollar's contract stops when the account has no line for it. A server that is silent says nothing.
+      if (e instanceof LedgerError && e.code !== "unknown") return false;
+      throw e;
+    }
+  }
+
   /** What an allowance still permits, or null when there is none. */
   async allowance(key: Pick<AllowanceKey, "account" | "allowance" | "rule">): Promise<AllowanceState | null> {
     const [raw, now] = await Promise.all([this.ask("get", [accountArg(key.account), countArg(key.rule)], key.allowance), this.now()]);
@@ -143,14 +156,17 @@ export class Jar extends Caller {
   /**
    * The lock for this quote, simulated and ready for the payer's signature. The payer signs for the shop's own bill, and
    * the contract reads it again: the shop's signature, the amount and the time. It also compares the price with the
-   * oracle on the ledger. `fair` is false when the oracle had no fresh price, and then only the wallet has compared it.
+   * oracles on the ledger. When those have no fresh price it stops with `no_price` and builds nothing, so that no wallet
+   * signs without that limit by accident. `withoutPrice` goes on all the same. Only pass it after the person has been told
+   * that nobody but the wallet itself has compared the price.
    */
   async buildLock(
     payer: string,
     quote: Quote,
     bill: string,
     smart?: SmartPayer,
-  ): Promise<Unsigned & { acceptBy: number; refundAt: number; fair: boolean }> {
+    { withoutPrice = false }: { withoutPrice?: boolean } = {},
+  ): Promise<Unsigned & { acceptBy: number; refundAt: number; /** Whether the contract compares the price as well. */ fair: boolean }> {
     const { contract, token } = this.config;
     if (quote.contract !== contract || quote.token !== token) {
       throw new LedgerError("quote_mismatch", "The quote names another contract or another token.");
@@ -178,8 +194,10 @@ export class Jar extends Caller {
         validUntil: quote.expiresAt,
         permission: { contract, function: "pay", inside: [intoContract(token, payer, contract, quote.stroops)] },
       });
-    const checked = await build(Math.round(MAX_PERCENT * 100)).catch((e: unknown) => {
-      if (e instanceof LedgerError && e.code === "no_price") return null;
+    const checked = await build(Math.round(MAX_PERCENT * 100)).catch((why: unknown) => {
+      // An oracle that uses up everything a transaction may use is as good as silent.
+      const e = why instanceof LedgerError && why.message.includes("Error(Budget") ? new LedgerError("no_price", NO_PRICE) : why;
+      if (withoutPrice && e instanceof LedgerError && e.code === "no_price") return null;
       throw e;
     });
     const transaction = checked ?? (await build(0));

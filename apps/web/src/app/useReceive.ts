@@ -61,6 +61,8 @@ export function useReceive() {
         }
         const why = whyNotTake(lock, k.offer, ledgerNow);
         if (why) throw new Error(why);
+        // Asked before the secret leaves this browser. A claim that cannot land would still have shown it.
+        if (!(await jar.takesDollars(k.offer.payee))) throw new Error('Your account cannot take USDC right now. Open a USDC line in your wallet, and then take the dollars.');
         setPhase('claiming');
         const built = await jar.claim(k.secret, k.offer.provider, purse.current.sender ?? k.offer.payee, lock?.acceptBy);
         const signed = await purse.current.sign(built.xdr);

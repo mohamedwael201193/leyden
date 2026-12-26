@@ -1,4 +1,4 @@
-import { checkQuote, checkReceipt, decodeInvoice, dollarsToMsat, invoiceFrom, openAddress, ProviderError, readCode, toHex, type Bid, type Invoice, type Payment, type PayTarget, type Quote } from '@leyden/pay';
+import { checkQuote, checkReceipt, decodeInvoice, dollarsToMsat, invoiceFrom, LedgerError, openAddress, ProviderError, readCode, toHex, type Bid, type Invoice, type Payment, type PayTarget, type Quote } from '@leyden/pay';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -16,7 +16,7 @@ import { payFromTab, tabPriceFor, type MyTab } from '../lib/tab';
 import { useWallet } from './wallet';
 
 export type Phase = 'code' | 'reading' | 'amount' | 'tab' | 'tabbing' | 'tabpaid' | 'price' | 'signing' | 'locking' | 'locked' | 'accepted' | 'claiming' | 'done' | 'waiting' | 'refunding' | 'returned' | 'stopped';
-export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean; to?: PayTarget; /** Whose price this is. */ by: string; /** Why it is not our own provider's. */ instead?: string };
+export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean; to?: PayTarget; /** Whose price this is. */ by: string; /** Why it is not our own provider's. */ instead?: string; /** The contract had no price to compare it with, and the person has been told. */ unchecked?: boolean };
 
 /** A payment from the open tab: no transaction, and under a second. */
 export type FromTab = { invoice: Invoice; tab: MyTab; stroops: string; market: number; check?: string; to?: PayTarget; paid?: { stroops: string; seconds: number; secret: string; at: number } };
@@ -315,11 +315,13 @@ export function usePay() {
     let signed: string;
     let acceptAt: number;
     try {
-      const built = await jar.buildLock(payer, quote, invoice.text, wallet.smart);
+      const built = await jar.buildLock(payer, quote, invoice.text, wallet.smart, { withoutPrice: !!priced.unchecked });
       signed = await wallet.sign(built.xdr);
       acceptAt = built.acceptBy;
     } catch (e) {
-      setProblem(say(e));
+      // Not a dead end, but nobody signs without that check before the page has said so.
+      if (e instanceof LedgerError && e.code === 'no_price') setPriced({ ...priced, unchecked: true });
+      else setProblem(say(e));
       setPhase('price');
       return;
     }

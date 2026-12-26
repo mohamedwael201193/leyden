@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, AtSign, Camera, Check, Coffee, ExternalLink, Hourglass, Undo2, Zap } from 'lucide-react';
+import { ArrowRight, AtSign, Camera, Check, Coffee, ExternalLink, Hourglass, Scale, Undo2, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -277,14 +277,14 @@ function HowMuch({ flow, first }: { flow: Flow; first: string | null }) {
 }
 
 function Price({ flow }: { flow: Flow }) {
-  const { quote, percent, invoice, silent, to, instead } = flow.priced!;
+  const { quote, percent, invoice, silent, to, instead, unchecked } = flow.priced!;
   const wallet = useWallet();
   const now = useNow(1000);
   const gone = now > quote.expiresAt;
   const short_ = (wallet.balance?.usdc ?? 0) * 1e7 < Number(quote.stroops);
   const checks: [string, string][] = [
     ['Against the market', `${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'}, fee inside`],
-    ['Who compares it again', 'The contract'],
+    ['Who compares it again', unchecked ? 'Nobody right now' : 'The contract'],
     ['Who can ever get it', 'The provider or you'],
   ];
   return (
@@ -305,13 +305,18 @@ function Price({ flow }: { flow: Flow }) {
           </button>
         ) : (
           <button type="button" className="btn" disabled={flow.phase === 'signing' || short_} onClick={() => void flow.lock()}>
-            {flow.phase === 'signing' ? 'Waiting for your approval' : `Put ${dollars(quote.stroops)} in the jar`}
+            {flow.phase === 'signing' ? 'Waiting for your approval' : unchecked ? `Pay ${dollars(quote.stroops)} all the same` : `Put ${dollars(quote.stroops)} in the jar`}
           </button>
         )}
         <button type="button" className="btn btn--line" onClick={flow.reset}>
           Cancel
         </button>
       </div>
+      {unchecked && (
+        <Note icon={Scale} name="The contract cannot compare this price right now.">
+          Its three price oracles are silent or do not agree. Only your browser has compared it, with two exchanges. Nothing was signed yet.
+        </Note>
+      )}
       {instead && (
         <Note icon={Zap} name="Another provider pays this one.">
           Ours said: {instead}

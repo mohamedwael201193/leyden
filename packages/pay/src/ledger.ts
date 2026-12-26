@@ -75,7 +75,7 @@ const CONTRACT_ERRORS: Record<string | number, [LedgerErrorCode, string]> = {
   24: ["bill_expired", "The invoice runs out too soon. Ask the shop for a new one."],
   25: ["wrong_network", "The invoice belongs to another Bitcoin network."],
   26: ["too_expensive", "The contract compared this price with the market and refused it."],
-  27: ["no_price", "The price oracle has no fresh price right now."],
+  27: ["no_price", "The contract cannot compare this price right now: its price oracles are silent or do not agree. Nothing was signed."],
   28: ["refused", "This step is only for payments to a shop."],
   40: ["bad_bill", "The contract cannot read this as a Lightning invoice."],
   41: ["bad_bill", "The contract found a wrong letter in the invoice."],

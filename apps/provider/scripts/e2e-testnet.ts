@@ -45,7 +45,7 @@ if (!check.ok) throw new Error(check.problems.map((p) => p.message).join(" "));
 console.log(`quote: ${Number(quote.stroops) / 1e7} USDC, ${check.percent}% above the market`);
 
 const started = Date.now();
-const lock = await jar.buildLock(payer.key.publicKey(), quote, shop.invoice);
+const lock = await jar.buildLock(payer.key.publicKey(), quote, shop.invoice, undefined, { withoutPrice: true });
 lock.transaction.sign(payer.key);
 console.log(`locked: ${link(await jar.sendLock(lock.transaction.toXdr()))}`);
 
