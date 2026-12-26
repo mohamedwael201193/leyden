@@ -95,6 +95,12 @@ PROVIDER_URL=http://localhost:8787 pnpm demo
 
 For a public address, set `ALLOWED_ORIGINS` to your site and `TRUST_PROXY=1` behind a host's proxy. For more than a trial, set `DATABASE_URL` and `LN_DATABASE_URL` to a Postgres database that is backed up: the Lightning node's state is money.
 
+## Pay for your visitors
+
+`HOUSE_SECRET` is the key of a second account of yours. With it, `POST /api/house` with an invoice of up to `HOUSE_MAX_SATS` puts that account's dollars into the jar for it, and the usual payment follows. It is for people who want to see a payment and have no Stellar wallet. It can cost at most `HOUSE_PER_DAY` such invoices a day, each address on the internet gets three, and dollars that nobody promises for come back by themselves. The rules are in [`house.ts`](../apps/provider/src/house.ts) and its [tests](../apps/provider/test/house.test.ts).
+
+Two or three providers can share one machine and one port, each with its own account and database: see the first lines of [`two.ts`](../apps/provider/src/two.ts).
+
 ## What it earns and what it can lose
 
 It earns 1% of every payment (`FEE_BPS=100`) and pays the Lightning routing fee and a small Stellar network fee out of it. A promise that it breaks costs a tenth of that payment, out of the bond. What it can lose, and how the limits bound that, is in [ARCHITECTURE.md](ARCHITECTURE.md#what-the-provider-risks).
