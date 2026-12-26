@@ -586,6 +586,59 @@ fn bad_amounts_deadlines_and_second_uses_are_refused() {
     );
 }
 
+/// The last value that is allowed, and the first that is not.
+#[test]
+fn every_limit_holds_to_the_second_and_to_the_cent() {
+    let w = world();
+    // An hour to accept, a week in the jar, and a bill that ends in the very second in which a provider has to answer.
+    let week = bills::sign(9, w.hash.to_array(), MSAT, T0, MAX_ACCEPT);
+    let try_pay = |accept: u64, refund: u64| {
+        w.jar.try_pay(
+            &w.payer,
+            &w.provider,
+            &TEN,
+            &w.text(&week),
+            &(T0 + accept),
+            &(T0 + refund),
+            &0,
+        )
+    };
+    assert_eq!(
+        try_pay(MAX_ACCEPT, MAX_LOCK + 1),
+        Err(Ok(Error::BadDeadline))
+    );
+    assert_eq!(
+        try_pay(MAX_ACCEPT + 1, MAX_LOCK),
+        Err(Ok(Error::BillExpired))
+    );
+    assert!(try_pay(MAX_ACCEPT, MAX_LOCK).is_ok());
+    let late = w
+        .jar
+        .try_hold(&w.provider, &w.payer, &TEN, &w.hash, &(T0 + MAX_ACCEPT + 1));
+    assert_eq!(late, Err(Ok(Error::BadDeadline)));
+    w.jar
+        .hold(&w.provider, &w.payer, &TEN, &w.hash, &(T0 + MAX_ACCEPT));
+
+    // The web address and the bond of a provider.
+    let long = |n: usize| String::from_str(&w.env, &"a".repeat(n));
+    w.jar.open(&w.provider, &long(200), &0);
+    assert_eq!(
+        w.jar.try_open(&w.provider, &long(201), &0),
+        Err(Ok(Error::BadAmount))
+    );
+    assert_eq!(
+        w.jar.try_open(&w.provider, &long(9), &-1),
+        Err(Ok(Error::BadAmount))
+    );
+    for amount in [0, -1] {
+        assert_eq!(
+            w.jar.try_unbond(&w.provider, &amount),
+            Err(Ok(Error::BadAmount))
+        );
+    }
+    assert_eq!(w.tied().0, TEN);
+}
+
 #[test]
 fn each_step_asks_the_right_person() {
     let w = world();

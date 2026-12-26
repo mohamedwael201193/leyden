@@ -96,6 +96,67 @@ fn one_wrong_letter_anywhere_is_no_bill() {
     }
 }
 
+/// The same bill with the other of the two signatures that say the same. Some wallets write it, and the network of Stellar
+/// takes only the first kind, so the reader has to turn it round.
+#[test]
+fn the_other_form_of_a_signature_means_the_same() {
+    use bitcoin::secp256k1::SecretKey;
+    let env = env();
+    for n in 0..300u64 {
+        let bill = sign(
+            1 + (n % 200) as u8,
+            [n as u8; 32],
+            1_000 + n,
+            1_798_000_000 + n,
+            3_600,
+        );
+        let truth = read(&env, &bill).unwrap().unwrap();
+        let (body, sum) = bill.split_at(bill.len() - 6);
+        let (body, signature) = body.split_at(body.len() - 104);
+        let words: Vec<bech32::Fe32> = signature
+            .chars()
+            .map(|c| bech32::Fe32::from_char(c).unwrap())
+            .collect();
+        use bech32::primitives::iter::{ByteIterExt, Fe32IterExt};
+        let mut bytes: Vec<u8> = words.into_iter().fes_to_bytes().collect();
+        let other = SecretKey::from_slice(&bytes[32..64]).unwrap().negate();
+        bytes[32..64].copy_from_slice(&other[..]);
+        bytes[64] ^= 1;
+        let signature: String = bytes
+            .into_iter()
+            .bytes_to_fes()
+            .map(|f| f.to_char())
+            .collect();
+        let again = read(&env, &mend(&format!("{body}{signature}{sum}"))).unwrap();
+        assert_eq!(again.unwrap(), truth, "bill {n}");
+    }
+}
+
+#[test]
+fn the_longest_bill_is_read_and_one_letter_more_is_not() {
+    let env = env();
+    let mut seen = (false, false);
+    // Digits of the amount move the length by one letter, and the text by one or two.
+    for (letters, msat) in (500..600).flat_map(|n| [1_000, 11_000, 111_000].map(|m| (n, m))) {
+        let bill = sign_with(
+            9,
+            [1; 32],
+            msat,
+            1_798_000_000,
+            3_600,
+            &"a".repeat(letters),
+            5,
+        );
+        if bill.len() == bill::LONGEST {
+            seen.0 = matches!(read(&env, &bill), Some(Ok(_)));
+        }
+        if bill.len() == bill::LONGEST + 1 {
+            seen.1 = matches!(read(&env, &bill), Some(Err(BillError::NotABill)));
+        }
+    }
+    assert_eq!(seen, (true, true));
+}
+
 /// Puts a checksum that fits under a bill, the way a forger would.
 fn mend(text: &str) -> String {
     let Some(at) = text.rfind('1') else {
@@ -219,17 +280,30 @@ fn another_implementation_says_the_same() {
 
 /// A bill for this hash, signed by a node with this key, on signet.
 pub fn sign(node: u8, hash: [u8; 32], msat: u64, made: u64, lasts: u64) -> String {
+    sign_with(node, hash, msat, made, lasts, "Two flat whites", 0)
+}
+
+/// `hops` makes the bill longer: the way to a shop whose channels are not public.
+fn sign_with(
+    node: u8,
+    hash: [u8; 32],
+    msat: u64,
+    made: u64,
+    lasts: u64,
+    about: &str,
+    hops: usize,
+) -> String {
     use bitcoin::{
         hashes::{sha256, Hash},
         secp256k1::{Secp256k1, SecretKey},
     };
-    use lightning_invoice::{Currency, InvoiceBuilder};
+    use lightning_invoice::{Currency, InvoiceBuilder, RouteHint, RouteHintHop, RoutingFees};
     let (curve, key) = (
         Secp256k1::new(),
         SecretKey::from_slice(&[node; 32]).unwrap(),
     );
     let mut b = InvoiceBuilder::new(Currency::Signet)
-        .description("Two flat whites".to_string())
+        .description(about.to_string())
         .payment_hash(sha256::Hash::from_byte_array(hash))
         .duration_since_epoch(core::time::Duration::from_secs(made))
         .min_final_cltv_expiry_delta(18)
@@ -237,6 +311,20 @@ pub fn sign(node: u8, hash: [u8; 32], msat: u64, made: u64, lasts: u64) -> Strin
         .expiry_time(core::time::Duration::from_secs(lasts));
     if msat > 0 {
         b = b.amount_milli_satoshis(msat);
+    }
+    if hops > 0 {
+        let hop = RouteHintHop {
+            src_node_id: key.public_key(&curve),
+            short_channel_id: 7,
+            fees: RoutingFees {
+                base_msat: 1,
+                proportional_millionths: 1,
+            },
+            cltv_expiry_delta: 40,
+            htlc_minimum_msat: None,
+            htlc_maximum_msat: None,
+        };
+        b = b.private_route(RouteHint(std::vec![hop; hops]));
     }
     b.build_signed(|m| curve.sign_ecdsa_recoverable(m, &key))
         .unwrap()
