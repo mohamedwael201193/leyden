@@ -26,7 +26,10 @@ for (const [name, width, height] of [['phone', 390, 844], ['small phone', 360, 6
     if (width <= 1000) {
       expect(words.y + words.height).toBeLessThanOrEqual(picture.y);
       expect(words.x).toBeGreaterThanOrEqual(12);
-      if (card) expect(picture.y + picture.height).toBeLessThanOrEqual(card.y + 14);
+      if (card) {
+        expect(picture.y + picture.height).toBeLessThanOrEqual(card.y + 1);
+        expect(card.x).toBeGreaterThanOrEqual(12);
+      }
     } else expect((await page.locator('.hero h1').boundingBox())!.x).toBeLessThan(picture.x);
     await page.locator('#who').scrollIntoViewIfNeeded();
     await expect(page.locator('#who')).toBeVisible();

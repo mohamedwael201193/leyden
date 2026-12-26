@@ -844,14 +844,18 @@
   .how ol {
     margin-top: 18px;
   }
-  /* The picture begins where the words end, however many lines they need, and the card lies below it. */
+  /* Words, picture, card: each begins where the one before it ends, however many lines it needs. */
   .hero {
     display: flex;
     flex-direction: column;
-    padding-bottom: 80px;
+    align-items: stretch;
+    padding-block: 98px 14px;
   }
   .hero__copy {
-    padding-block: 98px 0;
+    display: contents;
+  }
+  .hero__copy > * {
+    margin-inline: var(--gut);
   }
   .hero p {
     margin-top: 20px;
@@ -1185,22 +1189,16 @@
   margin-top: 6px;
 }
 @media (max-width: 1000px) {
-  /* At the lower edge of the first screen, below the jar. */
-  .hero .hero__copy {
-    position: static;
-  }
   .hero .hero__copy > * {
     position: relative;
     z-index: 1;
   }
+  /* At the lower edge of the first screen, below the jar. */
   .hero .hero__copy > .live {
-    position: absolute;
-    right: 20px;
-    bottom: 14px;
-    left: 20px;
+    order: 2;
     width: auto;
     max-width: 520px;
-    margin: 0;
+    margin: 0 var(--gut);
     padding: 4px;
   }
   .live a,
@@ -1242,12 +1240,6 @@
   .beats .is-on {
     opacity: 1;
     transform: none;
-  }
-}
-/* On the smallest phones the card needs one line more. */
-@media (max-width: 379px) {
-  .hero {
-    padding-bottom: 122px;
   }
 }
 /* Between a tablet and a laptop the words keep clear of the jar, and the menu folds. */
