@@ -1,3 +1,5 @@
+import { NWCClient } from '@getalby/sdk';
+import { checkReceipt, invoiceFrom, openAddress, readCode } from '@leyden/pay';
 import { devices, expect, test, type Page } from '@playwright/test';
 
 /** Every test is a new person: a fresh browser without a wallet. */
@@ -155,6 +157,36 @@ test('a reload in the middle of a payment ends at the receipt', async ({ page })
   await expect.poll(() => page.evaluate(() => localStorage.getItem('leyden.payments') ?? '')).toContain('lockTx');
   await page.reload();
   await expect(page.getByRole('heading', { name: /^Shop paid in \d+ seconds$/ })).toBeVisible({ timeout: 90_000 });
+});
+
+test('somebody else’s Lightning library pays from the tab, and cannot spend more than is on it', async ({ page }) => {
+  await page.goto('/app/tab');
+  await page.getByRole('button', { name: /Just try it/ }).click();
+  await page.getByRole('button', { name: 'Put $1 on a tab' }).click();
+  await page.getByText('Pay from another Lightning app').click();
+  await page.getByRole('button', { name: 'Make a link' }).click();
+  await expect(page.getByText('Waiting for the app')).toBeVisible();
+  // The page gives the link to the clipboard. The test reads it there.
+  await page.evaluate(() => (navigator.clipboard.writeText = (t) => Promise.resolve(void ((window as unknown as { link: string }).link = t))));
+  await page.getByRole('button', { name: 'Copy the link' }).click();
+  const app = new NWCClient({ nostrWalletConnectUrl: await page.evaluate(() => (window as unknown as { link: string }).link) });
+
+  expect(await app.getInfo()).toMatchObject({ alias: 'Leyden', network: 'signet' });
+  const before = (await app.getBalance()).balance;
+  const code = readCode('refund@lnurl.mutinynet.com');
+  if (code.kind !== 'address') throw new Error('That is an address.');
+  const shop = await openAddress(code);
+  const { invoice } = await invoiceFrom(shop, 21_000n);
+  const { preimage } = await app.payInvoice({ invoice: invoice.text });
+  expect(await checkReceipt(preimage, invoice.hash)).toBe(true);
+  expect((await app.getBalance()).balance).toBeLessThan(before);
+  await expect(page.getByRole('img', { name: '1 purchase' })).toBeVisible();
+
+  const { invoice: dear } = await invoiceFrom(shop, 5_000_000n);
+  await expect(app.payInvoice({ invoice: dear.text })).rejects.toMatchObject({ code: 'INSUFFICIENT_BALANCE' });
+  await page.getByRole('button', { name: 'Take it back' }).click();
+  await expect(page.getByRole('button', { name: 'Make a link' })).toBeVisible();
+  app.close();
 });
 
 test('an open tab pays an ordinary address in a moment, and the slate counts it', async ({ page }) => {

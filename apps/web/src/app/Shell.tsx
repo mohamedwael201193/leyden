@@ -10,6 +10,7 @@ import { Logo } from '../ui/Logo';
 import './app.css';
 import './parts.css';
 import { Purse } from './parts/Account';
+import { LineOpen } from './parts/ConnectApp';
 import { InTheJar } from './parts/InTheJar';
 import { Welcome } from './pages/Welcome';
 import { useWallet } from './wallet';
@@ -78,6 +79,7 @@ export function Shell() {
                 <i aria-hidden />
                 {ready ? 'Provider is ready' : status.isLoading ? 'Asking the provider' : (status.data?.reason ?? 'Provider is not answering')}
               </p>
+              <LineOpen />
               <Purse />
             </>
           )}

@@ -1,6 +1,6 @@
 # A tour of Leyden
 
-Every picture was taken on [the live site](https://leyden-pay.vercel.app) on 26 December 2026, at 1440 and 390 px, with new accounts and real test payments.
+Every picture was taken on [the live site](https://leyden-pay.vercel.app) on 26 and 27 December 2026, at 1440 and 390 px, with new accounts and real test payments.
 
 ## 1 · Start with a finger, one press or your own wallet
 
@@ -16,6 +16,10 @@ Every picture was taken on [the live site](https://leyden-pay.vercel.app) on 26 
 | **Fingerprint or face** | An account of your own on Stellar, with test dollars, in about fifteen seconds | One touch. No seed phrase, no extension, no email |
 | **Just try it** | A test wallet in this browser | One press |
 | **Your Stellar wallet** | Varial (formerly Freighter), MetaMask, LOBSTR, xBull and more, through Stellar Wallets Kit | An approval for each signature |
+
+<img src="readme/welcome-1440.jpg" alt="An open jar on a white counter, dollars hanging in the air above it, two locks on its neck, and three ways in below" width="100%">
+
+The dollars hang in the air until the account is really open, and the first lock closes when the ledger says so. The gold one is [the second key](#7--two-keys-one-touch), for whoever wants it.
 
 The fingerprint account is OpenZeppelin's smart account, through Stellar's [Smart Account Kit](https://github.com/stellar/smart-account-kit). Paying takes one touch and receiving takes none. We use no fee service on purpose: it would see the secret of an incoming payment before the ledger does.
 
@@ -50,7 +54,7 @@ The contract reads the bill before anything moves, and your browser says whether
 </tr>
 </table>
 
-Put a dollar on a tab. The demo shop sells Benjamin Franklin's advice about money, one line for a cent, and every line is a Lightning payment of its own. While a tab is open, ordinary codes are paid from it, too. When you close it, one transaction pays the provider and sends the rest back to you.
+Put any amount from $0.50 to $25 on a tab. The demo shop sells Benjamin Franklin's advice about money, one line for a cent, and every line is a Lightning payment of its own. While a tab is open, ordinary codes are paid from it, too, and so is whatever another Lightning app wants to pay: press **Pay from another Lightning app** and give it the link. When you close it, one transaction pays the provider and sends the rest back to you.
 
 ## 5 · Run a till that ends in dollars
 

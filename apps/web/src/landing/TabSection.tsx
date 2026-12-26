@@ -1,4 +1,4 @@
-import { ArrowRight, Bot } from 'lucide-react';
+import { ArrowRight, Bot, PlugZap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Tally } from '../figures/Slate';
@@ -29,6 +29,12 @@ export function TabSection() {
           <p className="tab__agent">
             <Bot size={24} aria-hidden />
             <span>Made for AI agents, too. The key of a tab is all they need: no account, no coins for fees, and never more than you put on it.</span>
+          </p>
+          <p className="tab__agent">
+            <PlugZap size={24} aria-hidden />
+            <span>
+              <b>Keep your Lightning app.</b> If it speaks Nostr Wallet Connect, give it a link, and it pays from your dollars on Stellar without knowing it.
+            </span>
           </p>
         </Reveal>
         <figure className="slate tab__slate">

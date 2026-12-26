@@ -144,3 +144,44 @@
     scroll-margin-top: 84px;
   }
 }
+
+/* A link for another app, as a code to scan */
+.pairing {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  padding-bottom: 20px;
+}
+.pairing__qr {
+  width: 100%;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+}
+.pairing > div {
+  display: grid;
+  gap: 14px;
+}
+.pairing ul {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.tab-program > .btn {
+  margin-bottom: 20px;
+}
+.side__line {
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .pairing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pairing__qr {
+    max-width: 240px;
+  }
+}

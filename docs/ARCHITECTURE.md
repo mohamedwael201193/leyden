@@ -104,6 +104,12 @@ One payment through the jar takes three transactions, about ten seconds and near
 
 The contract never sees the bills of a tab, only their hashes. So here the payer's own program has to read each bill before it signs, and the library does. The provider's side is in [`tabs.ts`](../apps/provider/src/tabs.ts), the payer's in [`tab.ts`](../packages/pay/src/tab.ts).
 
+### Other Lightning apps
+
+Many Lightning apps do not hold money themselves. They ask a wallet to pay, in sealed letters through a relay: Nostr Wallet Connect, NIP-47. The page with an open tab is such a wallet ([`nwc.ts`](../apps/web/src/lib/nwc.ts), [`connect.ts`](../apps/web/src/lib/connect.ts)). It makes two keys, one for itself and one for the link that the app gets, tells the relay what it can do (`get_info`, `get_balance`, `pay_invoice`, `lookup_invoice`) and answers each letter with a purchase from the tab and the shop's secret.
+
+We could have answered from the provider's server, so that it works while the browser is closed. But then the provider would hold the key of a tab that only the payer may spend, and the tab would protect nobody any more. So the browser that made the link has to be open.
+
 ## A second key that is quantum-safe
 
 A passkey signs with a curve. Its public key is on the ledger, and a large quantum computer could work out the private one. So the owner can add a key of another kind, ML-DSA-65, to the same rule of the account. OpenZeppelin's account then asks for both signatures. [`contracts/quantum`](../contracts/quantum) checks the second one with a function that Stellar has had since Protocol 30.

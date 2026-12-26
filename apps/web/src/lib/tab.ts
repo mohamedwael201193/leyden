@@ -46,7 +46,12 @@ export const earlierTab = (): MyTab | null => {
   const tab = kept();
   return tab && tab.contract !== config.tab && !tab.closeTx && tab.until > nowSeconds() ? tab : null;
 };
-export const keepTab = (t: MyTab | null) => (t ? localStorage.setItem(KEY, JSON.stringify(t)) : localStorage.removeItem(KEY));
+export const TAB_CHANGED = 'leyden:tab';
+export const keepTab = (t: MyTab | null) => {
+  if (t) localStorage.setItem(KEY, JSON.stringify(t));
+  else localStorage.removeItem(KEY);
+  dispatchEvent(new Event(TAB_CHANGED));
+};
 
 export const desk = new TabDesk({ rpcUrl: config.rpc, networkPassphrase: config.passphrase, contract: config.tab, token: config.usdc });
 
@@ -64,7 +69,15 @@ export async function openTab(w: Payer, stroops: string): Promise<MyTab> {
   return tab;
 }
 
-export const walletOf = (t: Pick<MyTab, 'secret'>) => new TabWallet({ contract: config.tab, networkPassphrase: config.passphrase, url: config.api, secret: t.secret });
+/** One for each key, so that all parts of this page count the same purchases, and buy one thing after the other. */
+const wallets = new Map<string, TabWallet>();
+export function walletOf({ secret }: Pick<MyTab, 'secret'>): TabWallet {
+  const known = wallets.get(secret);
+  if (known) return known;
+  const made = new TabWallet({ contract: config.tab, networkPassphrase: config.passphrase, url: config.api, secret });
+  wallets.set(secret, made);
+  return made;
+}
 
 /** What an agent needs to buy from this tab. */
 export const passOf = (t: Pick<MyTab, 'secret'>) => ({ tab: config.tab, provider: config.api, secret: t.secret });

@@ -10,9 +10,10 @@ import { nowSeconds } from '../../lib/clock';
 import { txLink } from '../../lib/config';
 import { clock, day, dollars, plain } from '../../lib/format';
 import { useStatus } from '../../lib/live';
-import { askLine, buyLine, desk, earlierTab, keepTab, openTab, passOf, savedTab, shopSize, walletOf, type Bought, type MyTab } from '../../lib/tab';
+import { askLine, buyLine, desk, earlierTab, keepTab, openTab, passOf, savedTab, shopSize, TAB_CHANGED, walletOf, type Bought, type MyTab } from '../../lib/tab';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Borrowed } from '../parts/Borrowed';
+import { ConnectApp } from '../parts/ConnectApp';
 import { Chip, Note } from '../parts/Note';
 import { Printer } from '../parts/Printer';
 import { CopyButton } from '../parts/Qr';
@@ -143,6 +144,16 @@ function OpenTab({ tab, change }: { tab: MyTab; change: (t: MyTab | null) => voi
     return () => void (running.current = false);
   }, [wallet, update]);
 
+  // Another app, or the page for ordinary codes, has bought something from the same tab.
+  useEffect(() => {
+    const look = () => {
+      const kept = savedTab();
+      if (kept?.secret === tab.secret && kept.count > latest.current.count) update({ spent: kept.spent, count: kept.count });
+    };
+    addEventListener(TAB_CHANGED, look);
+    return () => removeEventListener(TAB_CHANGED, look);
+  }, [tab.secret, update]);
+
   const line = (tab.bought.at(-1)?.line ?? 0) + 1;
   const left = BigInt(tab.amount) - BigInt(tab.spent);
   const ended = size > 0 && line > size;
@@ -209,6 +220,7 @@ function OpenTab({ tab, change }: { tab: MyTab; change: (t: MyTab | null) => voi
         </div>
         <Problem text={problem} />
         {gone && <Rescue tab={tab} done={(tx) => update({ closeTx: tx })} />}
+        <ConnectApp />
         <Program tab={tab} />
       </section>
       <Paper bought={tab.bought} size={size} reading={reading} ended={ended} one={() => void read(false)} stop={() => (running.current = false)} />

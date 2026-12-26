@@ -8,6 +8,7 @@ A Lightning invoice is a bill that the shop's own node has signed. The contract 
 
 - [Pay for a coffee](https://leyden-pay.vercel.app/app?start=guest): a test wallet opens by itself
 - [Buy by the cent](https://leyden-pay.vercel.app/app/tab): many Lightning payments from one tab, two transactions on Stellar
+- The same page gives a link for Nostr Wallet Connect: other Lightning apps then pay from the tab, in dollars on Stellar, without knowing it
 - [Open a till](https://leyden-pay.vercel.app/app/shop): any Lightning wallet pays, and the shopkeeper gets USDC
 - [Give an allowance](https://leyden-pay.vercel.app/app/allowance): a key for a person or an AI agent that can only pay Lightning bills, up to a daily limit
 - [Two keys, one touch](https://leyden-pay.vercel.app/app/keys): a quantum-safe second key that the passkey makes by itself, with a list of what it does not protect
