@@ -116,7 +116,7 @@ export class Richard {
   }
 
   async #ask(line: number): Promise<string[]> {
-    const { invoice } = await this.#shop.bill(SATS, `Poor Richard, line ${String(line)}`);
+    const { invoice } = await this.#shop.bill(SATS, `Poor Richard, line ${String(line)}`, true);
     const { hash, expiresAt, network } = decodeInvoice(invoice);
     const until = Math.min(this.#now() + GOOD_SECONDS, expiresAt);
     const token = this.#ticket({ hash, line, until });

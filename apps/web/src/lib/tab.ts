@@ -1,4 +1,4 @@
-import { authorization, newTabSecret, readChallenge, TabDesk, tabId, TabWallet, type SmartPayer } from '@leyden/pay';
+import { authorization, newTabSecret, readChallenge, TabDesk, tabId, TabWallet, type Challenge, type SmartPayer } from '@leyden/pay';
 
 import { nowSeconds } from './clock';
 import { config, provider } from './config';
@@ -94,15 +94,18 @@ export async function shopSize(): Promise<number> {
 }
 
 /** Asks for the invoice of a line. It costs nothing, so it can happen before somebody wants it. */
-export async function askLine(line: number) {
-  const r = await fetch(`${config.api}/api/richard/${line}`, { signal: AbortSignal.timeout(20_000) });
-  const asked = r.status === 402 ? readChallenge(r.headers.get('www-authenticate')) : null;
-  if (!asked) throw new Error('The shop did not say what this line costs. Try again in a moment.');
-  return asked;
+export async function askLine(line: number, tries = 3): Promise<Challenge> {
+  const r = await fetch(`${config.api}/api/richard/${line}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  const asked = r?.status === 402 ? readChallenge(r.headers.get('www-authenticate')) : null;
+  if (asked) return asked;
+  // Nothing is paid yet, so asking once more costs nothing.
+  if (tries <= 1) throw new Error('The shop did not say what this line costs. Try again in a moment.');
+  await new Promise((done) => setTimeout(done, 900));
+  return askLine(line, tries - 1);
 }
 
 /** Pays for one line from the tab and shows the shop's own secret to the shop. */
-export async function buyLine(wallet: TabWallet, line: number, asked: Awaited<ReturnType<typeof askLine>>): Promise<Bought> {
+export async function buyLine(wallet: TabWallet, line: number, asked: Challenge): Promise<Bought> {
   const paid = await wallet.buy(asked.invoice.text, MOST, await market());
   const r = await fetch(`${config.api}/api/richard/${line}`, { headers: { authorization: authorization(asked, paid.secret) }, signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Error('The line is paid, and the shop did not hand it over. Its receipt is in this browser.');

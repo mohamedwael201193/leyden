@@ -79,6 +79,8 @@ const Env = z.object({
   HOUSE_PER_DAY: whole(30),
 
   SHOP_MINT_URL: url.default("https://cashu.mutinynet.com"),
+  /** A second wallet for the demo shop, and the first one for its small things. Only for the test network Mutinynet. */
+  SHOP_ADDRESS: z.string().max(200).default("refund@lnurl.mutinynet.com"),
   SHOP_LN_URL: url.optional(),
   SHOP_LN_TOKEN: z.string().optional(),
   SHOP_NOTE: z.string().max(100).default("Demo shop"),
@@ -193,7 +195,7 @@ export function readConfig(env: Record<string, string | undefined>) {
     },
     tab: e.TAB_CONTRACT === undefined ? null : { contract: e.TAB_CONTRACT, minStroops: e.TAB_MIN_STROOPS, maxStroops: e.TAB_MAX_STROOPS },
     house: e.HOUSE_SECRET === undefined ? null : { key: Keypair.fromSecret(e.HOUSE_SECRET), maxSats: e.HOUSE_MAX_SATS, perDay: e.HOUSE_PER_DAY, acceptSeconds: e.ACCEPT_SECONDS },
-    shop: { mintUrl: e.SHOP_MINT_URL, nodeUrl: e.SHOP_LN_URL, nodeToken: e.SHOP_LN_TOKEN, note: e.SHOP_NOTE },
+    shop: { mintUrl: e.SHOP_MINT_URL, address: e.LIGHTNING === "mutinynet" ? e.SHOP_ADDRESS : null, nodeUrl: e.SHOP_LN_URL, nodeToken: e.SHOP_LN_TOKEN, note: e.SHOP_NOTE },
     demo: stellar === "testnet" && ecash === null && e.SHOP_LN_URL === undefined && e.DEMO_MAX_STROOPS > 0 ? { maxStroops: e.DEMO_MAX_STROOPS, maxPerHour: 30 } : null,
   };
 }

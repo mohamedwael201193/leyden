@@ -1,6 +1,7 @@
-// The demo shop: a wallet that has nothing to do with the provider makes the invoice.
-import { decodeInvoice } from "@leyden/pay";
-import type { ShopInvoice, ShopRequest } from "@leyden/pay";
+// The demo shop: a wallet that has nothing to do with the provider makes the invoice. There are two such wallets, and each one
+// steps in when the other does not answer: a public mint, and the Lightning address of the test network's own faucet.
+import { decodeInvoice, invoiceFrom, openAddress, readCode } from "@leyden/pay";
+import type { PayTarget, ShopInvoice, ShopRequest } from "@leyden/pay";
 import { z } from "zod";
 import type { Config } from "./config.ts";
 import { NodeDoor } from "./node.ts";
@@ -41,20 +42,22 @@ export class Shop {
     return this.bill(Number(sats), "item" in request && request.item ? MENU[request.item] : this.#config.shop.note);
   }
 
-  /** An invoice of any size, for something with a price of its own. */
-  async bill(sats: number, note: string): Promise<ShopInvoice> {
-    let made: ShopInvoice;
-    try {
-      made = this.#node ? await this.#fromNode(this.#node, sats, note) : await this.#fromMint(sats, note);
-      const read = decodeInvoice(made.invoice);
-      if (read.msat !== BigInt(sats) * 1000n || read.network !== this.#config.lightning.invoiceNetwork) {
+  /** An invoice of any size. For many small ones, `quick` asks the address first: the mint only makes about twenty a minute. */
+  async bill(sats: number, note: string, quick = false): Promise<ShopInvoice> {
+    const node = this.#node;
+    const mint = (): Promise<ShopInvoice> => this.#fromMint(sats, note);
+    const address = (): Promise<ShopInvoice> => this.#fromAddress(sats);
+    for (const ask of node ? [() => this.#fromNode(node, sats, note)] : quick ? [address, mint] : [mint, address]) {
+      try {
+        const made = await ask();
+        const read = decodeInvoice(made.invoice);
+        if (read.msat === BigInt(sats) * 1000n && read.network === this.#config.lightning.invoiceNetwork) return made;
         throw new Error("the shop's wallet answered with a different invoice");
+      } catch (e) {
+        this.#log("a wallet of the shop made no invoice", { reason: reasonOf(e) });
       }
-    } catch (e) {
-      this.#log("the shop's wallet made no invoice", { reason: reasonOf(e) });
-      throw new Refusal("not_ready", "The shop's wallet does not answer right now.");
     }
-    return made;
+    throw new Refusal("not_ready", "The shop's wallet does not answer right now.");
   }
 
   /** Passes on what the regtest shop's own node says, without the secret. */
@@ -62,6 +65,22 @@ export class Shop {
     if (!this.#node) throw new Refusal("not_found", "The shop has its own address for this question.");
     const { status } = await this.#node.payment(hash);
     return { state: status === "succeeded" ? "PAID" : "UNPAID" };
+  }
+
+  #place: PayTarget | null = null;
+  async #fromAddress(sats: number): Promise<ShopInvoice> {
+    const { address } = this.#config.shop;
+    const code = address === null ? null : readCode(address);
+    if (!code || code.kind === "invoice") throw new Error("there is no address");
+    try {
+      this.#place ??= await openAddress(code);
+      const { invoice, verify } = await invoiceFrom(this.#place, BigInt(sats) * 1000n);
+      if (verify === null) throw new Error("this address does not say whether an invoice is paid");
+      return { invoice: invoice.text, check: verify, wallet: new URL(verify).host };
+    } catch (e) {
+      this.#place = null;
+      throw e;
+    }
   }
 
   async #fromMint(sats: number, note: string): Promise<ShopInvoice> {

@@ -130,7 +130,8 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     exposedHeaders: ["WWW-Authenticate", "Payment-Receipt"],
     maxAge: 600,
   });
-  await app.register(rateLimit, { global: true, max: 300, timeWindow: 60_000 });
+  // Somebody who buys from a tab asks four times for each thing, and may buy one every second.
+  await app.register(rateLimit, { global: true, max: 900, timeWindow: 60_000 });
 
   async function find(hash: string): Promise<Payment | null> {
     const row = await store.payment(hash);
@@ -265,11 +266,11 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     if (!parts.tabs) throw new Refusal("not_found", "This provider keeps no tabs.");
     return parts.tabs;
   };
-  app.post("/api/tab/price", perMinute(120), (request) => {
+  app.post("/api/tab/price", perMinute(300), (request) => {
     const { tab, invoice } = parse(TabPriceRequestSchema, request.body);
     return tabs().price(tab, invoice);
   });
-  app.post("/api/tab/buy", perMinute(120), (request) => {
+  app.post("/api/tab/buy", perMinute(300), (request) => {
     const { tab, invoice, voucher } = parse(TabBuyRequestSchema, request.body);
     return tabs().buy(tab, invoice, voucher);
   });
@@ -286,7 +287,7 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
   });
 
   app.get("/api/richard", () => ({ lines: parts.richard ? LINES.length : 0, sats: SATS }));
-  app.get("/api/richard/:line", perMinute(120), async (request, reply) => {
+  app.get("/api/richard/:line", perMinute(400), async (request, reply) => {
     if (!parts.richard) throw new Refusal("not_found", "This shop is only open on the test network.");
     const { line } = parse(z.object({ line: z.coerce.number().int() }), request.params);
     const answer = await parts.richard.line(line, request.headers.authorization);
