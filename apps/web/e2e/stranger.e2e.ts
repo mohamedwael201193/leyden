@@ -44,11 +44,11 @@ test('the live contract reads a bill on the landing page, and refuses it with on
   await page.goto('/?nolenis');
   const section = page.locator('#read');
   await section.scrollIntoViewIfNeeded();
-  await expect(section.getByText('1,622 sats')).toBeVisible();
+  await expect(section.getByText('1,636 sats')).toBeVisible();
   await section.locator('.bill__text i').nth(90).click();
   await expect(section.getByText('Refused by the contract')).toBeVisible();
   await section.getByRole('button', { name: 'Put the letter back' }).click();
-  await expect(section.getByText('1,622 sats')).toBeVisible();
+  await expect(section.getByText('1,636 sats')).toBeVisible();
 });
 
 test('a second provider offers its price for an address, and is paid only when somebody picks it', async ({ page }) => {
@@ -93,13 +93,31 @@ test.describe('on a phone', () => {
   });
 });
 
+test('the first screen shows a payment and a refused forgery before anybody presses anything', async ({ page }) => {
+  await page.goto('/');
+  const live = page.getByRole('list', { name: 'What this page has checked while it opened' });
+  await expect(live.getByText(/sats arrived/)).toBeVisible();
+  await expect(live.getByText('A bill with one wrong letter was refused')).toBeVisible();
+});
+
+test("the visitor's own browser checks every claim", async ({ page }) => {
+  await page.goto('/app/proof');
+  await page.getByRole('button', { name: 'Check it all now' }).click();
+  await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator('.self__sum')).toHaveText(/^(\d+) of \1 claims hold$/);
+  expect(await page.locator('.self li.is-ok').count()).toBeGreaterThan(40);
+});
+
 test('the contract refuses every way to cheat, in front of the visitor', async ({ page }) => {
   await page.goto('/app/proof');
   const tries = page.locator('.try');
-  await expect(tries).toHaveCount(5);
+  await expect(tries).toHaveCount(6);
+  // An honest payment has to pass, or refusing everything would look just as good.
+  await tries.first().getByRole('button').click();
+  await expect(tries.first().getByRole('status')).toHaveText('The contract would take it');
   for (const [i, answer] of ['WrongChecksum', 'TooExpensive', 'WrongSecret', 'Closed', 'Closed'].entries()) {
-    await tries.nth(i).getByRole('button').click();
-    await expect(tries.nth(i).getByRole('status')).toHaveText(`Refused by the contract: ${answer}`);
+    await tries.nth(i + 1).getByRole('button').click();
+    await expect(tries.nth(i + 1).getByRole('status')).toHaveText(`Refused by the contract: ${answer}`);
   }
 });
 

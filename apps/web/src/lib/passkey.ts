@@ -193,6 +193,12 @@ export async function createPasskey(guest: Keypair | null, onStep: (s: Step) => 
   await Promise.all(early);
   // Moves whatever is still outside. Usually nothing. An account without dollars is open all the same.
   await moveDollars(bank, account.address);
+  // The test network's exchange or its faucet is sometimes too busy. Nobody should find an empty account because of that.
+  for (let i = 0; i < 3 && (await dollarsOf(account.address).catch(() => 1)) === 0; i++) {
+    await jar.server.getAccount(bank.publicKey()).catch(() => friendbot(bank.publicKey()));
+    await swap(bank).catch(() => undefined);
+    await moveDollars(bank, account.address).catch(() => undefined);
+  }
   helpers = null;
   save(account);
   onStep('ready');

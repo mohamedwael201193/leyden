@@ -92,8 +92,11 @@ test('an owner gives an allowance, somebody else pays with it, and the owner tak
   await other.getByRole('button', { name: 'Get a price for $0.60' }).click();
   await other.getByRole('button', { name: /in the jar$/ }).click();
   await expect(other.getByRole('heading', { name: /^Paid in/ })).toBeVisible();
-  await other.getByRole('button', { name: 'Pay another' }).click();
-  await expect(other.getByRole('heading', { name: /left for today$/ })).toBeVisible();
+  // What is left of the dollar. More than that is refused before anything is signed.
+  await expect(other.locator('.side .purse')).toContainText('$0.39');
+  await other.goto('/app?code=refund@lnurl.mutinynet.com&amount=0.60');
+  await other.getByRole('button', { name: 'Get a price for $0.60' }).click();
+  await expect(other.getByText(/which is not enough/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Take it away' }).click();
