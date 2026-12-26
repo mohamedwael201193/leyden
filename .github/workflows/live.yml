@@ -45,6 +45,8 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # One test pays from a tab with our library beside somebody else's.
+      - run: pnpm --filter @leyden/pay run build
       - run: pnpm --filter @leyden/web exec playwright install --with-deps chromium
       - name: strangers buy, sell, reload, cheat and take their money back on the live site
         run: pnpm --filter @leyden/web e2e
