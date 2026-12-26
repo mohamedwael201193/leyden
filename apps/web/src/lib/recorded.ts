@@ -3,9 +3,9 @@ export const RECORDED_TAB = {
   count: 100,
   sats: 10,
   middle: 0.6,
-  spent: '5868628',
-  openTx: '2c6a17fe5b30b15761b05b2fd39b32650861b08c9086a950ee82438d926d9044',
-  closeTx: '8ea920da483bedd488559aa00ea71a7cd75c34eb56fee1d567499a1c68225df4',
+  spent: '5893174',
+  openTx: 'e5b67c6695b978eeea777e818998fb1f4b7a67896bbd3cd6a0c98aa8e35fc758',
+  closeTx: '64f88a6f32b6ec1a24a948f7986111154a41bbaea631e7ab00d998f33a25dcc7',
 };
 /** The bill of a payment that is on the ledger. It belongs to the test network's own faucet and is paid. */
 export const RECORDED_BILL =
