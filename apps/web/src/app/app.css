@@ -2282,3 +2282,73 @@ span.purse.is-small {
   color: var(--ink);
   font-weight: 700;
 }
+.self {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+}
+.self > li {
+  border-top: 1px solid var(--line);
+}
+.self summary {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 14px 0;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.self summary::-webkit-details-marker {
+  display: none;
+}
+.self summary:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--charge-deep);
+  text-underline-offset: 4px;
+}
+.self summary svg {
+  margin-top: 4px;
+}
+.self .is-ok svg,
+.self__sum.is-ok b {
+  color: var(--ok);
+}
+.self .is-bad svg,
+.self .is-wrong svg,
+.self__sum.is-bad b {
+  color: var(--bad);
+}
+.self details ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px 36px;
+}
+.self details li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.self details li svg {
+  margin-top: 4px;
+}
+.self details li.is-skip {
+  color: var(--grey);
+}
+.self details > .link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0 18px 36px;
+}
+.self__sum {
+  margin: 0;
+  align-self: center;
+}
+.self__sum b {
+  font-size: 22px;
+}

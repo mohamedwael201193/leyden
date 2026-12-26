@@ -7,6 +7,7 @@ import { config, contractLink, hasReal, provider, txLink } from '../../lib/confi
 import { jar } from '../../lib/jar';
 import { useLatest, useStatus } from '../../lib/live';
 import { marketPrice } from '../../lib/market';
+import { SelfCheck } from '../parts/SelfCheck';
 
 const NOBODY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 const CODES: Record<number, string> = {
@@ -44,7 +45,7 @@ const oneLetter = (bill: string) => {
   return bill.slice(0, at) + (bill[at] === 'q' ? 'p' : 'q') + bill.slice(at + 1);
 };
 
-type Try = { title: string; text: string; /** The same theft, sent for real once. */ sent: string; run: () => Promise<{ stopped: boolean; answer: string }> };
+type Try = { title: string; text: string; /** The same theft, sent for real once. */ sent?: string; /** This one is no theft, and has to be allowed. */ honest?: boolean; run: () => Promise<{ stopped: boolean; answer: string }> };
 
 /** Five calls that went out although they could not work (`pnpm demo:attacks`). The ledger keeps them, and `pnpm verify` checks them. */
 const SENT = {
@@ -65,6 +66,7 @@ export function ProofPage() {
   const tries: Try[] = [
     ...(us
       ? [
+          { title: 'First an honest one: the right bill, at the right price', text: 'A contract that refuses everything would look just as safe. This one has to pass.', honest: true, run: () => pay(us, (b) => b, 1.01) },
           { title: 'Change one letter of the shop’s bill', text: 'A thief on the way changes the bill, so that the money goes somewhere else. The contract reads the bill itself.', sent: SENT.letter, run: () => pay(us, oneLetter, 1.01) },
           { title: 'Charge a tenth too much', text: 'The contract knows what the shop gets, and asks a price oracle on Stellar what that is worth.', sent: SENT.price, run: () => pay(us, (b) => b, 1.1) },
         ]
@@ -82,7 +84,7 @@ export function ProofPage() {
       <header className="head">
         <h1>Check it yourself</h1>
         <p>
-          {hasReal ? 'Four' : 'Three'} stops. Each one asks the real network while you watch.{' '}
+          {hasReal ? 'Five' : 'Four'} stops. Each one asks the real network while you watch.{' '}
           <Link className="link" to="/app/provider">
             See the provider at work
           </Link>
@@ -90,7 +92,13 @@ export function ProofPage() {
       </header>
       <section className="card stop">
         <h2>
-          <span className="num">1</span> Try to cheat
+          <span className="num">1</span> Let your browser check every claim
+        </h2>
+        <SelfCheck />
+      </section>
+      <section className="card stop">
+        <h2>
+          <span className="num">2</span> Try to cheat
         </h2>
         <div className="tries">
           {tries.map((t) => (
@@ -100,7 +108,7 @@ export function ProofPage() {
       </section>
       <section className="card stop">
         <h2>
-          <span className="num">2</span> Pay somebody we do not control
+          <span className="num">3</span> Pay somebody we do not control
         </h2>
         <p>This Lightning address belongs to the test network&rsquo;s own faucet. After you pay it, ask its service whether the money arrived.</p>
         <div className="row">
@@ -115,7 +123,7 @@ export function ProofPage() {
       {hasReal && (
         <section className="card stop">
           <h2>
-            <span className="num">3</span> Get real bitcoin from us
+            <span className="num">4</span> Get real bitcoin from us
           </h2>
           <p>Bring an invoice from your own Lightning wallet. We put real dollars into the same contract on the main network, and your wallet gets real bitcoin.</p>
           <div className="row">
@@ -127,7 +135,7 @@ export function ProofPage() {
       )}
       <section className="card stop">
         <h2>
-          <span className="num">{hasReal ? 4 : 3}</span> Read and run the code
+          <span className="num">{hasReal ? 5 : 4}</span> Read and run the code
         </h2>
         <p>The contract has no owner, no fee and no way to change its code. The tests cover every way money can leave it.</p>
         <pre className="cmd" tabIndex={0}>
@@ -149,7 +157,7 @@ export function ProofPage() {
   );
 }
 
-function Cheat({ title, text, sent, run }: Try) {
+function Cheat({ title, text, sent, honest = false, run }: Try) {
   const [state, setState] = useState<'idle' | 'busy' | { stopped: boolean; answer: string }>('idle');
   const go = async () => {
     setState('busy');
@@ -165,17 +173,19 @@ function Cheat({ title, text, sent, run }: Try) {
         <h3>{title}</h3>
         <p>
           {text}{' '}
-          <a className="link" href={txLink(sent)} target="_blank" rel="noreferrer">
-            Sent for real, and failed
-          </a>
+          {sent && (
+            <a className="link" href={txLink(sent)} target="_blank" rel="noreferrer">
+              Sent for real, and failed
+            </a>
+          )}
         </p>
       </div>
       <button type="button" className="btn btn--line btn--sm" disabled={state === 'busy'} onClick={() => void go()}>
         {state === 'busy' ? 'Trying' : typeof state === 'object' ? 'Try again' : 'Try it'}
       </button>
       {typeof state === 'object' && (
-        <p className={`try__answer ${state.stopped ? 'is-ok' : 'is-bad'}`} role="status">
-          {state.answer}
+        <p className={`try__answer ${state.stopped !== honest ? 'is-ok' : 'is-bad'}`} role="status">
+          {honest && !state.stopped ? 'The contract would take it' : state.answer}
         </p>
       )}
     </div>

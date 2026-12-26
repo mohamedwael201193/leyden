@@ -3,6 +3,7 @@
   "git": { "deploymentEnabled": false },
   "rewrites": [
     { "source": "/shop-wallet/:id", "destination": "https://cashu.mutinynet.com/v1/mint/quote/bolt11/:id" },
+    { "source": "/payer-wallet/:id", "destination": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/:id" },
     { "source": "/app", "destination": "/index.html" },
     { "source": "/app/:rest*", "destination": "/index.html" },
     { "source": "/proof", "destination": "/index.html" },

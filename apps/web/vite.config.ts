@@ -20,7 +20,7 @@ const api: Plugin = {
 export default defineConfig({
   plugins: [react(), tailwind(), api],
   server: {
-    proxy: { '/shop-wallet': { target: 'https://cashu.mutinynet.com', changeOrigin: true, rewrite: (p) => p.replace('/shop-wallet', '/v1/mint/quote/bolt11') } },
+    proxy: { '/shop-wallet': { target: 'https://cashu.mutinynet.com', changeOrigin: true, rewrite: (p) => p.replace('/shop-wallet', '/v1/mint/quote/bolt11') }, '/payer-wallet': { target: 'https://cashu.mutinynet.com', changeOrigin: true, rewrite: (p) => p.replace('/payer-wallet', '/v1/melt/quote/bolt11') } },
   },
   build: {
     target: 'es2022',

@@ -31,7 +31,7 @@
 > [!TIP]
 > Clone it and run `node scripts/judge.mjs`. It needs no key, runs every test, makes three new payments and prints what passed, in about four minutes. [How](#check-it-in-one-command).
 
-**See it** &nbsp; [What is new](#the-contract-reads-the-bill) · [How it works](#how-it-works) · [Tour](#a-tour-of-the-product) · [Two live runs](#two-live-runs-one-paid-one-refused) · [Who it is for](#who-it-is-for)<br>
+**See it** &nbsp; [What is new](#the-contract-reads-the-bill) · [How it works](#how-it-works) · [Tour](#a-tour-of-the-product) · [Three live runs](#three-live-runs-paid-refused-attacked) · [Who it is for](#who-it-is-for)<br>
 **Trust it** &nbsp; [Check it in one command](#check-it-in-one-command) · [Who can take the money](#who-can-take-the-money) · [What is real, what is test](#what-is-real-what-is-test) · [Proof table](#proof-table)<br>
 **Use it** &nbsp; [Library](#add-it-to-a-wallet) · [For AI agents](#give-an-ai-agent-an-allowance) · [Link to it](#link-to-it) · [Run your own provider](docs/PROVIDER.md) · [Architecture](#architecture) · [Where each criterion is answered](#where-each-criterion-is-answered)
 
@@ -74,8 +74,8 @@ pass  install, from the lockfile
 pass  types
 pass  tests of the library, the providers, the agent, the site   @@TESTS@@ tests
 pass  tests of the jar, with 36,000 random calls                 36 tests
-pass  tests of the allowance                                     8 tests
-pass  every claim in docs/evidence.json, on the public networks  35 checks passed
+pass  tests of the allowance                                     10 tests
+pass  every claim in docs/evidence.json, on the public networks  46 checks passed
 pass  a new account pays a real test invoice                     a link to the transaction
 pass  a new account receives a Lightning payment                 a link to the transaction
 pass  a key with an allowance pays, and is refused the rest      a link to the transaction
@@ -107,10 +107,13 @@ pnpm demo                           # a new account pays a real test invoice
 pnpm demo:receive                   # a new account receives a Lightning payment as dollars
 pnpm demo --refund                  # 2.5 minutes: the provider stays silent, the dollars come home
 pnpm demo:allowance                 # a key with $1.50 a day pays a bill, and is refused everything else
+pnpm demo:attacks                   # five thefts, sent for real. The ledger keeps the failed transactions
+pnpm survey                         # real invoices of paid web services, read by the contract. Nothing is paid
 
 pnpm typecheck && pnpm lint && pnpm test
 cd contracts/jar && cargo test      # offline once it is built
 cd ../allowance && cargo test
+python contracts/mutants.py jar     # 20 minutes: breaks the contract in every small way and counts what the tests notice
 ```
 
 | Tool | Version | Pinned in |
@@ -134,7 +137,8 @@ It reads the public networks only, never our server, and checks that
 - the contract keeps that secret as a receipt that other contracts can read,
 - a payment from an allowance was signed by the key with the limit, and not by the owner,
 - the wallet service at the other end, which we do not run, says that the invoice was paid,
-- each refund came after its deadline and went to the payer.
+- each refund came after its deadline and went to the payer,
+- the five thefts are on the ledger, failed, and moved nothing.
 
 </details>
 
@@ -242,15 +246,16 @@ One touch gives a key with a daily limit. Hand it over as a QR code, or paste th
 
 The [provider's page](https://leyden-pay.vercel.app/app/provider) shows what ours can still pay, how long payments take, and the list that the contract keeps. The numbers include our own tests, and it says so. When you pay, ours is asked first. The others name their price when you ask for it, or when ours cannot pay.
 
-## Two live runs, one paid, one refused
+## Three live runs: paid, refused, attacked
 
 **Paid.** A Lightning address that belongs to somebody else, paid with $0.81 through a provider that has no Lightning node.
 
 | # | What happened | Proof |
 |---|---|---|
-| 1 | The payer handed the contract the address's own bill and $0.81 | [da9a69bf…](https://stellar.expert/explorer/testnet/tx/da9a69bf5e87ce63393a909e7917728f34ba823a1be2888ed0b7ad3706607aa1) |
-| 2 | The provider promised, with a tenth of it tied from its bond | [ac7cb79b…](https://stellar.expert/explorer/testnet/tx/ac7cb79b8ccf52f2f10f37bc9731cb40581bfdf939ae80156e6730d0b27a994f) |
-| 3 | It paid over Lightning, and the secret opened the jar, ten seconds after the first step | [46bbc6b4…](https://stellar.expert/explorer/testnet/tx/46bbc6b43e712c148d0a3be709d95caec572a13d337485af4b3dd4f28b25547f) |
+| 1 | The payer handed the contract the address's own bill and $0.81 | [6b8d13e1…](https://stellar.expert/explorer/testnet/tx/6b8d13e114eb74f9109cfede907dc7adaee85cac8160f95935cb6661d62a5ea7) |
+| 2 | The provider promised, with a tenth of it tied from its bond | [72528ba5…](https://stellar.expert/explorer/testnet/tx/72528ba5388fd16bd1a4c97e158793e4ff0ae6461baa3974dbee5fd27a39086f) |
+| 3 | It paid over Lightning, and the secret opened the jar, ten seconds after the first step | [959edb4d…](https://stellar.expert/explorer/testnet/tx/959edb4ddd5752913ccc04fd523c9046e07cb325fe4703ff15208b63adc7dfe1) |
+| 4 | The address's own service, which we do not run, says that it was paid | [ask it](https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/5f0671a6f09998a247423684939c438bf1f0e8582d24325bcd9093239d8ee39c) |
 
 **Refused.** The provider stays silent, and nobody has to agree to give the money back.
 
@@ -263,18 +268,26 @@ The [provider's page](https://leyden-pay.vercel.app/app/provider) shows what our
 
 | # | What happened | Proof |
 |---|---|---|
-| 1 | Dollars locked, no promise came | [95daa716…](https://stellar.expert/explorer/testnet/tx/95daa716edade1b68e96c3d32117f5d5b0e2fbfdadc6bead9df8dfa9b3debfa6) |
-| 2 | After two minutes they went back to the payer | [56301589…](https://stellar.expert/explorer/testnet/tx/56301589ac0d0fa9b4a16739ab02312669a660431548a2f8708f9e7525e64bb2) |
+| 1 | Dollars locked, no promise came | [a3201b8a…](https://stellar.expert/explorer/testnet/tx/a3201b8a10ad348b477182802f8773b6532156d96c70723f0b9aeb258d4e265f) |
+| 2 | After two minutes they went back to the payer | [c9b1f7e6…](https://stellar.expert/explorer/testnet/tx/c9b1f7e6ecdd512167fcbe9010dc24bd18d0570918ce0702221c5a826d51a4a1) |
 
-**Attacked.** The [proof page](https://leyden-pay.vercel.app/app/proof) lets you try five thefts against the real contract.
+**Attacked.** The [proof page](https://leyden-pay.vercel.app/app/proof) lets you try five thefts against the real contract. A wallet never sends a call that cannot work, so [a script](apps/provider/scripts/attacks-testnet.ts) has sent all five on purpose. The ledger keeps them as failed transactions, each with the contract's own reason:
+
+| Theft | Reason | On the ledger |
+|---|---|---|
+| One letter of the shop's bill is another | `WrongChecksum` | [72299513…](https://stellar.expert/explorer/testnet/tx/722995131ea0c31fe3428d4377231d1ca36088701938deee3c80fea7e70b1321) |
+| A tenth more than the market price | `TooExpensive` | [55a41a76…](https://stellar.expert/explorer/testnet/tx/55a41a76136a6a7af3704eb5ab7b333eba70b7f71ed1c7abff0329bb91cbbe45) |
+| A guess in place of the shop's secret | `WrongSecret` | [e7b5c24e…](https://stellar.expert/explorer/testnet/tx/e7b5c24efd5a97dcbf8939ed51f759ba2b7fc79237accd83c66af70e92e6458f) |
+| The secret of a finished payment, once more | `Closed` | [6079d2dc…](https://stellar.expert/explorer/testnet/tx/6079d2dc35e0a25089b6ea97d5e9add03f7c3f491d33db3113b5d557c8f4224c) |
+| The dollars of a finished payment, back to the payer | `Closed` | [c1d6c306…](https://stellar.expert/explorer/testnet/tx/c1d6c3068a87db05742d1d4fcc12f337af0624919b10f36d3dfd34def25a2a24) |
 
 <img src="docs/readme/refused-1440.jpg" alt="Five attempts to cheat, each refused by the contract: WrongChecksum, TooExpensive, WrongSecret, Closed, Closed" width="100%">
 
-**Limits of these runs.** Test money on test networks. The refund is a rehearsal: the provider is asked to stay silent. The five thefts are simulated against the live contract, so a refusal costs nothing and leaves no transaction.
+**Limits of these runs.** Test money on test networks. The refund is a rehearsal: the provider is asked to stay silent. On the proof page the thefts are only simulated against the live contract, so trying them costs nothing.
 
 ## Who it is for
 
-Shops already take bitcoin. Square has switched on bitcoin payments for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), paid over Lightning, and BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026. Somebody whose money is dollars on Stellar first has to sell them for bitcoin and move that to a second wallet, with a fee and a wait at each step. These are the shops Leyden is built for. It cannot pay them yet, because it runs on test networks.
+Shops already take bitcoin. Square has switched on bitcoin payments for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), paid over Lightning, and BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026. Your savings are in dollars, the café takes bitcoin, and nobody should have to change. But somebody whose money is dollars on Stellar first has to sell them for bitcoin and move that to a second wallet, with a fee and a wait at each step. These are the shops Leyden is built for. It cannot pay them yet, because it runs on test networks.
 
 | Who | The situation | What Leyden gives them |
 |---|---|---|
@@ -360,7 +373,7 @@ The full picture, with everything a stranger can and cannot spoil: [SECURITY.md]
 </tr>
 </table>
 
-**Not done yet.** No payment on the main network: [the script](apps/provider/scripts/mainnet.ts) that puts the released jar there is written and was rehearsed on testnet from the first step to the last. `@leyden/pay` is not on npm. The contracts are new since 26 December: [AI reviewers attacked them](SECURITY.md#how-the-contracts-were-tested), and the ones that run now are the result. So most of what they have carried is our own tests. BOLT 12 offers do not work, because they reveal their hash too late for a jar that is filled first. One payment is between $0.50 and $25.
+**Not done yet.** No payment on the main network: [the script](apps/provider/scripts/mainnet.ts) that puts the released jar there is written and was rehearsed on testnet from the first step to the last. `@leyden/pay` is not on npm. The contracts are new since 26 December: [AI reviewers attacked them](SECURITY.md#how-the-contracts-were-tested), and the ones that run now are the result. So most of what they have carried is our own tests. BOLT 12 offers do not work, because they reveal their hash too late for a jar that is filled first. One payment is between one cent and $25. Services that sell to agents on the main network cannot be bought from yet, because Leyden runs on test networks.
 
 ## Proof table
 
@@ -369,11 +382,14 @@ The full picture, with everything a stranger can and cannot spoil: [SECURITY.md]
 | The code on Stellar is this code | `pnpm verify`, first lines | [public build](https://github.com/mohamedwael201193/leyden/actions/workflows/release-contract.yml) of [`contracts`](contracts) |
 | A contract reads Lightning bills as other software does | `cargo test bills` in `contracts/jar` | [every example of the specification, 2,000 random bills against another implementation](contracts/jar/src/test/bills.rs) |
 | Dollars cannot be created, lost or paid twice | `cargo test` in `contracts/jar` | [36,000 random calls](contracts/jar/src/test/random.rs), checked after every one |
-| A shop is paid in about ten seconds | `pnpm demo`, or pay for a coffee | [9049c7cf…](https://stellar.expert/explorer/testnet/tx/9049c7cf21e3c81c9abb58985797dace41abf1b9cf05fd059fb0a9fd13b10919) to [0eeb6898…](https://stellar.expert/explorer/testnet/tx/0eeb68988ed815b1537f5cc7c61c9d0d1c749b65acb2f9679a57e695cf241574) |
-| A Lightning payment becomes dollars | `pnpm demo:receive`, or use the till | [d8131d36…](https://stellar.expert/explorer/testnet/tx/d8131d36a0a0cdf60e59fee538dedfd8856712f71ed20d2d1ca23898231439f4) to [2bd3f82e…](https://stellar.expert/explorer/testnet/tx/2bd3f82e0be5a4fd382e18b8d764d618a635bba0249654863cece2e0572dcba8) |
-| A key with an allowance can pay bills and nothing else | `pnpm demo:allowance`, and [with the ledger's own signature check](contracts/allowance/src/test.rs) | [5724fef8…](https://stellar.expert/explorer/testnet/tx/5724fef80d5ed6cf6802e548aea2df091825f016eec457a565073bacc0cf995f), signed by the key and not by the owner |
-| A silent provider gets nothing | `pnpm demo --refund` | [56301589…](https://stellar.expert/explorer/testnet/tx/56301589ac0d0fa9b4a16739ab02312669a660431548a2f8708f9e7525e64bb2) |
-| A provider needs no Lightning node | [ten minutes](docs/PROVIDER.md#the-short-way-ecash) | [46bbc6b4…](https://stellar.expert/explorer/testnet/tx/46bbc6b43e712c148d0a3be709d95caec572a13d337485af4b3dd4f28b25547f) |
+| The tests notice when a rule is missing | `python contracts/mutants.py jar` | @@MUTANTS@@ |
+| The contract reads real bills of the main network too | `pnpm survey` | @@SURVEY@@ |
+| A shop is paid in about ten seconds | `pnpm demo`, or pay for a coffee | [4b755e45…](https://stellar.expert/explorer/testnet/tx/4b755e45ab8c3c10f093564e651bcc2f8c773843677175c1f58ac271d43ff896) to [ade60a45…](https://stellar.expert/explorer/testnet/tx/ade60a459d0607f5180668244567cc22092a1e318e64475ee98521b3645dc6df) |
+| A Lightning payment becomes dollars | `pnpm demo:receive`, or use the till | [cd00f358…](https://stellar.expert/explorer/testnet/tx/cd00f358a88f5dbd9c7445409b0b70db6ce77106f83ea512c94e4cfda8ac7547) to [8e6e16cb…](https://stellar.expert/explorer/testnet/tx/8e6e16cbeda5faffdadf07526459101bf35de0a3ad753a3084b71c9ad2548038) |
+| A key with an allowance can pay bills and nothing else | `pnpm demo:allowance`, and [with the ledger's own signature check](contracts/allowance/src/test.rs) | [86f3cce1…](https://stellar.expert/explorer/testnet/tx/86f3cce1d4c4198697501a2773572054dee09b0954cc68086351ad34eb7b2ae6), signed by the key and not by the owner |
+| A silent provider gets nothing | `pnpm demo --refund` | [c9b1f7e6…](https://stellar.expert/explorer/testnet/tx/c9b1f7e6ecdd512167fcbe9010dc24bd18d0570918ce0702221c5a826d51a4a1) |
+| A payer who takes no dollars back cannot hurt a provider | [the test](contracts/jar/src/test.rs), and once for real | [released](https://stellar.expert/explorer/testnet/tx/de7db08e88452ad612e5e122c92b17c843037d88fbfab233eee0a067eae43cd3), then [sent home](https://stellar.expert/explorer/testnet/tx/c4372e234454948f71a1a9b14273fa5e0f39ab8b2b1d6db756bd9116032ee6a0) |
+| A provider needs no Lightning node | [ten minutes](docs/PROVIDER.md#the-short-way-ecash) | [959edb4d…](https://stellar.expert/explorer/testnet/tx/959edb4ddd5752913ccc04fd523c9046e07cb325fe4703ff15208b63adc7dfe1) |
 | An ecash purse survives lost answers, a slow mint, sudden stops and two copies at once | `pnpm test` | [`light.test.ts`](apps/provider/test/light.test.ts), with a mint that signs for real |
 | A held payment survives a sudden stop of the node | the `lightning` job in [checks](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml) | [`regtest.mjs`](lightning/test/regtest.mjs), with two real nodes |
 | It works today, not only on the day of the demo | the [live workflow](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) | new accounts pay, sell and cheat every six hours |
@@ -395,7 +411,9 @@ await provider.pay(quote.id, wallet.address);
 
 ### Give an AI agent an allowance
 
-Give one [on the site](https://leyden-pay.vercel.app/app/allowance), choose **An AI agent** and copy the settings into any agent that speaks the Model Context Protocol. It gets four tools: `allowance`, `read_invoice`, `pay_invoice` and `pay_address`. Each payment names its own upper limit, and the contract keeps the one for the day.
+Give one [on the site](https://leyden-pay.vercel.app/app/allowance), choose **An AI agent** and copy the settings into any agent that speaks the Model Context Protocol. It gets five tools: `allowance`, `read_invoice`, `pay_invoice`, `pay_address` and `buy_from_web`. Each payment names its own upper limit, and the contract keeps the one for the day.
+
+The last tool opens a shopping street that is there already. Many web services take only Lightning: they answer `402 Payment Required` with an invoice (L402). [One public index](https://402index.io) lists @@LISTED@@ such addresses. None of them has to know what Stellar is. The agent pays the invoice from its dollars, shows the secret and gets the answer.
 
 ```
 > Pay 60 cents to refund@lnurl.mutinynet.com
@@ -404,7 +422,7 @@ Give one [on the site](https://leyden-pay.vercel.app/app/allowance), choose **An
   refused: This is more than what is left of the allowance.
 ```
 
-That is a real run. [Its transaction](https://stellar.expert/explorer/testnet/tx/b4a5723abbabe280711db827b33fcfb7257e7909d5e69307384ed04715a93f03), and the server: [`packages/agent`](packages/agent).
+That is a real run, through the first version of the contracts. [Its transaction](https://stellar.expert/explorer/testnet/tx/b4a5723abbabe280711db827b33fcfb7257e7909d5e69307384ed04715a93f03), and the server: [`packages/agent`](packages/agent).
 
 ### Link to it
 
@@ -462,7 +480,7 @@ The state machine, the HTTP interface and what happens when anything stops half 
 
 | Criterion | Look at |
 |---|---|
-| **Working product** | [Pay for a coffee](https://leyden-pay.vercel.app/app?start=guest), then [`node scripts/judge.mjs`](#check-it-in-one-command) and [two live runs](#two-live-runs-one-paid-one-refused) |
+| **Working product** | [Pay for a coffee](https://leyden-pay.vercel.app/app?start=guest), then [`node scripts/judge.mjs`](#check-it-in-one-command) and [three live runs](#three-live-runs-paid-refused-attacked) |
 | **Innovation** | [The contract reads the bill](#the-contract-reads-the-bill), and [change one yourself](https://leyden-pay.vercel.app/#read). [An allowance that can only pay bills](contracts/allowance/src/lib.rs) |
 | **Market fit** | [Who it is for](#who-it-is-for), [the till](https://leyden-pay.vercel.app/app/shop) and [the allowance](https://leyden-pay.vercel.app/app/allowance) |
 | **Code quality** | [Checks](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml), [the contracts](contracts) and [their tests](contracts/jar/src/test), [SECURITY.md](SECURITY.md) |
