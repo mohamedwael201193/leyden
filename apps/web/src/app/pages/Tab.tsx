@@ -146,6 +146,8 @@ function OpenTab({ tab, change }: { tab: MyTab; change: (t: MyTab | null) => voi
     running.current = true;
     setReading(true);
     setProblem(null);
+    // On a phone the lines are below the slate, and whoever has pressed the button wants to read them.
+    if (many && innerWidth <= 820) document.querySelector('.richard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     try {
       do await buy();
       while (many && running.current && latest.current.bought.length < size);
@@ -192,13 +194,13 @@ function OpenTab({ tab, change }: { tab: MyTab; change: (t: MyTab | null) => voi
         {gone && <Rescue tab={tab} done={(tx) => update({ closeTx: tx })} />}
         <Program tab={tab} />
       </section>
-      <Paper bought={tab.bought} size={size} reading={reading} ended={ended} one={() => void read(false)} />
+      <Paper bought={tab.bought} size={size} reading={reading} ended={ended} one={() => void read(false)} stop={() => (running.current = false)} />
     </div>
   );
 }
 
 /** What was bought: one more line for every payment. */
-function Paper({ bought, size, reading, ended, one }: { bought: Bought[]; size: number; reading: boolean; ended: boolean; one: () => void }) {
+function Paper({ bought, size, reading, ended, one, stop }: { bought: Bought[]; size: number; reading: boolean; ended: boolean; one: () => void; stop: () => void }) {
   const still = useReducedMotion();
   const end = useRef<HTMLLIElement>(null);
   const box = useRef<HTMLOListElement>(null);
@@ -226,7 +228,12 @@ function Paper({ bought, size, reading, ended, one }: { bought: Bought[]; size: 
           {ended ? (
             <span>That was all of it. {size} lines, {size} payments.</span>
           ) : reading ? (
-            <span role="status">Paying for line {bought.length + 1}</span>
+            <>
+              <span role="status">Paying for line {bought.length + 1}</span>
+              <button type="button" className="link richard__stop" onClick={stop}>
+                Stop here
+              </button>
+            </>
           ) : (
             <button type="button" className="link" onClick={one}>
               {bought.length === 0 ? 'Buy only the first line' : 'Buy one more line'}
