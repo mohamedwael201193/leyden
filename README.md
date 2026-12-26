@@ -170,7 +170,18 @@ const { xdr } = await jar.buildLock(wallet.address, quote, invoice.text);
 await jar.sendLock(await wallet.sign(xdr));               // the only signature
 ```
 
-An AI agent gets [five tools](packages/agent) over the Model Context Protocol: `allowance`, `read_invoice`, `pay_invoice`, `pay_address` and `buy_from_web`. The site prints the settings for it. Anyone with a Lightning address can put a link on a page:
+An AI agent gets [five tools](packages/agent) over the Model Context Protocol: `allowance`, `read_invoice`, `pay_invoice`, `pay_address` and `buy_from_web`. The site prints the settings for it. `pnpm demo:agent` starts the real server with nothing but the key of a tab, and this is what comes back:
+
+```
+> buy_from_web  …/api/richard/29, at most $0.02
+  "Many a little makes a mickle."  paid 20 sats, $0.0108, in 1.7 s
+> buy_from_web  …/api/richard/30, at most $0.02
+  "A small leak will sink a great ship."  paid 20 sats, $0.0108, in 0.6 s
+> pay_address   refund@lnurl.mutinynet.com, $5
+  refused: This costs $5.0502, and $0.9275 are left on the tab. Nothing was paid.
+```
+
+Anyone with a Lightning address can put a link on a page:
 
 ```
 https://leyden-pay.vercel.app/app?code=refund@lnurl.mutinynet.com&amount=2

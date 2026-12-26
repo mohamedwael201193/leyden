@@ -18,6 +18,7 @@ pnpm demo:receive    # 30 s: a new account receives a Lightning payment as dolla
 pnpm demo --refund   # 2.5 min: the provider stays silent and the dollars come home
 pnpm demo:allowance  # 1 min: a key with $1.50 a day pays a bill, and is refused everything else
 pnpm demo:tab        # 1 min: one tab, 25 Lightning payments, two transactions
+pnpm demo:agent      # 30 s: the server for AI agents (MCP) buys from the web with nothing but the key of a tab
 pnpm demo:attacks    # 1.5 min: eight thefts, sent for real. The ledger keeps the failed transactions
 pnpm survey          # real invoices of paid web services, read by the contract. Nothing is paid
 ```
