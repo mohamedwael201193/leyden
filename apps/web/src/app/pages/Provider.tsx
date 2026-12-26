@@ -73,6 +73,15 @@ export function ProviderPage() {
           </dd>
           <dd>{dollars(s.totals.stroops)} from jars</dd>
         </div>
+        {s.tab && (
+          <div>
+            <dt>Bought from tabs</dt>
+            <dd>
+              <Count to={s.tab.purchases} format={(n) => Math.round(n).toLocaleString('en-US')} />
+            </dd>
+            <dd>{s.tab.medianMs ? `${seconds(s.tab.medianMs)} each, ${dollars(s.tab.stroops)}` : dollars(s.tab.stroops)}</dd>
+          </div>
+        )}
         <div>
           <dt>Received from Lightning</dt>
           <dd>
@@ -81,7 +90,7 @@ export function ProviderPage() {
           <dd>{dollars(s.totals.receivedStroops ?? '0')} to receivers</dd>
         </div>
         <div>
-          <dt>Failed and sent back</dt>
+          <dt>Sent back</dt>
           <dd>
             <Count to={s.totals.returned} format={(n) => Math.round(n).toLocaleString('en-US')} />
           </dd>

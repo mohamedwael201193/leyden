@@ -716,7 +716,7 @@
 }
 .strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: 0.9fr 1.12fr 1.1fr 0.9fr 1.1fr;
   margin: 0;
   padding: 28px 0 22px;
 }
@@ -724,7 +724,7 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  padding: 0 24px;
+  padding: 0 18px 0 22px;
 }
 .strip > div + div {
   border-left: 1px solid var(--line);
@@ -738,7 +738,7 @@
   line-height: 1.4;
 }
 .strip dt + dd {
-  font: 800 42px/1.05 var(--display);
+  font: 800 38px/1.1 var(--display);
   letter-spacing: -0.035em;
 }
 .strip .note {
@@ -1282,7 +1282,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: 28px;
   }
-  .strip > div:nth-child(3) {
+  .strip > div:nth-child(odd) {
     border-left: 0;
   }
 }
