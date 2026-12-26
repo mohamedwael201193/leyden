@@ -22,7 +22,8 @@ export interface QuoteParts {
   clock: Clock;
 }
 
-const LEFT_SECONDS = 90;
+/** The quote lives a minute, the provider then has two to promise, and the contract wants the bill to last until there. */
+const LEFT_SECONDS = 200;
 /** With more transactions waiting than this, a new payer would miss its two minutes. */
 const BUSY = 6;
 const MEMO_LENGTH = 120;
@@ -65,7 +66,11 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   // A rehearsal never touches Lightning, so it also works while the node rests.
   const health = silent ? null : await parts.health.current();
   if (health?.reason) throw new Refusal("not_ready", health.reason);
-  if (health?.nodeId === invoice.payee) throw new Refusal("bad_invoice", "This code pays a Stellar account through this same provider. Ask for the account's address and send the dollars directly.");
+  if (health?.nodeId === invoice.payee) {
+    throw lightning.ecash === null
+      ? new Refusal("bad_invoice", "This code pays a Stellar account through this same provider. Ask for the account's address and send the dollars directly.")
+      : new Refusal("not_ready", "This shop and this provider have the same wallet service, which shows no receipt for payments inside it. Choose another provider.");
+  }
 
   if (!silent && ledger.waiting() > BUSY) {
     throw new Refusal("not_ready", "The provider is busy for a moment. Try again in a minute.");
@@ -82,7 +87,7 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
     throw new Refusal("not_ready", "The provider has a lot on its way right now. Try again in a few minutes.");
   }
   if (!silent && (await ledger.room()) < stroops) {
-    throw new Refusal("not_ready", "This provider's bond is tied to other payments right now. Try again in a few minutes.");
+    throw new Refusal("not_ready", "This provider has too little free bond for this payment right now. Try again in a few minutes.");
   }
   if (health && health.canSendMsat < invoice.msat + BigInt(maxFeeMsat(invoice.msat))) {
     throw new Refusal("too_large", "The provider cannot send this much over Lightning right now.");

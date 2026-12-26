@@ -15,6 +15,8 @@ export interface InvoiceWish {
   expiry?: number;
   blocks?: number;
   hash?: string;
+  /** The key of the node that signs. The shop's, unless a test needs another node. */
+  key?: Uint8Array;
 }
 
 const number = (n: number, size: number): number[] =>
@@ -35,7 +37,7 @@ export function writeInvoice(wish: InvoiceWish): string {
   const padded = [...data, ...Array<number>((8 - (data.length % 8)) % 8).fill(0)];
   const bytes = bech32.fromWords(padded).slice(0, Math.ceil((data.length * 5) / 8));
   const digest = sha256(Buffer.concat([Buffer.from(hrp), bytes]));
-  const signature = secp256k1.sign(digest, SHOP_KEY, { prehash: false, format: "recovered" });
+  const signature = secp256k1.sign(digest, wish.key ?? SHOP_KEY, { prehash: false, format: "recovered" });
   // The library puts the recovery number first, an invoice puts it last.
   const last = Uint8Array.from([...signature.slice(1), signature[0] ?? 0]);
   return bech32.encode(hrp, [...data, ...bech32.toWords(last)], false);

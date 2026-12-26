@@ -70,3 +70,18 @@ function write(dir: string, code: string): string {
   writeFileSync(path, code);
   return path.replaceAll("\\", "/");
 }
+
+test("a provider without a node needs a mint, and one with a node needs its token", () => {
+  const rest = { ...env, LN_TOKEN: "" };
+  expect(() => readConfig(rest)).toThrow(/LN_TOKEN/);
+  expect(() => readConfig({ ...rest, LIGHTNING_WALLET: "ecash" })).toThrow(/ECASH_MINT_URL/);
+  const light = readConfig({ ...rest, LIGHTNING_WALLET: "ecash", ECASH_MINT_URL: "https://mint.example/" });
+  expect(light.lightning.ecash).toBe("https://mint.example");
+  // It cannot collect what the demo shop earned, because that is the same kind of wallet.
+  expect(light.demo).toBeNull();
+  expect(readConfig(env).lightning.ecash).toBeNull();
+});
+
+test("the bond covers at least one payment", () => {
+  expect(() => readConfig({ ...env, BOND_STROOPS: "24999999" })).toThrow(/BOND_STROOPS/);
+});

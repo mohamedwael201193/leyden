@@ -41,11 +41,14 @@ const Env = z.object({
   PROVIDER_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/, "must be a Stellar secret key"),
   MIN_XLM: whole(5),
   /** What this provider stands to lose. A tenth of each payment is tied to its promise, so this limits what is open at once. */
-  BOND_STROOPS: whole(50_000_000),
+  BOND_STROOPS: whole(250_000_000),
 
   LIGHTNING: z.enum(["mainnet", "mutinynet", "signet", "testnet", "regtest"]).default("mutinynet"),
+  /** "node" pays from an own Lightning node. "ecash" pays from a purse at a Cashu mint and needs nothing else, but it cannot receive. */
+  LIGHTNING_WALLET: z.enum(["node", "ecash"]).default("node"),
+  ECASH_MINT_URL: url.optional(),
   LN_URL: url.default("http://127.0.0.1:9740"),
-  LN_TOKEN: z.string().min(16, "must have at least 16 characters"),
+  LN_TOKEN: z.string().min(16, "must have at least 16 characters").optional(),
   LN_BLOCK_SECONDS: whole(0),
   LN_MAX_BLOCKS: whole(0),
   LN_BIN: z.string().optional(),
@@ -112,7 +115,11 @@ export function readConfig(env: Record<string, string | undefined>) {
   // Half the blocks, in case they come fast, must still cover the receiver's time and ten minutes more.
   check((finalBlocks * blockSeconds) / 2 >= e.RECEIVE_WINDOW_SECONDS + 600, "RECEIVE_FINAL_BLOCKS is too short for RECEIVE_WINDOW_SECONDS");
   check(e.MAX_OPEN_STROOPS >= e.MAX_STROOPS, "MAX_OPEN_STROOPS must be at least MAX_STROOPS");
+  check(stellar === "testnet" || (e.PUBLIC_URL ?? "").startsWith("https://"), "PUBLIC_URL must be the https address that wallets can reach");
   check(e.BOND_STROOPS >= e.MAX_STROOPS / 10, "BOND_STROOPS must be at least a tenth of MAX_STROOPS");
+  const ecash = e.LIGHTNING_WALLET === "ecash" ? (e.ECASH_MINT_URL ?? null) : null;
+  check(e.LIGHTNING_WALLET === "node" || ecash !== null, "LIGHTNING_WALLET=ecash needs ECASH_MINT_URL");
+  check(ecash !== null || e.LN_TOKEN !== undefined, "LN_TOKEN is needed for an own Lightning node");
   check(e.SHOP_LN_URL === undefined || e.SHOP_LN_TOKEN !== undefined, "SHOP_LN_URL needs SHOP_LN_TOKEN");
 
   return {
@@ -137,8 +144,10 @@ export function readConfig(env: Record<string, string | undefined>) {
       name: e.LIGHTNING,
       invoiceNetwork: line.invoice,
       nodeNetwork: line.node,
+      /** Set when there is no own node, and shops are paid from ecash. */
+      ecash,
       url: e.LN_URL,
-      token: e.LN_TOKEN,
+      token: e.LN_TOKEN ?? "",
       maxBlocks,
       paymentRoom,
       blockSeconds,
@@ -159,6 +168,6 @@ export function readConfig(env: Record<string, string | undefined>) {
       refundSeconds: e.REFUND_SECONDS,
     },
     shop: { mintUrl: e.SHOP_MINT_URL, nodeUrl: e.SHOP_LN_URL, nodeToken: e.SHOP_LN_TOKEN, note: e.SHOP_NOTE },
-    demo: stellar === "testnet" && e.SHOP_LN_URL === undefined && e.DEMO_MAX_STROOPS > 0 ? { maxStroops: e.DEMO_MAX_STROOPS, maxPerHour: 30 } : null,
+    demo: stellar === "testnet" && ecash === null && e.SHOP_LN_URL === undefined && e.DEMO_MAX_STROOPS > 0 ? { maxStroops: e.DEMO_MAX_STROOPS, maxPerHour: 30 } : null,
   };
 }

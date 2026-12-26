@@ -127,18 +127,27 @@ describe("one payment", () => {
 
 describe("a lock that does not fit", () => {
   const cases: [string, object, RegExp][] = [
+    ["too few dollars", { amount: 40_399_999n }, /less than the quote/],
     ["another bill with the same hash", { bill: { ...BILL, msat: 1n } }, /another bill/],
     ["a refund that opens too early", { refundAt: 1_798_100_000 + 48_000 }, /too early/],
     ["no time left to accept", { acceptBy: 1_798_100_000 + 14 }, /not enough time/],
   ];
-  test.each(cases)("%s goes back at once", async (_, change, reason) => {
+  test.each(cases)("%s is not taken, and leaves the place to the real payer", async (_, change, reason) => {
     const quote = await w.quote();
-    w.ledger.lock(quote.hash, change);
-    const row = await finish(quote);
-    expect(row.state).toBe("returned");
-    expect(row.error).toMatch(reason);
-    expect(w.ledger.calls).toEqual(["give_back"]);
-    expect(w.node.orders).toEqual([]);
+    w.ledger.lock(quote.hash, { ...change, payer: OTHER });
+    await expect(w.engine.begin(quote, OTHER)).rejects.toMatchObject({ code: "bad_request", message: expect.stringMatching(reason) as string });
+    expect(await w.store.payment(quote.hash)).toBeNull();
+    expect(w.ledger.calls).toEqual([]);
+    w.ledger.lock(quote.hash);
+    expect((await finish(quote)).state).toBe("claimed");
+  });
+
+  test("dollars that left the jar again take no place either", async () => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash, { payer: OTHER, state: "returned" });
+    expect(await w.engine.begin(quote, OTHER)).toBeNull();
+    w.ledger.lock(quote.hash);
+    expect((await finish(quote)).state).toBe("claimed");
   });
 
   test("more dollars than the quote are fine", async () => {
@@ -158,13 +167,11 @@ describe("a lock that does not fit", () => {
     expect(w.node.orders).toEqual([]);
   });
 
-  test("a late lock goes back", async () => {
+  test("a lock for an old price is not taken", async () => {
     const quote = await w.quote();
     w.clock.ms += 121_000;
     w.ledger.lock(quote.hash);
-    const row = await finish(quote);
-    expect(row).toMatchObject({ state: "returned" });
-    expect(row.error).toMatch(/too late for its quote/);
+    await expect(w.engine.begin(quote, PAYER)).rejects.toThrow(/too late for its quote/);
     expect(w.node.orders).toEqual([]);
   });
 });
@@ -324,7 +331,16 @@ describe("a crash at any point", () => {
           w.clock.ms += away;
           // After a restart the scanner finds locks that were never saved.
           await w.engine.resume();
-          const row = await finish(quote);
+          await w.engine.begin(quote, PAYER).catch(() => null);
+          await w.engine.settled(quote.hash);
+          const known = await w.store.payment(quote.hash);
+          if (!known) {
+            // Nothing was written down, so nothing was promised or paid, and the payer has the way back.
+            expect([w.ledger.calls, w.node.sent.size], `call ${at}`).toEqual([[], 0]);
+            expect(away, `call ${at}`).toBeGreaterThan(0);
+            continue;
+          }
+          const row = known;
           const [lock, paid] = [jar(quote), w.node.outcome(quote.hash) === "succeeded"];
           const where = `call ${at}: ${row.state}, jar ${lock}`;
 

@@ -4,6 +4,7 @@ import { readConfig } from "./config.ts";
 import { postgres, sqlite } from "./databases.ts";
 import { Engine } from "./engine.ts";
 import { HealthDesk } from "./health.ts";
+import { LightNode } from "./light.ts";
 import { takeOver } from "./handover.ts";
 import { Receiver } from "./inbound.ts";
 import { buildHttp } from "./http.ts";
@@ -27,7 +28,8 @@ async function main(): Promise<void> {
   const child = lightning.binary === undefined ? null : new NodeChild(lightning.binary, childEnv(process.env, lightning), log);
   child?.start();
 
-  const node = new NodeDoor(lightning.url, lightning.token);
+  const light = lightning.ecash === null ? null : await LightNode.open(database, lightning.ecash, clock, log);
+  const node = light ?? new NodeDoor(lightning.url, lightning.token);
   const prices = new PriceDesk(clock, log);
   const health = new HealthDesk(node, ledger, stellar.minXlm, clock, log);
   const engine = new Engine({
@@ -69,9 +71,13 @@ async function main(): Promise<void> {
   const shop = new Shop(config, prices, log, customer);
   const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, clock, log });
 
-  // Wallets find us on the ledger. Without a bond nobody can choose us, so this comes before the first quote.
-  const opened = await ledger.openShop(config.publicUrl, BigInt(stellar.bondStroops));
-  if (opened !== null) log("our address and our bond are on the ledger", { tx: opened, url: config.publicUrl });
+  // Wallets find us on the ledger. Without a bond there are no quotes, but open payments still have to be finished.
+  try {
+    const opened = await ledger.openShop(config.publicUrl, BigInt(stellar.bondStroops));
+    if (opened !== null) log("our address and our bond are on the ledger", { tx: opened, url: config.publicUrl });
+  } catch (e) {
+    log("our bond is not on the ledger", { reason: reasonOf(e) });
+  }
 
   const open = await engine.resume();
   const receiving = await receiver.resume();
@@ -81,6 +87,7 @@ async function main(): Promise<void> {
     port: config.port,
     network: stellar.network,
     lightning: lightning.name,
+    wallet: light ? "ecash" : "node",
     account: stellar.key.publicKey(),
     contract: stellar.contract,
     feeBps: limits.feeBps,
@@ -91,7 +98,7 @@ async function main(): Promise<void> {
   // The node stops after the workers, because their current step may still need its answer.
   let resting: Promise<void> | null = null;
   const rest = (): Promise<void> =>
-    (resting ??= Promise.all([scanner.stop(), engine.stop(), receiver.stop()]).then(() => child?.stop()));
+    (resting ??= Promise.all([scanner.stop(), engine.stop(), receiver.stop(), light?.stop()]).then(() => child?.stop()));
   const over = new AbortController();
   takeOver(store, clock, over.signal, {
     step: async () => {

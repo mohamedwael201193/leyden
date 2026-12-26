@@ -104,7 +104,7 @@ test("invoices outside of the limits", async () => {
     [{ msat: null }, "no_amount"],
     [{ msat: 200_000n }, "too_small"],
     [{ msat: 60_000_000n }, "too_large"],
-    [{ expiry: 89 }, "expires_soon"],
+    [{ expiry: 199 }, "expires_soon"],
     [{ blocks: 1008 }, "bad_invoice"],
   ];
   for (const [wish, code] of cases) {
@@ -112,7 +112,7 @@ test("invoices outside of the limits", async () => {
   }
   expect((await post("/api/quote", { invoice: `${invoice()}q` })).body.error).toBe("bad_invoice");
   expect((await post("/api/quote", {})).body.error).toBe("bad_request");
-  expect((await post("/api/quote", { invoice: invoice({ expiry: 90 }) })).status).toBe(200);
+  expect((await post("/api/quote", { invoice: invoice({ expiry: 200 }) })).status).toBe(200);
 });
 
 test("the smallest and the largest payment are inside the limits", async () => {

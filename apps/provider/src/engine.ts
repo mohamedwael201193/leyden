@@ -105,8 +105,11 @@ export class Engine {
       if (!lock) return null;
       // Dollars for another provider are never stored or touched.
       if (lock.payee !== this.#p.config.provider || lock.bill === null) throw foreign();
-      // One payment for each bill is remembered here. A stranger's crumb must not take that place from the real payer.
-      if (lock.amount < BigInt(quote.stroops)) throw crumb();
+      // One payment for each bill is remembered here. Only dollars that we would promise for may take that place, or a
+      // stranger could take it from the real payer with a crumb, or with dollars that leave again at once.
+      if (lock.state === "paid" || lock.state === "returned") return null;
+      const problem = lock.amount < BigInt(quote.stroops) ? "They are less than the quote asked for." : this.#whyNot({ ...quote, quoteExpiresAt: quote.expiresAt }, lock);
+      if (lock.state === "waiting" && problem !== null) throw notTaken(problem);
       const seen = await ledger.findEvent("locked", quote.hash, payer, quote.createdAt).catch(() => null);
       const now = clock.now();
       const fresh: PaymentRow = {
@@ -226,7 +229,7 @@ export class Engine {
   }
 
   /** What is wrong with the lock, in one sentence for the payer. Null means it is good. */
-  #whyNot(row: PaymentRow, lock: Lock): string | null {
+  #whyNot(row: Pick<PaymentRow, "msat" | "quoteExpiresAt" | "invoiceExpiresAt">, lock: Lock): string | null {
     const now = seconds(this.#p.clock.now());
     // The contract has read the bill that the payer signed for. It has to be the one that we would pay.
     if (lock.bill?.msat !== BigInt(row.msat)) return "The lock is for another bill with the same hash.";
@@ -235,7 +238,7 @@ export class Engine {
     return this.#tooLateToPay(row, lock.refundAt);
   }
 
-  #tooLateToPay(row: PaymentRow, refundAt: number): string | null {
+  #tooLateToPay(row: Pick<PaymentRow, "invoiceExpiresAt">, refundAt: number): string | null {
     const now = seconds(this.#p.clock.now());
     if (now >= row.invoiceExpiresAt) return "The invoice expired before the shop could be paid.";
     return this.#hasRoom(refundAt) ? null : "The refund opens too early for a safe Lightning payment.";
@@ -401,8 +404,8 @@ type NewStep = Omit<Step, "at">;
 const foreign = (): Refusal =>
   new Refusal("bad_request", "These dollars are for another provider. The payer can take them back after the wait.");
 
-const crumb = (): Refusal =>
-  new Refusal("bad_request", "The lock holds less than the quote asked for. The payer can take it back after the wait.");
+const notTaken = (why: string): Refusal =>
+  new Refusal("bad_request", `The provider does not take these dollars. ${why} The payer can take them back after the wait.`);
 
 /** When the lock reached the ledger, or else when we first saw it. */
 const lockedMs = (row: PaymentRow): number => {
