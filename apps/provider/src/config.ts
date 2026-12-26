@@ -67,6 +67,11 @@ const Env = z.object({
   RECEIVE_INVOICE_SECONDS: whole(600),
   RECEIVE_FINAL_BLOCKS: whole(0),
 
+  /** The account that pays small invoices for visitors. Without it nobody is paid for. */
+  HOUSE_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/, "must be a Stellar secret key").optional(),
+  HOUSE_MAX_SATS: whole(100),
+  HOUSE_PER_DAY: whole(30),
+
   SHOP_MINT_URL: url.default("https://cashu.mutinynet.com"),
   SHOP_LN_URL: url.optional(),
   SHOP_LN_TOKEN: z.string().optional(),
@@ -120,6 +125,8 @@ export function readConfig(env: Record<string, string | undefined>) {
   const ecash = e.LIGHTNING_WALLET === "ecash" ? (e.ECASH_MINT_URL ?? null) : null;
   check(e.LIGHTNING_WALLET === "node" || ecash !== null, "LIGHTNING_WALLET=ecash needs ECASH_MINT_URL");
   check(ecash !== null || e.LN_TOKEN !== undefined, "LN_TOKEN is needed for an own Lightning node");
+  check(e.HOUSE_SECRET === undefined || e.HOUSE_SECRET !== e.PROVIDER_SECRET, "HOUSE_SECRET must be another account than PROVIDER_SECRET");
+  check(e.HOUSE_MAX_SATS > 0 && e.HOUSE_MAX_SATS <= 5000, "HOUSE_MAX_SATS must be between 1 and 5000");
   check(e.SHOP_LN_URL === undefined || e.SHOP_LN_TOKEN !== undefined, "SHOP_LN_URL needs SHOP_LN_TOKEN");
 
   return {
@@ -167,6 +174,7 @@ export function readConfig(env: Record<string, string | undefined>) {
       acceptSeconds: e.ACCEPT_SECONDS,
       refundSeconds: e.REFUND_SECONDS,
     },
+    house: e.HOUSE_SECRET === undefined ? null : { key: Keypair.fromSecret(e.HOUSE_SECRET), maxSats: e.HOUSE_MAX_SATS, perDay: e.HOUSE_PER_DAY, acceptSeconds: e.ACCEPT_SECONDS },
     shop: { mintUrl: e.SHOP_MINT_URL, nodeUrl: e.SHOP_LN_URL, nodeToken: e.SHOP_LN_TOKEN, note: e.SHOP_NOTE },
     demo: stellar === "testnet" && ecash === null && e.SHOP_LN_URL === undefined && e.DEMO_MAX_STROOPS > 0 ? { maxStroops: e.DEMO_MAX_STROOPS, maxPerHour: 30 } : null,
   };

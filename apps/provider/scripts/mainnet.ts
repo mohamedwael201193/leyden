@@ -1,11 +1,13 @@
-// Puts the released jar on the Stellar main network and proves it with real money: one refund and one payment.
+// Puts the jar on the Stellar main network and proves it with real money: one refund and one payment.
 //   pnpm mainnet:proof                 shows the address to fund, what is there and what comes next
-//   pnpm mainnet:proof deploy          uploads the released file, byte for byte, and creates the jar
+//   pnpm mainnet:proof deploy          uploads the contract, byte for byte the one that was tested, and creates the jar
+//   pnpm mainnet:proof open            puts the provider on the list, with a bond of $1
+//   pnpm mainnet:proof fill 3000       an invoice over 3,000 sats. Pay it from any Lightning wallet: it fills the purse
 //   pnpm mainnet:proof refund          locks $0.50, promises nothing, waits two minutes and takes it back
-//   pnpm mainnet:proof pay             locks dollars for a real invoice, waits until somebody pays it, opens the jar
-//   pnpm mainnet:proof home G...       sends everything that is left to your own account
+//   pnpm mainnet:proof pay             locks dollars for a real invoice, pays it from the purse, opens the jar
+//   pnpm mainnet:proof home G...       sends all dollars and XLM that are left to your own account
 // NETWORK=testnet rehearses the same steps with free money. SATS and PAY_TO change the invoice.
-// The two keys are made on this computer, in ~/.leyden, and never leave it.
+// The two keys and the purse are made on this computer, in ~/.leyden, and never leave it.
 import { accountArg, amountArg, hashArg, invoiceFrom, Jar, openAddress, prepareCall, readCode, sendAndWait, timeArg } from "@leyden/pay";
 import type { Quote } from "@leyden/pay";
 import { Address, Asset, Contract, Horizon, Keypair, nativeToScVal, Networks, Operation, rpc, scValToNative, TransactionBuilder } from "@stellar/stellar-sdk";
@@ -16,9 +18,17 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { z } from "zod";
+import { sqlite } from "../src/databases.ts";
+import { LightNode } from "../src/light.ts";
+import { realClock } from "../src/tools.ts";
 
-const RELEASE = "https://github.com/mohamedwael201193/leyden/releases/download/jar-v1.0.0_contracts_jar_jar_pkg1.0.0_cli30.1.0/jar_v1.0.0.wasm";
-const RELEASE_HASH = "0183d08ebc9e28ec27303a6f2142e9f73438dd4754fb3b043bba111c15b8e117";
+/** The file that is on the test network too. GitHub's own build and a build on this computer are both exactly this one. */
+const CODE = "e9cfdacdf07643bdc2b310dc0a826c19de39411bfb71af844d0af52fa93946c1";
+const RELEASE = "https://github.com/mohamedwael201193/leyden/releases/download/jar-v2.0.0_contracts_jar_jar_pkg2.0.0_cli30.1.0/jar_v2.0.0.wasm";
+/** The ledger names its price before anything is paid. Above these, nothing is sent. */
+const MOST = { upload: 50, create: 6 };
+/** A provider may start with one dollar, and that covers payments up to ten. */
+const BOND = "1.0000000";
 const PLACES = {
   mainnet: {
     passphrase: Networks.PUBLIC,
@@ -31,6 +41,8 @@ const PLACES = {
     /** Reflector, the price oracle on Stellar, and the number of this bitcoin network in the contract. */
     oracle: "CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN",
     bitcoin: 0,
+    /** Keeps the few sats of the purse. */
+    mint: "https://mint.minibits.cash/Bitcoin",
   },
   testnet: {
     passphrase: Networks.TESTNET,
@@ -42,12 +54,13 @@ const PLACES = {
     invoices: "signet",
     oracle: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
     bitcoin: 1,
+    mint: "https://cashu.mutinynet.com",
   },
 } as const;
 const network = z.enum(["mainnet", "testnet"]).parse(process.env.NETWORK ?? "mainnet");
 const place = PLACES[network];
 const rpcUrl = process.env.STELLAR_RPC_URL ?? place.rpc;
-const NEED_XLM = 30;
+const NEED_XLM = 65;
 const DOLLAR = "1.0000000";
 
 const Kept = z.object({
@@ -57,7 +70,8 @@ const Kept = z.object({
   /** A lock that is still open, so that a stopped run can be picked up. */
   open: z
     .object({ hash: z.string(), stroops: z.string(), refundAt: z.number(), verify: z.string(), invoice: z.string(), promised: z.boolean() })
-   .nullable().default(null),
+    .nullable()
+    .default(null),
   steps: z.array(z.object({ what: z.string(), tx: z.string() })).default([]),
 });
 const folder = join(homedir(), ".leyden");
@@ -135,7 +149,7 @@ function contract(): string {
 const jar = (): Jar => new Jar({ rpcUrl, networkPassphrase: place.passphrase, contract: contract(), token });
 
 /** The provider's side of the contract, which only its own key can call. */
-async function asProvider(what: string, name: "accept" | "give_back" | "open", args: xdr.ScVal[]): Promise<void> {
+async function asProvider(what: string, name: "accept" | "give_back" | "open" | "unbond", args: xdr.ScVal[]): Promise<void> {
   const tx = await prepareCall(server, {
     source: await server.getAccount(provider.publicKey()),
     operation: new Contract(contract()).call(name, ...args),
@@ -147,27 +161,33 @@ async function asProvider(what: string, name: "accept" | "give_back" | "open", a
   done(what, await sendAndWait(server, tx));
 }
 
+/** The very bytes that run on the test network, or GitHub's public build of them. Anything else is refused. */
+async function testedCode(): Promise<Buffer> {
+  const fromTestnet = await new rpc.Server(PLACES.testnet.rpc).getContractWasmByHash(CODE, "hex").catch(() => null);
+  const wasm = Buffer.from(fromTestnet ?? new Uint8Array(await (await fetch(RELEASE)).arrayBuffer()));
+  if (createHash("sha256").update(wasm).digest("hex") !== CODE) throw new Error("This file is not the one that was tested.");
+  return wasm;
+}
+
 async function deploy(): Promise<void> {
   if (kept.contract) {
     console.log(`The jar is already there: ${kept.contract}`);
     return;
   }
-  const wasm = Buffer.from(await (await fetch(RELEASE)).arrayBuffer());
-  const hash = createHash("sha256").update(wasm).digest("hex");
-  if (hash !== RELEASE_HASH) throw new Error("The released file is not the one that was tested.");
+  const wasm = await testedCode();
   const have = await balance(provider.publicKey());
-  if (!have || have.xlm < 16) throw new Error(`Send XLM to ${provider.publicKey()} first.`);
-  await agree(`Uploading the contract (${String(wasm.length)} bytes, about 12 XLM) and creating the jar.`);
+  if (!have || have.xlm < 55) throw new Error(`Send XLM to ${provider.publicKey()} first.`);
+  await agree(`Uploading the contract (${String(wasm.length)} bytes, about 40 XLM) and creating the jar.`);
   // An upload that already happened is not paid twice.
-  const known = await server.getContractWasmByHash(hash, "hex").catch(() => null);
-  if (!known) await host("The released file is on the network", Operation.uploadContractWasm({ wasm }), 20);
+  const known = await server.getContractWasmByHash(CODE, "hex").catch(() => null);
+  if (!known) await host("The code is on the network", Operation.uploadContractWasm({ wasm }), MOST.upload);
   const create = Operation.createCustomContract({
     address: new Address(provider.publicKey()),
-    wasmHash: Buffer.from(hash, "hex"),
+    wasmHash: Buffer.from(CODE, "hex"),
     salt: randomBytes(32),
     constructorArgs: [accountArg(token), nativeToScVal(place.bitcoin, { type: "u32" }), accountArg(place.oracle)],
   });
-  kept.contract = z.string().regex(/^C[A-Z2-7]{55}$/).parse(await host("The jar exists", create, 5));
+  kept.contract = z.string().regex(/^C[A-Z2-7]{55}$/).parse(await host("The jar exists", create, MOST.create));
   save();
   console.log(`the jar: ${kept.contract}`);
 }
@@ -176,30 +196,63 @@ type Path = Horizon.ServerApi.PaymentPathRecord;
 /** The best price often goes through another token, and the payment has to name the same one. */
 const through = (p: Path): Asset[] => p.path.map((a) => (a.asset_type === "native" ? Asset.native() : new Asset(a.asset_code, a.asset_issuer)));
 
-/** The payer's own account, with one dollar bought on Stellar's exchange. */
-async function readyPayer(): Promise<void> {
-  if (Number((await balance(payer.publicKey()))?.usdc ?? 0) > 0) return;
-  const paths = await horizon.strictReceivePaths([Asset.native()], usdc, DOLLAR).call();
-  const best = paths.records.sort((a, b) => Number(a.source_amount) - Number(b.source_amount))[0];
-  if (!best) throw new Error("Nobody sells USDC for XLM right now.");
-  const cost = Number(best.source_amount);
-  await agree(`Opening the payer's account and buying $1.00 of USDC for about ${cost.toFixed(2)} XLM.`);
-  await send(
-    "The payer has its dollar",
-    provider,
-    [payer],
-    Operation.createAccount({ destination: payer.publicKey(), startingBalance: "3" }),
-    Operation.changeTrust({ asset: usdc }),
-    Operation.changeTrust({ asset: usdc, source: payer.publicKey() }),
-    Operation.pathPaymentStrictReceive({
-      sendAsset: Asset.native(),
-      sendMax: (cost * 1.03).toFixed(7),
-      destination: payer.publicKey(),
-      destAsset: usdc,
-      destAmount: DOLLAR,
-      path: through(best),
-    }),
-  );
+/** Dollars bought on Stellar's exchange, for the payer and for the provider's bond. */
+async function readyDollars(): Promise<void> {
+  const [p, b] = await Promise.all([balance(payer.publicKey()), balance(provider.publicKey())]);
+  const steps: xdr.Operation[] = [];
+  if (!p) steps.push(Operation.createAccount({ destination: payer.publicKey(), startingBalance: "3" }));
+  if (!b?.usdc) steps.push(Operation.changeTrust({ asset: usdc }));
+  if (!p?.usdc) steps.push(Operation.changeTrust({ asset: usdc, source: payer.publicKey() }));
+  const wanted: [string, string][] = [];
+  if (Number(p?.usdc ?? 0) < 0.5) wanted.push([payer.publicKey(), DOLLAR]);
+  if (!(await jar().provider(provider.publicKey())) && Number(b?.usdc ?? 0) < Number(BOND)) wanted.push([provider.publicKey(), BOND]);
+  let cost = 0;
+  for (const [destination, destAmount] of wanted) {
+    const paths = await horizon.strictReceivePaths([Asset.native()], usdc, destAmount).call();
+    const best = paths.records.sort((x, y) => Number(x.source_amount) - Number(y.source_amount))[0];
+    if (!best) throw new Error("Nobody sells USDC for XLM right now.");
+    cost += Number(best.source_amount);
+    steps.push(
+      Operation.pathPaymentStrictReceive({ sendAsset: Asset.native(), sendMax: (Number(best.source_amount) * 1.03).toFixed(7), destination, destAsset: usdc, destAmount, path: through(best) }),
+    );
+  }
+  if (steps.length === 0) return;
+  await agree(`Getting $${String(wanted.length)}.00 of USDC for about ${cost.toFixed(2)} XLM, for the payer and the provider's bond.`);
+  await send("The dollars are there", provider, [payer], ...steps);
+}
+
+async function open(): Promise<void> {
+  contract();
+  if (await jar().provider(provider.publicKey())) {
+    console.log("The provider is on the list already.");
+    return;
+  }
+  await readyDollars();
+  await agree("Putting the provider on the list, with a bond of $1.00. `home` takes it out again.");
+  const url = nativeToScVal(process.env.PUBLIC_URL ?? "https://leyden-pay.vercel.app", { type: "string" });
+  await asProvider("The provider is on the list, with its bond", "open", [accountArg(provider.publicKey()), url, amountArg(BOND.replace(".", ""))]);
+}
+
+const purse = (): Promise<LightNode> => LightNode.open(sqlite(join(folder, `${network}-purse.sqlite`)), place.mint, realClock, () => undefined);
+const canSend = async (node: LightNode): Promise<number> => Math.floor((await node.info()).can_send_msat / 1000);
+
+/** The purse is a few coins at a public mint, which keeps the bitcoin. That is fine for one small payment. */
+async function fill(sats: number): Promise<void> {
+  if (!Number.isSafeInteger(sats) || sats < 500 || sats > 20_000) throw new Error("Between 500 and 20000 sats.");
+  const node = await purse();
+  const before = await canSend(node);
+  console.log(`\nPay this invoice from any Lightning wallet. ${place.mint} keeps these sats for the purse:\n\n${await node.bill(sats)}\n\nWaiting for it.`);
+  const until = Date.now() + 15 * 60_000;
+  while (Date.now() < until) {
+    await pause(5000);
+    await node.collect();
+    const now = await canSend(node);
+    if (now > before) {
+      console.log(`The purse can send ${String(now)} sats.`);
+      return;
+    }
+  }
+  console.log("Nobody has paid it yet. Run fill again later: a paid invoice is not lost.");
 }
 
 /** An invoice from a Lightning address that is not ours, and the place that says whether it was paid. */
@@ -231,8 +284,8 @@ async function lock(hash: string, stroops: string, bill: string): Promise<{ acce
 }
 
 async function refund(): Promise<void> {
-  contract();
-  await readyPayer();
+  await open();
+  await readyDollars();
   const invoice = await realInvoice();
   await agree(`Locking $0.50 for an invoice of ${invoice.name}. The provider stays silent, so it comes back after two minutes.`);
   const { acceptBy } = await lock(invoice.hash, "5000000", invoice.text);
@@ -245,48 +298,43 @@ async function refund(): Promise<void> {
 }
 
 const Price = z.object({ data: z.object({ amount: z.string() }) });
-const Told = z.object({ settled: z.literal(true), preimage: z.string().regex(/^[0-9a-f]{64}$/i) });
-
 async function pay(): Promise<void> {
-  contract();
-  await readyPayer();
+  await open();
+  const node = await purse();
   if (!kept.open) {
+    await readyDollars();
     const invoice = await realInvoice();
+    const sats = Number(invoice.msat / 1000n);
+    if ((await canSend(node)) < sats) throw new Error(`The purse can send ${String(await canSend(node))} sats. Run fill first.`);
     const price = Price.parse(await (await fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot")).json());
     const stroops = String(Math.ceil((Number(invoice.msat) / 1e11) * Number(price.data.amount) * 1.01 * 1e7));
-    await agree(
-      `Locking $${(Number(stroops) / 1e7).toFixed(2)} for ${String(invoice.msat / 1000n)} sats to ${invoice.name}. Have a Lightning wallet with those sats ready.`,
-    );
+    await agree(`Locking $${(Number(stroops) / 1e7).toFixed(2)} and paying ${String(sats)} sats to ${invoice.name}, who is not us.`);
     const { refundAt } = await lock(invoice.hash, stroops, invoice.text);
     kept.open = { hash: invoice.hash, stroops, refundAt, verify: invoice.verify, invoice: invoice.text, promised: false };
     save();
   }
-  const open = kept.open;
-  if (!open.promised) {
-    await asProvider("The provider promised to pay", "accept", [hashArg(open.hash), accountArg(payer.publicKey()), amountArg(open.stroops), timeArg(open.refundAt)]);
-    open.promised = true;
+  const now = kept.open;
+  if (!now.promised) {
+    await asProvider("The provider promised to pay, with a tenth of it from its bond", "accept", [hashArg(now.hash), accountArg(payer.publicKey()), amountArg(now.stroops), timeArg(now.refundAt)]);
+    now.promised = true;
     save();
   }
-  console.log(`\nPay this invoice from any Lightning wallet:\n\n${open.invoice}\n\nWaiting for its receipt.`);
-  const until = Date.now() + 20 * 60_000;
-  while (Date.now() < until) {
-    await pause(3000);
-    const answer: unknown = await fetch(open.verify)
-      .then((r) => r.json())
-      .catch(() => null);
-    const told = Told.safeParse(answer);
-    if (!told.success) continue;
-    const secret = told.data.preimage.toLowerCase();
-    if (createHash("sha256").update(Buffer.from(secret, "hex")).digest("hex") !== open.hash) throw new Error("The receipt does not belong to this invoice.");
-    const claim = await jar().claim(secret, payer.publicKey(), provider.publicKey());
+  // Asking again for the same invoice never pays twice, so a run that was stopped can simply be started again.
+  let said = await node.pay({ invoice: now.invoice, max_fee_msat: 20_000, max_blocks: 144 });
+  const until = Date.now() + 5 * 60_000;
+  while (said !== "refused" && said.status === "pending" && Date.now() < until) {
+    await pause(1500);
+    said = await node.payment(now.hash);
+  }
+  if (said !== "refused" && said.status === "pending") throw new Error("The mint is still at it. Run pay again in a minute.");
+  if (said === "refused" || said.status !== "succeeded" || !said.secret) {
+    await asProvider("The shop could not be paid, so the dollars went back at once", "give_back", [hashArg(now.hash), accountArg(payer.publicKey())]);
+  } else {
+    const claim = await jar().claim(said.secret, payer.publicKey(), provider.publicKey());
     claim.transaction.sign(provider);
-    done("Paid over Lightning, and its receipt opened the jar", await jar().sendClaim(claim.transaction.toXdr()));
-    console.log(`the receiver's own service says so: ${open.verify}`);
-    kept.open = null;
-    save();
-    return;
+    done("Paid over Lightning, and the receiver's secret opened the jar", await jar().sendClaim(claim.transaction.toXdr()));
+    console.log(`the receiver's own service says so: ${now.verify}`);
   }
-  await asProvider("Nobody paid in twenty minutes, so the dollars went back", "give_back", [hashArg(open.hash), accountArg(payer.publicKey())]);
   kept.open = null;
   save();
 }
@@ -296,6 +344,8 @@ async function home(to: string): Promise<void> {
   if (kept.open) throw new Error("A payment is still open. Run pay again first.");
   if (!(await balance(to))) throw new Error("That account does not exist on this network yet.");
   await agree(`Sending everything that is left to ${to}. Use your own wallet: an exchange that needs a memo would lose it.`);
+  const listed = kept.contract ? await jar().provider(provider.publicKey()) : null;
+  if (listed && listed.bond > listed.tied) await asProvider("The bond is back", "unbond", [accountArg(provider.publicKey()), amountArg(listed.bond - listed.tied)]);
   for (const key of [payer, provider]) {
     const have = await balance(key.publicKey());
     if (!have) continue;
@@ -323,7 +373,9 @@ async function show(): Promise<void> {
   console.log(`jar       ${kept.contract ?? "not there yet"}`);
   console.log(`keys      ${file}`);
   for (const s of kept.steps) console.log(`  ${s.what}: ${s.tx}`);
-  if (kept.contract) console.log("\nnext: refund, pay or home");
+  const node = await purse();
+  console.log(`purse     ${String(await canSend(node))} sats at ${place.mint}`);
+  if (kept.contract) console.log("\nnext: open, fill, refund, pay or home");
   else if ((a?.xlm ?? 0) < NEED_XLM) console.log(`\nnext: send ${String(NEED_XLM + 5)} XLM to the address above, without a memo`);
   else console.log("\nnext: deploy");
 }
@@ -331,7 +383,9 @@ async function show(): Promise<void> {
 const [what, to] = process.argv.slice(2);
 if (what === undefined) await show();
 else if (what === "deploy") await deploy();
+else if (what === "open") await open();
+else if (what === "fill") await fill(Number(to ?? "3000"));
 else if (what === "refund") await refund();
 else if (what === "pay") await pay();
 else if (what === "home" && to) await home(to);
-else console.log("Use: deploy, refund, pay, or home and your address.");
+else console.log("Use: deploy, open, fill, refund, pay, or home and your address.");

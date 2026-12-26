@@ -1,8 +1,8 @@
-// Two providers on one machine behind one port, for a host that gives a service only one. The first one answers at the
-// root, the second one under SECOND_PATH. Each is a program of its own with its own account, purse and memory: they
-// share nothing but the machine.
+// Two or three providers on one machine behind one port, for a host that gives a service only one. The first one answers
+// at the root, the others under SECOND_PATH and THIRD_PATH. Each is a program of its own with its own account, purse and
+// memory: they share nothing but the machine.
 //
-// The second one takes every setting that starts with SECOND_ in place of the setting without it:
+// The second one takes every setting that starts with SECOND_ in place of the setting without it, the third THIRD_:
 //   SECOND_PATH=/light SECOND_PROVIDER_SECRET=S… SECOND_LIGHTNING_WALLET=ecash SECOND_ECASH_MINT_URL=https://…
 import { fork } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -11,49 +11,63 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { consoleLog as log } from "./tools.ts";
 
-const MINE = "SECOND_";
-/** These belong to the first provider's own Lightning node. */
-const NODE_ONLY = /^(LN_|SHOP_LN_)/;
+const GUESTS = ["SECOND_", "THIRD_"] as const;
+/** These belong to the first provider's own Lightning node, or to its own visitors. */
+const NOT_SHARED = /^(LN_|SHOP_LN_|HOUSE_)/;
 
 export type Env = Record<string, string | undefined>;
+export interface Guest {
+  /** Requests under this path are for it. */
+  path: string;
+  env: Env;
+}
 
-/** The settings of both programs, each on a port that only this machine can reach. */
-export function settingsOf(env: Env): { path: string; first: Env; second: Env } {
-  const path = `/${(env.SECOND_PATH ?? "second").replace(/^\/+|\/+$/g, "")}`;
-  const shared = Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith(MINE)));
-  const own = Object.fromEntries(Object.entries(env).flatMap(([k, v]) => (k.startsWith(MINE) && k !== "SECOND_PATH" ? [[k.slice(MINE.length), v]] : [])));
-  if (own.PROVIDER_SECRET === undefined || own.PROVIDER_SECRET === shared.PROVIDER_SECRET) {
-    throw new Error("Wrong settings. The second provider needs an account of its own in SECOND_PROVIDER_SECRET");
-  }
+/** The settings of all programs, each on a port that only this machine can reach. */
+export function settingsOf(env: Env): { first: Env; guests: Guest[] } {
+  const shared = Object.fromEntries(Object.entries(env).filter(([k]) => !GUESTS.some((g) => k.startsWith(g))));
   // This door is one more proxy between them and the world.
-  const trust = String(Number(env.TRUST_PROXY ?? "0") + 1);
-  const inside = { HOST: "127.0.0.1", TRUST_PROXY: trust };
+  const inside = { HOST: "127.0.0.1", TRUST_PROXY: String(Number(env.TRUST_PROXY ?? "0") + 1) };
   const base = (env.PUBLIC_URL ?? "").replace(/\/+$/, "");
-  return {
-    path,
-    first: { ...shared, ...inside, PORT: "8791" },
-    second: {
-      ...Object.fromEntries(Object.entries(shared).filter(([k]) => !NODE_ONLY.test(k))),
+  const accounts = new Set([shared.PROVIDER_SECRET]);
+  const databases = new Set([shared.DATABASE_URL]);
+  const guests = GUESTS.flatMap((mine, i) => {
+    const own: Env = Object.fromEntries(Object.entries(env).flatMap(([k, v]) => (k.startsWith(mine) ? [[k.slice(mine.length), v]] : [])));
+    // The first guest is why this program was started. The others are only there if they have a path.
+    if (i > 0 && !own.PATH) return [];
+    if (own.PROVIDER_SECRET === undefined || accounts.has(own.PROVIDER_SECRET)) {
+      throw new Error(`Wrong settings. Every provider needs an account of its own, here in ${mine}PROVIDER_SECRET`);
+    }
+    if (shared.DATABASE_URL !== undefined && (own.DATABASE_URL === undefined || databases.has(own.DATABASE_URL))) {
+      throw new Error(`Wrong settings. Every provider needs a memory of its own, here in ${mine}DATABASE_URL`);
+    }
+    accounts.add(own.PROVIDER_SECRET);
+    databases.add(own.DATABASE_URL);
+    const { PATH = "second", ...rest } = own;
+    const path = `/${PATH.replace(/^\/+|\/+$/g, "")}`;
+    const guest: Env = {
+      ...Object.fromEntries(Object.entries(shared).filter(([k]) => !NOT_SHARED.test(k))),
       ...(base === "" ? {} : { PUBLIC_URL: base + path }),
-      ...own,
+      ...rest,
       ...inside,
-      PORT: "8792",
-    },
-  };
+      PORT: String(8792 + i),
+    };
+    return [{ path, env: guest }];
+  });
+  return { first: { ...shared, ...inside, PORT: "8791" }, guests };
 }
 
 /** Passes a request on, with the path that the program behind the door knows. Answers may be endless streams. */
-export function door(path: string, ports: [string, string]) {
+export function door(home: string, guests: { path: string; port: string }[]) {
   return (req: IncomingMessage, res: ServerResponse): void => {
     const url = req.url ?? "/";
-    const second = url === path || url.startsWith(`${path}/`) || url.startsWith(`${path}?`);
+    const guest = guests.find(({ path }) => url === path || url.startsWith(`${path}/`) || url.startsWith(`${path}?`));
     const came = [req.headers["x-forwarded-for"], req.socket.remoteAddress].flat().filter(Boolean).join(", ");
     const onward = request(
       {
         host: "127.0.0.1",
-        port: second ? ports[1] : ports[0],
+        port: guest?.port ?? home,
         method: req.method,
-        path: second ? url.slice(path.length).replace(/^(?!\/)/, "/") : url,
+        path: guest ? url.slice(guest.path.length).replace(/^(?!\/)/, "/") : url,
         headers: { ...req.headers, "x-forwarded-for": came },
       },
       (answer) => {
@@ -72,7 +86,7 @@ export function door(path: string, ports: [string, string]) {
 }
 
 function run(): void {
-  const { path, first, second } = settingsOf(process.env);
+  const { first, guests } = settingsOf(process.env);
   const program = fileURLToPath(new URL("./main.js", import.meta.url));
   const children = new Set<ChildProcess>();
   let stopping = false;
@@ -89,13 +103,15 @@ function run(): void {
       failed();
     });
   };
-  // Without the first one this copy is of no use, and the host starts a complete one. The second one is only a guest.
+  // Without the first one this copy is of no use, and the host starts a complete one. The others are only guests.
   start("first", first, () => process.exit(1));
-  const guest = (): void => {
-    start("second", second, () => setTimeout(guest, 15_000));
-  };
-  guest();
-  createServer(door(path, [first.PORT ?? "", second.PORT ?? ""])).listen(Number(process.env.PORT ?? 8787), process.env.HOST ?? "0.0.0.0");
+  for (const { path, env } of guests) {
+    const again = (): void => {
+      start(path, env, () => setTimeout(again, 15_000));
+    };
+    again();
+  }
+  createServer(door(first.PORT ?? "", guests.map(({ path, env }) => ({ path, port: env.PORT ?? "" })))).listen(Number(process.env.PORT ?? 8787), process.env.HOST ?? "0.0.0.0");
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.once(signal, () => {
       stopping = true;

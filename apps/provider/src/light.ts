@@ -140,6 +140,11 @@ export class LightNode implements LightningNode, HoldNode {
     return invoice;
   }
 
+  /** Looks at once whether a bill was paid, instead of at the next question about the balance. */
+  collect(): Promise<void> {
+    return this.#purse.alone(() => this.#fill());
+  }
+
   async stop(): Promise<void> {
     await Promise.race([Promise.allSettled(this.#running.values()), this.#clock.sleep(5000)]);
   }

@@ -72,10 +72,10 @@ It installs from the lockfile, runs every test, checks the public evidence, make
 ```text
 pass  install, from the lockfile
 pass  types
-pass  tests of the library, the providers, the agent, the site   @@TESTS@@ tests
+pass  tests of the library, the providers, the agent, the site   216 tests
 pass  tests of the jar, with 36,000 random calls                 30 tests
 pass  tests of the allowance                                     5 tests
-pass  every claim in docs/evidence.json, on the public networks  @@CHECKS@@ checks passed
+pass  every claim in docs/evidence.json, on the public networks  35 checks passed
 pass  a new account pays a real test invoice                     a link to the transaction
 pass  a new account receives a Lightning payment                 a link to the transaction
 pass  a key with an allowance pays, and is refused the rest      a link to the transaction

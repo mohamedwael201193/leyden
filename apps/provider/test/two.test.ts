@@ -22,7 +22,9 @@ test("the second provider has its own account and nothing of the first one's nod
     PORT: "10000", TRUST_PROXY: "1", PUBLIC_URL: "https://p.example/", PROVIDER_SECRET: "S1", LN_SEED: "seed", LN_BIN: "node", LN_TOKEN: "t",
     JAR_CONTRACT: "C1", DATABASE_URL: "a", SECOND_PATH: "/light/", SECOND_PROVIDER_SECRET: "S2", SECOND_LIGHTNING_WALLET: "ecash", SECOND_DATABASE_URL: "b",
   };
-  const { path, first, second } = settingsOf(env);
+  const { first, guests } = settingsOf(env);
+  expect(guests).toHaveLength(1);
+  const [{ path, env: second } = { path: "", env: {} }] = guests;
   expect(path).toBe("/light");
   expect(first).toMatchObject({ PROVIDER_SECRET: "S1", LN_SEED: "seed", PORT: "8791", HOST: "127.0.0.1", TRUST_PROXY: "2", PUBLIC_URL: "https://p.example/" });
   expect(Object.keys(first).some((k) => k.startsWith("SECOND_"))).toBe(false);
@@ -32,6 +34,26 @@ test("the second provider has its own account and nothing of the first one's nod
   });
   expect(() => settingsOf({ ...env, SECOND_PROVIDER_SECRET: "S1" })).toThrow(/account of its own/);
   expect(() => settingsOf({ PROVIDER_SECRET: "S1" })).toThrow(/account of its own/);
+  expect(() => settingsOf({ ...env, SECOND_DATABASE_URL: undefined })).toThrow(/memory of its own/);
+});
+
+test("a third one can be on another network, and never gets the first one's memory, node or gifts", () => {
+  const env = {
+    PROVIDER_SECRET: "S1", HOUSE_SECRET: "H1", LN_SEED: "seed", JAR_CONTRACT: "C1", DATABASE_URL: "a", PUBLIC_URL: "https://p.example",
+    SECOND_PROVIDER_SECRET: "S2", SECOND_DATABASE_URL: "b",
+    THIRD_PATH: "real", THIRD_PROVIDER_SECRET: "S3", THIRD_DATABASE_URL: "c", THIRD_STELLAR_NETWORK: "mainnet", THIRD_JAR_CONTRACT: "C3", THIRD_HOUSE_SECRET: "H3",
+  };
+  const third = settingsOf(env).guests[1];
+  expect(third).toEqual({
+    path: "/real",
+    env: {
+      PORT: "8793", HOST: "127.0.0.1", TRUST_PROXY: "1", PUBLIC_URL: "https://p.example/real", PROVIDER_SECRET: "S3",
+      DATABASE_URL: "c", STELLAR_NETWORK: "mainnet", JAR_CONTRACT: "C3", HOUSE_SECRET: "H3",
+    },
+  });
+  expect(settingsOf(env).guests[0]?.env.HOUSE_SECRET).toBeUndefined();
+  expect(() => settingsOf({ ...env, THIRD_DATABASE_URL: "b" })).toThrow(/THIRD_DATABASE_URL/);
+  expect(() => settingsOf({ ...env, THIRD_PROVIDER_SECRET: "S2" })).toThrow(/THIRD_PROVIDER_SECRET/);
 });
 
 test("the door sends each request to the right program, streams included, and says who asked", async () => {
@@ -47,8 +69,8 @@ test("the door sends each request to the right program, streams included, and sa
       req.on("data", (c: Buffer) => (body += c.toString()));
       req.on("end", () => res.end(`${name}:${body}`));
     });
-  const ports: [string, string] = [await listen(program("first")), await listen(program("second"))];
-  const base = `http://127.0.0.1:${await listen(createServer(door("/light", ports)))}`;
+  const [home, port] = [await listen(program("first")), await listen(program("second"))];
+  const base = `http://127.0.0.1:${await listen(createServer(door(home, [{ path: "/light", port }])))}`;
   expect(await (await fetch(`${base}/api/status`, { headers: { "x-forwarded-for": "9.9.9.9" } })).text()).toBe("first:");
   expect(await (await fetch(`${base}/light/api/quote`, { method: "POST", body: "bill" })).text()).toBe("second:bill");
   expect(await (await fetch(`${base}/light`)).text()).toBe("second:");
@@ -63,7 +85,7 @@ test("the door sends each request to the right program, streams included, and sa
 });
 
 test("a program that is not there yet is a clear answer and no crash", async () => {
-  const base = `http://127.0.0.1:${await listen(createServer(door("/light", ["1", "1"])))}`;
+  const base = `http://127.0.0.1:${await listen(createServer(door("1", [{ path: "/light", port: "1" }])))}`;
   const answer = await fetch(`${base}/api/status`);
   expect(answer.status).toBe(502);
   expect(await answer.json()).toMatchObject({ error: "not_ready" });

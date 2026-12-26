@@ -1,3 +1,4 @@
+import { Jar } from "@leyden/pay";
 import { Chain } from "./chain.ts";
 import { childEnv, NodeChild } from "./child.ts";
 import { readConfig } from "./config.ts";
@@ -11,6 +12,8 @@ import { buildHttp } from "./http.ts";
 import { NodeDoor } from "./node.ts";
 import { PriceDesk } from "./price.ts";
 import { Customer } from "./customer.ts";
+import { House } from "./house.ts";
+import { makeQuote } from "./quotes.ts";
 import { Scanner } from "./scanner.ts";
 import { Shop } from "./shop.ts";
 import { checkContract, SqlStore } from "./store.ts";
@@ -43,6 +46,7 @@ async function main(): Promise<void> {
       maxBlocks: lightning.maxBlocks,
       paymentRoom: lightning.paymentRoom,
       maxOpenStroops: limits.maxOpenStroops,
+      ...(config.house ? { house: config.house.key.publicKey() } : {}),
     },
   });
   const receiver = new Receiver({
@@ -69,7 +73,19 @@ async function main(): Promise<void> {
   const scanner = new Scanner({ feed: ledger, store, engine, clock, log });
   const customer = config.demo ? await Customer.open(database, { mintUrl: config.shop.mintUrl, ...config.demo }, clock, log) : null;
   const shop = new Shop(config, prices, log, customer);
-  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, clock, log });
+  const house = config.house
+    ? await House.open({
+        config: config.house,
+        db: database,
+        store,
+        engine,
+        jar: new Jar({ rpcUrl: stellar.rpcUrl, networkPassphrase: stellar.passphrase, contract: stellar.contract, token: stellar.token }),
+        quote: (invoice) => makeQuote({ config, store, ledger, node, health, prices, clock }, invoice, false),
+        clock,
+        log,
+      })
+    : null;
+  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, house, clock, log });
 
   // Wallets find us on the ledger. Without a bond there are no quotes, but open payments still have to be finished.
   try {
@@ -82,6 +98,7 @@ async function main(): Promise<void> {
   const open = await engine.resume();
   const receiving = await receiver.resume();
   scanner.start();
+  if (house) setInterval(() => void house.sweep(), 60_000).unref();
   await http.listen({ host: config.host, port: config.port });
   log("the provider is running", {
     port: config.port,

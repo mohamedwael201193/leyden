@@ -65,7 +65,7 @@ beforeEach(async () => {
     pay: (invoice: string) => Promise.resolve(`https://mint.example/v1/melt/quote/bolt11/${asked.push(invoice)}`),
   };
   const { receiver } = makeReceiving(store, clock, { provider: config.stellar.key.publicKey(), token: config.stellar.token });
-  app = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices: priceDesk, shop, customer, clock, log });
+  app = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices: priceDesk, shop, customer, house: null, clock, log });
 });
 afterEach(() => app.close());
 

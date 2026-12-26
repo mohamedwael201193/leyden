@@ -97,6 +97,10 @@ export class ProviderClient {
   receive(request: ReceiveRequest): Promise<Offer> {
     return this.#ask(OfferSchema, "/api/receive", request);
   }
+  /** Asks the provider to pay a small invoice for a visitor, with dollars of its own that go through the same jar. */
+  onTheHouse(invoice: string): Promise<Payment> {
+    return this.#ask(PaymentSchema, "/api/house", { invoice });
+  }
   /** On a test network: asks the demo customer to pay this code. Returns where its own wallet service tells how it went. */
   async demoPay(hash: string): Promise<string> {
     return (await this.#ask(z.object({ check: z.url() }), "/api/demo/pay", { hash })).check;

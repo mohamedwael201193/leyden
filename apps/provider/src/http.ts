@@ -14,6 +14,7 @@ import { receiptView } from "./inbound.ts";
 import type { Receiver } from "./inbound.ts";
 import { readStatus } from "./health.ts";
 import type { HealthDesk } from "./health.ts";
+import type { House } from "./house.ts";
 import type { PriceDesk } from "./price.ts";
 import { makeQuote } from "./quotes.ts";
 import type { Customer } from "./customer.ts";
@@ -33,6 +34,8 @@ export interface HttpParts extends QuoteParts {
   shop: Shop;
   /** The demo customer, only on the test network. */
   customer: Pick<Customer, "maxStroops" | "sats" | "pay"> | null;
+  /** Pays small invoices for visitors, where it is switched on. */
+  house: Pick<House, "payer" | "maxSats" | "left" | "pay"> | null;
   clock: Clock;
   log: Log;
 }
@@ -130,7 +133,7 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     return { ok: true };
   });
 
-  app.get("/api/status", () => readStatus(config, parts.health, parts.prices, store, parts.customer));
+  app.get("/api/status", () => readStatus(config, parts.health, parts.prices, store, parts.customer, parts.house));
 
   app.post("/api/quote", perMinute(20), (request) =>
     makeQuote(parts, parse(QuoteRequestSchema, request.body).invoice, false),
@@ -153,6 +156,12 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
       if (look === LOOKS) return quotedView(quote);
       await clock.sleep(LOOK_MS);
     }
+  });
+
+  app.post("/api/house", { config: { rateLimit: { max: 3, timeWindow: 86_400_000 } } }, async (request) => {
+    const { invoice } = parse(QuoteRequestSchema, request.body);
+    if (!parts.house) throw new Refusal("not_found", "Nobody pays for visitors here.");
+    return paymentView(await parts.house.pay(invoice));
   });
 
   app.get("/api/payments", async (request) => {

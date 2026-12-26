@@ -28,6 +28,8 @@ export interface EngineConfig {
   paymentRoom: number;
   /** The most that all promised and unsettled payments may hold together. */
   maxOpenStroops: number;
+  /** Our own account that pays for visitors, and so may have several payments open. */
+  house?: string;
 }
 
 export interface EngineParts {
@@ -133,7 +135,8 @@ export class Engine {
         steps: [{ name: "locked", at: seen?.at ?? seconds(now), ...(seen ? { tx: seen.tx } : {}) }],
         error: null,
         // A rehearsal promises nothing, so it does not count as an open payment.
-        slot: quote.silent ? null : lock.payer,
+        // Everybody may have one open payment. The house pays for many visitors, and has a limit of its own.
+        slot: quote.silent ? null : lock.payer === this.#p.config.house ? `${lock.payer} ${quote.hash}` : lock.payer,
         createdAt: quote.createdAt,
         updatedAt: seconds(now),
         seenMs: now,
