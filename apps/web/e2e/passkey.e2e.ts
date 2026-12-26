@@ -54,7 +54,7 @@ test('a guest keeps the money by moving it to a fingerprint account', async ({ p
   test.setTimeout(150_000);
   await giveSensor(page);
   await page.goto('/app?start=guest');
-  await expect(page.getByRole('heading', { name: 'Buy a coffee, for real' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Buy a test coffee' })).toBeVisible();
   await expect(account(page)).toHaveAccessibleName(FULL);
   const before = (await account(page).getAttribute('aria-label'))!;
   await account(page).click();
@@ -118,7 +118,7 @@ test('one touch gives two signatures, and a heavy one opens a tab for many light
   await expect(page.getByText('A word to the wise is enough.')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Start reading' }).or(page.getByRole('button', { name: 'Read on' })).click();
   await expect(page.getByText('The sleeping fox catches no poultry.')).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await page.getByRole('button', { name: 'Close the tab' }).click();
   await expect(page.getByRole('heading', { name: /purchases, two transactions/ })).toBeVisible({ timeout: 60_000 });
   console.log('tab:', await page.evaluate(() => { const t = JSON.parse(localStorage.getItem('leyden.tab')!); return `${t.openTx} ${t.closeTx} ${t.count}`; }));
