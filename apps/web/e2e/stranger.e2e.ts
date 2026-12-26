@@ -132,3 +132,28 @@ test('the provider stays silent, and the dollars come home', async ({ page }) =>
   await page.getByRole('button', { name: 'Send my dollars home' }).click();
   await expect(page.getByRole('heading', { name: 'Your dollars are home' })).toBeVisible();
 });
+
+test('an open tab pays an ordinary address in a moment, and the slate counts it', async ({ page }) => {
+  await page.goto('/app/tab');
+  await page.getByRole('button', { name: /Just try it/ }).click();
+  await page.getByRole('button', { name: '$2', exact: true }).click();
+  await page.getByRole('button', { name: 'Put $2 on a tab' }).click();
+  await expect(page.getByText('left of $2')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Pay', exact: true }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'refund@lnurl.mutinynet.com' }).click();
+  await page.getByLabel('Or type the dollars it should get').fill('0.05');
+  await page.getByRole('button', { name: /Get a price for/ }).click();
+  await page.getByRole('button', { name: 'Pay from your tab' }).click();
+  const paid = page.getByRole('heading', { name: /^Paid in [\d.]+ seconds/ });
+  await expect(paid).toBeVisible();
+  console.log(await paid.innerText());
+  await page.getByRole('button', { name: 'Ask them' }).click();
+  await expect(page.getByText('says: paid')).toBeVisible();
+
+  await page.getByRole('link', { name: 'See your tab' }).click();
+  await expect(page.getByRole('img', { name: '1 purchase' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close the tab' }).click();
+  await expect(page.getByRole('heading', { name: 'One purchase, two transactions' })).toBeVisible();
+  await expect(page.getByText('Settled', { exact: true })).toBeVisible();
+});

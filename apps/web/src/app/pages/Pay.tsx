@@ -18,14 +18,15 @@ import { Scanner } from '../parts/Scanner';
 import { WalletStep } from '../parts/SignIn';
 import { Stages } from '../parts/Stages';
 import { Steps } from '../parts/Steps';
+import { TabPaid, TabPaper, TabPrice } from '../parts/FromTab';
 import { Took } from '../parts/Took';
 import { usePay, type Pay as Flow, type Phase } from '../usePay';
 import { useWallet } from '../wallet';
 
 const MOMENT: Record<Phase, Moment> = {
-  code: 'rest', reading: 'rest', amount: 'rest', price: 'rest', signing: 'rest', locking: 'lock', locked: 'accept', accepted: 'pay', claiming: 'secret', done: 'open', waiting: 'silent', refunding: 'refund', returned: 'refund', stopped: 'silent',
+  code: 'rest', reading: 'rest', amount: 'rest', tab: 'rest', tabbing: 'rest', tabpaid: 'open', price: 'rest', signing: 'rest', locking: 'lock', locked: 'accept', accepted: 'pay', claiming: 'secret', done: 'open', waiting: 'silent', refunding: 'refund', returned: 'refund', stopped: 'silent',
 };
-const AT: Record<Phase, number> = { code: 1, reading: 1, amount: 1, price: 2, signing: 2, locking: 3, locked: 3, accepted: 3, claiming: 3, done: 5, waiting: 3, refunding: 3, returned: 5, stopped: 3 };
+const AT: Record<Phase, number> = { code: 1, reading: 1, amount: 1, tab: 2, tabbing: 2, tabpaid: 5, price: 2, signing: 2, locking: 3, locked: 3, accepted: 3, claiming: 3, done: 5, waiting: 3, refunding: 3, returned: 5, stopped: 3 };
 
 export function PayPage() {
   const wallet = useWallet();
@@ -44,7 +45,8 @@ export function PayPage() {
   }, [wallet.address, linked, open]);
   const at = wallet.address ? AT[flow.phase] : 0;
   const ended = flow.phase === 'done' || flow.phase === 'returned';
-  const reading = !!wallet.address && group(flow.phase) === 'price';
+  const bill = group(flow.phase) === 'tab' ? flow.fromTab?.invoice : group(flow.phase) === 'price' ? flow.priced?.invoice : undefined;
+  const reading = !!wallet.address && !!bill;
   return (
     <div className="pay">
       <header className="head">
@@ -58,6 +60,10 @@ export function PayPage() {
             <motion.div key={wallet.address ? group(flow.phase) : 'wallet'} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
               {!wallet.address ? (
                 <WalletStep />
+              ) : flow.phase === 'tabpaid' ? (
+                <TabPaid flow={flow} />
+              ) : group(flow.phase) === 'tab' ? (
+                <TabPrice flow={flow} />
               ) : ended ? (
                 <Finish flow={flow} />
               ) : group(flow.phase) === 'move' ? (
@@ -73,8 +79,8 @@ export function PayPage() {
           </AnimatePresence>
         </section>
         <section className="card pay__see" aria-label="What is happening">
-          {flow.phase === 'done' && flow.priced ? <Paper flow={flow} /> : reading && flow.priced ? <Bill invoice={flow.priced.invoice} /> : <Machine moment={wallet.address ? MOMENT[flow.phase] : 'rest'} label={SAY[flow.phase]} />}
-          {flow.phase !== 'done' && !reading && <p className="pay__say">{wallet.address ? SAY[flow.phase] : 'You, the jar, the provider and the shop.'}</p>}
+          {flow.phase === 'done' && flow.priced ? <Paper flow={flow} /> : flow.phase === 'tabpaid' ? <TabPaper flow={flow} /> : reading ? <Bill invoice={bill} /> : <Machine moment={wallet.address ? MOMENT[flow.phase] : 'rest'} label={SAY[flow.phase]} />}
+          {flow.phase !== 'done' && flow.phase !== 'tabpaid' && !reading && <p className="pay__say">{wallet.address ? SAY[flow.phase] : 'You, the jar, the provider and the shop.'}</p>}
         </section>
       </div>
       {group(flow.phase) === 'code' && (wallet.address || hasReal) && (
@@ -102,12 +108,15 @@ export function PayPage() {
 /** A public address on the test network. It belongs to the network's own faucet, not to us. */
 const PUBLIC_ADDRESS = 'refund@lnurl.mutinynet.com';
 
-const group = (p: Phase) => (['code', 'reading', 'amount'].includes(p) ? 'code' : ['price', 'signing'].includes(p) ? 'price' : ['done', 'returned'].includes(p) ? 'end' : 'move');
+const group = (p: Phase) => (['code', 'reading', 'amount'].includes(p) ? 'code' : ['tab', 'tabbing'].includes(p) ? 'tab' : ['price', 'signing'].includes(p) ? 'price' : ['done', 'returned', 'tabpaid'].includes(p) ? 'end' : 'move');
 
 const SAY: Record<Phase, string> = {
   code: 'You, the jar, the provider and the shop.',
   reading: 'Your browser reads the code and asks for a price.',
   amount: 'The address answers with an invoice for the amount you pick.',
+  tab: 'Nothing has moved yet.',
+  tabbing: 'The provider is paying the shop.',
+  tabpaid: 'Done.',
   price: 'Nothing has moved yet.',
   signing: 'Approve the exact amount in your wallet.',
   locking: 'Your dollars are going into the jar.',

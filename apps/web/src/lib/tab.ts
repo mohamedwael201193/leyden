@@ -17,6 +17,7 @@ export type MyTab = {
   amount: string;
   until: number;
   openTx: string;
+  /** Lines of the demo shop, with their words. */
   bought: Bought[];
   spent: string;
   count: number;
@@ -55,6 +56,28 @@ export const walletOf = (t: Pick<MyTab, 'secret'>) => new TabWallet({ contract: 
 
 /** What an agent needs to buy from this tab. */
 export const passOf = (t: Pick<MyTab, 'secret'>) => ({ tab: config.tab, provider: config.api, secret: t.secret });
+
+/** What an invoice costs from the open tab, or null when there is none or not enough is left on it. */
+export async function tabPriceFor(invoice: string): Promise<{ tab: MyTab; stroops: string } | null> {
+  const tab = savedTab();
+  // The provider stops half an hour before the end.
+  if (!tab || tab.closeTx || tab.until - nowSeconds() < 2400) return null;
+  try {
+    const { stroops } = await provider.tabPrice({ tab: walletOf(tab).id, invoice });
+    return BigInt(tab.spent) + BigInt(stroops) <= BigInt(tab.amount) ? { tab, stroops } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Pays any invoice from the open tab, for this price and not more. */
+export async function payFromTab(tab: MyTab, invoice: string, stroops: string): Promise<{ stroops: string; seconds: number; secret: string }> {
+  const wallet = walletOf(tab);
+  const paid = await wallet.buy(invoice, (BigInt(stroops) * 101n) / 100n, await market());
+  const now = savedTab();
+  if (now?.secret === tab.secret && wallet.state) keepTab({ ...now, spent: wallet.state.spent.toString(), count: wallet.state.count });
+  return { stroops: paid.stroops.toString(), seconds: paid.seconds, secret: paid.secret };
+}
 
 /** Nothing here may cost more than this, whatever the shop asks. */
 const MOST = 1_000_000n;

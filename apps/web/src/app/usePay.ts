@@ -12,10 +12,14 @@ import { marketPrice } from '../lib/market';
 import { askOthers, clientOf, isOurs } from '../lib/providers';
 import { reach } from '../lib/reach';
 import { findMine, keep } from '../lib/memory';
+import { payFromTab, tabPriceFor, type MyTab } from '../lib/tab';
 import { useWallet } from './wallet';
 
-export type Phase = 'code' | 'reading' | 'amount' | 'price' | 'signing' | 'locking' | 'locked' | 'accepted' | 'claiming' | 'done' | 'waiting' | 'refunding' | 'returned' | 'stopped';
+export type Phase = 'code' | 'reading' | 'amount' | 'tab' | 'tabbing' | 'tabpaid' | 'price' | 'signing' | 'locking' | 'locked' | 'accepted' | 'claiming' | 'done' | 'waiting' | 'refunding' | 'returned' | 'stopped';
 export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean; to?: PayTarget; /** Whose price this is. */ by: string; /** Why it is not our own provider's. */ instead?: string };
+
+/** A payment from the open tab: no transaction, and under a second. */
+export type FromTab = { invoice: Invoice; tab: MyTab; stroops: string; market: number; check?: string; to?: PayTarget; paid?: { stroops: string; seconds: number; secret: string; at: number } };
 
 const say = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Nothing was sent.');
 
@@ -25,6 +29,7 @@ export function usePay() {
   const [phase, setPhase] = useState<Phase>('code');
   const [priced, setPriced] = useState<Priced | null>(null);
   const [target, setTarget] = useState<PayTarget | null>(null);
+  const [fromTab, setFromTab] = useState<FromTab | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [started, setStarted] = useState(0);
@@ -40,6 +45,7 @@ export function usePay() {
     setPhase('code');
     setPriced(null);
     setTarget(null);
+    setFromTab(null);
     setPayment(null);
     setProblem(null);
     setVerified(null);
@@ -49,13 +55,20 @@ export function usePay() {
     setShopAt(0);
   }, []);
 
-  const read = useCallback(async (text: string, options: { check?: string; silent?: boolean; to?: PayTarget; not?: string[] } = {}) => {
+  const read = useCallback(async (text: string, options: { check?: string; silent?: boolean; to?: PayTarget; not?: string[]; /** Not from the tab, even if one is open. */ jar?: boolean } = {}) => {
     setProblem(null);
     setPhase('reading');
     try {
       const invoice = decodeInvoice(text);
       const market = marketPrice();
       market.catch(() => undefined);
+      // An open tab is the faster way. The provider pays an invoice only once, so this has to be decided before a quote.
+      const small = options.silent || options.jar || options.not ? null : await tabPriceFor(invoice.text);
+      if (small) {
+        setFromTab({ invoice, ...small, market: await market, check: options.check, to: options.to });
+        setPhase('tab');
+        return;
+      }
       const not = options.not ?? [];
       let [by, instead]: [string, string | undefined] = [config.api, undefined];
       let quote: Quote;
@@ -78,6 +91,20 @@ export function usePay() {
       setPhase(options.to ? 'amount' : 'code');
     }
   }, []);
+
+  const payTab = useCallback(async () => {
+    if (!fromTab) return;
+    setProblem(null);
+    setPhase('tabbing');
+    try {
+      const paid = await payFromTab(fromTab.tab, fromTab.invoice.text, fromTab.stroops);
+      setFromTab({ ...fromTab, paid: { ...paid, at: Date.now() } });
+      setPhase('tabpaid');
+    } catch (e) {
+      setProblem(say(e));
+      setPhase('tab');
+    }
+  }, [fromTab]);
 
   /** Somebody else's price for the same invoice, picked by the person from the list. */
   const choose = useCallback((bid: Bid) => {
@@ -244,6 +271,6 @@ export function usePay() {
     }
   }, [priced, wallet]);
 
-  return { phase, priced, target, payment, problem, started, ended, shopAt, verified, homeTx, acceptBy, read, open, payAddress, buyFromShop, choose, lock, sendHome, reset };
+  return { phase, priced, target, fromTab, payTab, payment, problem, started, ended, shopAt, verified, homeTx, acceptBy, read, open, payAddress, buyFromShop, choose, lock, sendHome, reset };
 }
 export type Pay = ReturnType<typeof usePay>;
