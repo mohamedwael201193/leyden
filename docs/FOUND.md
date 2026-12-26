@@ -13,6 +13,8 @@ Before each release, AI reviewers that had no part in writing the code tried to 
 | The key of an allowance throws the owner's dollars into the jar without a bill | The limit of a day, lost for ever and to nobody's gain | The allowance lets a transfer through only under the very signature that also pays a bill | `the_dollars_of_a_bill_move_only_under_the_same_signature` in [allowance](../contracts/allowance/src/test.rs) |
 | **Tab, found before it was released.** The payer is the shop, too. It holds the Lightning payment back, says "hurry", takes the dollars after an hour, and then takes the bitcoin | The whole last purchase, out of the provider's pocket | `close` keeps the last purchase in the contract for two days while its secret is not known | `a_shop_that_holds_the_payment_back_gains_nothing` in [tab](../contracts/tab/src/test.rs) |
 | The tab said in its event that the rest went back, also when the payer's account did not take it | No money. A program that reads the events would have counted wrong | Version 1.0.1 says what went back and what still waits | `an_account_that_takes_no_dollars_cannot_stop_the_provider` in [tab](../contracts/tab/src/test.rs) |
+| Two price oracles that write only when the price moves have both stopped. They agree with each other, so the guard believed them and not the one that was awake | A price limit that is up to a day old | Guard 1.1.0: when a quick oracle is awake and says something else, there is no price, and the app says so | `two_feeds_that_have_stopped_do_not_beat_the_one_that_is_awake` in [price](../contracts/price/src/test.rs) |
+| An oracle that writes its time in the wrong unit is years ahead, and its answer never gets old | The same | A time more than five minutes ahead is no answer | `an_answer_from_the_future_is_no_answer` in [price](../contracts/price/src/test.rs) |
 
 ## In the programs around them
 
@@ -29,6 +31,9 @@ Before each release, AI reviewers that had no part in writing the code tried to 
 | A gateway in front of the provider answered "502" after the shop was paid. The library took that for "nothing was paid" | Every later purchase from that tab was refused, and an AI agent could have bought the same thing twice | Only the provider's own "no" counts as one. After anything else the library asks what really happened | `a gateway that fails after the shop was paid neither blocks the tab nor says that nothing was paid` in [provider](../apps/provider/test/tabs.test.ts) |
 | Whoever reloaded the page while dollars were in the jar saw an empty page, and nobody sent the dollars home | They waited in the contract until the visitor found a button | The payment goes on after a reload, and a bar on every page shows dollars in the jar. They go home by themselves, also when the browser is closed: the provider sends back what nobody has promised to pay | `whoever walks away from a silent provider gets the dollars back on any page` in [the browser tests](../apps/web/e2e/stranger.e2e.ts), `the payer's app has the first chance, then the dollars go home once` in [provider](../apps/provider/test/keeper.test.ts) |
 | The tab moved to a new version of its contract, and the provider no longer looked after the tabs in the old one | The rest of an open tab would have waited until somebody asked for it | A provider closes the tabs of its earlier contracts, too, and the site names the one it knows of | `a tab in an earlier contract is still closed in time, and the two do not touch each other` in [provider](../apps/provider/test/tabs.test.ts) |
+| When the oracles had no price, the library signed without the contract's limit and told nobody but the program that called it, and our app did not look | A price that only the browser had compared, without a word about it | The library builds nothing without a price. The app says why and asks again | `without a price on the ledger nothing is built, unless the person has been told` in [pay](../packages/pay/test/jar.test.ts) |
+| A receiver whose account has no line for USDC would have shown the secret in a claim that cannot succeed | The whole payment, if the provider is dishonest | The app asks the dollar's contract first and keeps the secret | `an account that cannot take dollars is known before a secret is shown` in [pay](../packages/pay/test/jar.test.ts) |
+| The script for the main network tied the jar to its price guard for ever without asking the guard once | A jar whose price check does not work | It asks all three oracles before anything is paid, and the guard before the jar is made. It stops when one is silent or 2% from the market | `pnpm mainnet:proof deploy` |
 
 ## In what we said
 
@@ -39,9 +44,12 @@ A reviewer who did not know the project went through every sentence. These were 
 - The README said that the check in your browser never asks our server. It never asks our provider, but the site passes on the answers of two services that do not answer browsers.
 - "1,398 web services" were 1,398 addresses at 170 hosts.
 - The fee was "1%" everywhere. On a purchase of one cent from a tab it is about 10%, because it is never less than 2 sats.
+- SECURITY.md said that a provider loses a payment only after two days offline. For a tab it is one hour.
+- It said that nobody but a provider that had promised in time could collect twice for one bill. The jar does not know bills that were paid elsewhere.
+- It did not say that Circle can freeze its dollars inside our contracts, too.
 
 ## What nobody has looked at yet
 
-- The tab, the price guard and the second key are younger than the rest. They were reviewed while they were made and read once more by an outsider at the end. A deeper attack on them was begun and not finished.
+- The tab, the price guard and the second key are younger than the rest. An outside reviewer read them at the end, with tests, and found the two faults of the guard above.
 - Nobody has tried them with real money.
 - What we know and have not solved is in [Known limits](../SECURITY.md#known-limits).

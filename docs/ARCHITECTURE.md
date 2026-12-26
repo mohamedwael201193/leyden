@@ -169,6 +169,7 @@ The payer's dollars are safe in every case above. The provider carries two risks
 
 - **A held payment.** Somebody who is both payer and shop can hold the Lightning payment open. If bitcoin rises by more than the 1% fee in that time, they release it and keep sats worth more than they paid. If it falls, the payment fails and their dollars come back. The provider limits this with the hold time (288 blocks on Mutinynet, 144 on mainnet), the $25 limit for one payment and the $250 limit for all open payments together. It cannot remove it fully, because the Lightning network allows any shop to hold a payment.
 - **A late claim.** If the provider paid the shop and then stayed offline for 48 hours, the payer can take the dollars back. The provider would lose that payment. It keeps its state in a database and continues after every restart, so this needs two days of downtime.
+- **A tab in a hurry.** For a tab it is one hour. The payer spends it, says `hurry`, and if the provider does not close the tab within the hour, everything comes back, also what the shops already have. The provider looks at its tabs every 30 seconds. `TAB_MAX_STROOPS` ($25) is the most that one tab can cost it. With real money, start lower and let something wake you when the provider stops.
 
 Settings that matter on a public deployment: `TRUST_PROXY=1` behind a host's proxy, and a `VITE_RPC_URL` without a private key in it, because everything in the site's settings is public.
 
