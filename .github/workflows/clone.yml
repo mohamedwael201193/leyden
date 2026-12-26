@@ -25,7 +25,9 @@ jobs:
     steps:
       - uses: actions/setup-node@v5
         with: { node-version: 24, package-manager-cache: false }
-      - run: git clone --branch "$GITHUB_REF_NAME" https://github.com/mohamedwael201193/leyden
+      # The token only matters while the repository is closed.
+      - run: git clone --branch "$GITHUB_REF_NAME" "https://x-access-token:$TOKEN@github.com/mohamedwael201193/leyden"
+        env: { TOKEN: '${{ github.token }}' }
       - run: node scripts/judge.mjs
         working-directory: leyden
       - name: the site starts
@@ -43,7 +45,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - run: git clone --branch "$GITHUB_REF_NAME" https://github.com/mohamedwael201193/leyden
+      # The token only matters while the repository is closed.
+      - run: git clone --branch "$GITHUB_REF_NAME" "https://x-access-token:$TOKEN@github.com/mohamedwael201193/leyden"
+        env: { TOKEN: '${{ github.token }}' }
       - run: docker build -f sandbox/Dockerfile -t leyden .
         working-directory: leyden
       - run: docker run --rm leyden
