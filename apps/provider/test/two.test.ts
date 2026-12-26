@@ -50,7 +50,7 @@ test("a third one can be on another network, and never gets the first one's memo
       PORT: "8793", HOST: "127.0.0.1", TRUST_PROXY: "1", PUBLIC_URL: "https://p.example/real", PROVIDER_SECRET: "S3",
       DATABASE_URL: "c", STELLAR_NETWORK: "mainnet", JAR_CONTRACT: "C3", HOUSE_SECRET: "H3",
       // Real money starts small, whatever the first one may lose on its test network.
-      MIN_STROOPS: "100000", MAX_STROOPS: "10000000", MAX_OPEN_STROOPS: "50000000", BOND_STROOPS: "20000000",
+      MIN_STROOPS: "100000", MAX_STROOPS: "10000000", MAX_OPEN_STROOPS: "50000000", BOND_STROOPS: "20000000", TAB_MAX_STROOPS: "20000000",
     },
   });
   expect(settingsOf(env).guests[0]?.env.HOUSE_SECRET).toBeUndefined();

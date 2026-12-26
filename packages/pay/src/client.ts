@@ -12,6 +12,8 @@ import {
 import type { ErrorCode, Payment, Quote, ShopInvoice, ShopRequest, Status } from "./schemas.ts";
 import { isReceiptFinal, OfferSchema, ReceiptSchema } from "./receive.ts";
 import type { Offer, Receipt, ReceiveRequest } from "./receive.ts";
+import { PurchaseSchema, TabPriceSchema, TabViewSchema } from "./tab.ts";
+import type { Purchase, TabPrice, TabView, Voucher } from "./tab.ts";
 
 export class ProviderError extends Error {
   readonly code: ErrorCode | "unreachable" | "bad_answer";
@@ -105,6 +107,20 @@ export class ProviderClient {
   async demoPay(hash: string): Promise<string> {
     return (await this.#ask(z.object({ check: z.url() }), "/api/demo/pay", { hash })).check;
   }
+  /** What an invoice costs on a tab. */
+  tabPrice(request: { tab: string; invoice: string }): Promise<TabPrice> {
+    return this.#ask(TabPriceSchema, "/api/tab/price", request);
+  }
+  /** Hands over a voucher. The provider pays the invoice and answers with the shop's secret. */
+  tabBuy(request: { tab: string; invoice: string; voucher: Voucher }): Promise<Purchase> {
+    return this.#ask(PurchaseSchema, "/api/tab/buy", request, 75_000);
+  }
+  tabLook(request: { tab: string; at: number; signature: string }): Promise<TabView> {
+    return this.#ask(TabViewSchema, "/api/tab/look", request);
+  }
+  tabClose(request: { tab: string; voucher: Voucher }): Promise<TabView> {
+    return this.#ask(TabViewSchema, "/api/tab/close", request, 75_000);
+  }
   receipt(hash: string): Promise<Receipt> {
     return this.#ask(ReceiptSchema, `/api/receive/${hash}`);
   }
@@ -148,9 +164,9 @@ export class ProviderClient {
     }
   }
 
-  async #ask<T>(schema: z.ZodType<T>, path: string, body?: unknown): Promise<T> {
+  async #ask<T>(schema: z.ZodType<T>, path: string, body?: unknown, patience = 30_000): Promise<T> {
     const answer = await fetch(this.#base + path, {
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(patience),
       ...(body === undefined
         ? {}
         : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),

@@ -90,6 +90,15 @@ const CONTRACT_ERRORS: Record<string | number, [LedgerErrorCode, string]> = {
   66: ["over_limit", "This is more than what is left of the allowance."],
   67: ["not_allowed", "The allowance wants a price that was checked against the market."],
   68: ["bad_bill", "The allowance cannot read this as a Lightning invoice."],
+  // From a tab.
+  80: ["bad_amount", "The amount must be above zero."],
+  81: ["bad_deadline", "A tab lasts at least an hour and at most thirty days."],
+  82: ["hash_used", "This key has had a tab already. Every tab needs a new key."],
+  83: ["not_found", "There is no tab for this key."],
+  84: ["closed", "The dollars already left this tab."],
+  85: ["too_early", "It is too early to take the dollars back."],
+  86: ["over_limit", "This is more than what is on the tab."],
+  87: ["wrong_secret", "The secret does not fit the last purchase of the tab."],
 };
 
 /** The numbers of all contract errors in the log of a try that failed. */

@@ -15,7 +15,7 @@ const GUESTS = ["SECOND_", "THIRD_"] as const;
 /** These belong to the first provider's own Lightning node, to its own visitors, or to how much it may lose. */
 const NOT_SHARED = /^(LN_|SHOP_LN_|HOUSE_|BOND_|MIN_STROOPS|MAX_)/;
 /** What a guest with real money may lose, unless its own settings say something else: a cent to a dollar for each payment. */
-const SMALL: Env = { MIN_STROOPS: "100000", MAX_STROOPS: "10000000", MAX_OPEN_STROOPS: "50000000", BOND_STROOPS: "20000000" };
+const SMALL: Env = { MIN_STROOPS: "100000", MAX_STROOPS: "10000000", MAX_OPEN_STROOPS: "50000000", BOND_STROOPS: "20000000", TAB_MAX_STROOPS: "20000000" };
 
 export type Env = Record<string, string | undefined>;
 export interface Guest {
@@ -53,9 +53,12 @@ export function settingsOf(env: Env): { first: Env; guests: Guest[] } {
     databases.add(own.DATABASE_URL);
     const { PATH = "second", ...rest } = own;
     const path = `/${PATH.replace(/^\/+|\/+$/g, "")}`;
+    // The contract for tabs belongs to a network, like the jar. A guest on another one has to name its own.
+    const elsewhere = own.STELLAR_NETWORK !== undefined && own.STELLAR_NETWORK !== (shared.STELLAR_NETWORK ?? "testnet");
     const guest: Env = {
       ...Object.fromEntries(Object.entries(shared).filter(([k]) => !NOT_SHARED.test(k))),
       ...(base === "" ? {} : { PUBLIC_URL: base + path }),
+      ...(elsewhere ? { TAB_CONTRACT: undefined } : {}),
       ...(own.STELLAR_NETWORK === "mainnet" ? SMALL : {}),
       ...rest,
       ...inside,

@@ -1,6 +1,18 @@
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
-import { isFinal, isReceiptFinal, PayRequestSchema, QuoteRequestSchema, ReceiveRequestSchema, ShopRequestSchema } from "@leyden/pay";
+import {
+  checkLook,
+  isFinal,
+  isReceiptFinal,
+  PayRequestSchema,
+  QuoteRequestSchema,
+  ReceiveRequestSchema,
+  ShopRequestSchema,
+  TabBuyRequestSchema,
+  TabCloseRequestSchema,
+  TabLookRequestSchema,
+  TabPriceRequestSchema,
+} from "@leyden/pay";
 import type { ErrorCode, Payment } from "@leyden/pay";
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -20,6 +32,7 @@ import { makeQuote } from "./quotes.ts";
 import type { Customer } from "./customer.ts";
 import type { QuoteParts } from "./quotes.ts";
 import type { Shop } from "./shop.ts";
+import type { Tabs } from "./tabs.ts";
 import type { PaymentRow, QuoteRow, Store } from "./store.ts";
 import { reasonOf, Refusal } from "./tools.ts";
 import type { Clock, Log } from "./tools.ts";
@@ -36,6 +49,8 @@ export interface HttpParts extends QuoteParts {
   customer: Pick<Customer, "maxStroops" | "sats" | "pay"> | null;
   /** Pays small invoices for visitors, where it is switched on. */
   house: Pick<House, "payer" | "maxSats" | "left" | "pay"> | null;
+  /** Many small purchases with two transactions, where it is switched on. */
+  tabs: Tabs | null;
   clock: Clock;
   log: Log;
 }
@@ -133,7 +148,7 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     return { ok: true };
   });
 
-  app.get("/api/status", () => readStatus(config, parts.health, parts.prices, store, parts.customer, parts.house));
+  app.get("/api/status", () => readStatus(config, parts.health, parts.prices, store, parts.customer, parts.house, parts.tabs));
 
   app.post("/api/quote", perMinute(20), (request) =>
     makeQuote(parts, parse(QuoteRequestSchema, request.body).invoice, false),
@@ -240,6 +255,31 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
 
   app.post("/api/receive", perMinute(10), (request) => parts.receiver.offer(parse(ReceiveRequestSchema, request.body)));
 
+  // Small purchases come quickly, one after the other.
+  const tabs = (): Tabs => {
+    if (!parts.tabs) throw new Refusal("not_found", "This provider keeps no tabs.");
+    return parts.tabs;
+  };
+  app.post("/api/tab/price", perMinute(120), (request) => {
+    const { tab, invoice } = parse(TabPriceRequestSchema, request.body);
+    return tabs().price(tab, invoice);
+  });
+  app.post("/api/tab/buy", perMinute(120), (request) => {
+    const { tab, invoice, voucher } = parse(TabBuyRequestSchema, request.body);
+    return tabs().buy(tab, invoice, voucher);
+  });
+  app.post("/api/tab/look", perMinute(120), (request) => {
+    const { tab, at, signature } = parse(TabLookRequestSchema, request.body);
+    const place = { networkPassphrase: config.stellar.passphrase, contract: tabs().offer.contract, id: tab };
+    // A day, because the clocks of phones are often wrong.
+    if (Math.abs(clock.now() / 1000 - at) > 86_400 || !checkLook(place, at, signature)) throw new Refusal("bad_request", "Only the key of this tab may look at it.");
+    return tabs().look(tab);
+  });
+  app.post("/api/tab/close", perMinute(10), (request) => {
+    const { tab, voucher } = parse(TabCloseRequestSchema, request.body);
+    return tabs().close(tab, voucher);
+  });
+
   async function findReceipt(hash: string) {
     const row = await store.receipt(hash);
     if (row && !isReceiptFinal(row.state)) parts.receiver.start(row.hash);
@@ -271,7 +311,7 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
     });
   });
 
-  app.post("/api/shop/invoice", perMinute(10), (request) => parts.shop.invoice(parse(ShopRequestSchema, request.body)));
+  app.post("/api/shop/invoice", perMinute(60), (request) => parts.shop.invoice(parse(ShopRequestSchema, request.body)));
   app.get("/api/shop/check/:hash", (request) => parts.shop.check(parse(Hash, request.params).hash));
 
   return app;

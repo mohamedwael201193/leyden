@@ -12,6 +12,11 @@ import type { QuoteRow, Store } from "./store.ts";
 import { Refusal, seconds } from "./tools.ts";
 import type { Clock } from "./tools.ts";
 
+/** Invoices that somebody buys from a tab. */
+export interface Bought {
+  has(hash: string): Promise<boolean>;
+}
+
 export interface QuoteParts {
   config: Pick<Config, "limits" | "lightning" | "stellar">;
   store: Store;
@@ -19,6 +24,7 @@ export interface QuoteParts {
   node: Pick<LightningNode, "payment">;
   health: Pick<HealthDesk, "current">;
   prices: Pick<PriceDesk, "current">;
+  tabs: Bought | null;
   clock: Clock;
 }
 
@@ -47,21 +53,27 @@ function read(text: string): Invoice {
   }
 }
 
-export async function makeQuote(parts: QuoteParts, text: string, silent: boolean): Promise<Quote> {
-  const { config, store, ledger, node, clock } = parts;
-  const { limits, lightning, stellar } = config;
+/** Reads an invoice and says no to every one that this provider cannot pay. */
+export function payable(text: string, lightning: Config["lightning"], now: number, left = LEFT_SECONDS): Invoice & { msat: bigint } {
   const invoice = read(text);
   if (invoice.network !== lightning.invoiceNetwork) {
     const theirs = invoice.network === "mainnet" ? "This code asks for real bitcoin, and Leyden runs on a test network for now." : "This code is for another Bitcoin test network.";
     throw new Refusal("wrong_network", `${theirs} Codes for ${lightning.name[0]?.toUpperCase() ?? ""}${lightning.name.slice(1)} work here.`);
   }
   if (invoice.msat === null) throw new Refusal("no_amount", "The invoice has no amount. Ask the shop for one with an amount.");
-  if (invoice.expiresAt - seconds(clock.now()) < LEFT_SECONDS) {
+  if (invoice.expiresAt - now < left) {
     throw new Refusal("expires_soon", "The invoice expires too soon. Ask the shop for a new one.");
   }
   if (invoice.minFinalBlocks >= lightning.maxBlocks) {
     throw new Refusal("bad_invoice", "The shop asks for more time than this provider can give.");
   }
+  return { ...invoice, msat: invoice.msat };
+}
+
+export async function makeQuote(parts: QuoteParts, text: string, silent: boolean): Promise<Quote> {
+  const { config, store, ledger, node, clock } = parts;
+  const { limits, lightning, stellar } = config;
+  const invoice = payable(text, lightning, seconds(clock.now()));
 
   // A rehearsal never touches Lightning, so it also works while the node rests.
   const health = silent ? null : await parts.health.current();
@@ -120,7 +132,8 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
     createdAt: now,
   };
   // A rehearsal never blocks a real payment, and a real quote rules out any later rehearsal.
-  if (!(await store.addQuote(row))) throw used;
+  // After the quote is saved, and a tab looks for quotes after it has saved its purchase. So one of the two sees the other.
+  if (!(await store.addQuote(row)) || (await parts.tabs?.has(invoice.hash))) throw used;
   return quoteView(row);
 }
 

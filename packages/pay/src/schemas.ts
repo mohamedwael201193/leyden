@@ -100,6 +100,21 @@ export const StatusSchema = z.object({
   demo: z.object({ sats: z.number().int().nonnegative(), maxStroops: stroops }).nullable().optional(),
   /** Set where the provider also pays small invoices for visitors, out of an account of its own. */
   house: z.object({ payer: account, maxSats: z.number().int().positive(), left: z.number().int().nonnegative() }).nullable().optional(),
+  /** Set where the provider keeps tabs. */
+  tab: z
+    .object({
+      contract,
+      /** The smallest and the largest tab, and the largest single purchase. */
+      minStroops: stroops,
+      maxStroops: stroops,
+      purchaseStroops: stroops,
+      /** What was bought from tabs so far, and how many are open. */
+      purchases: z.number().int().nonnegative(),
+      stroops,
+      open: z.number().int().nonnegative(),
+    })
+    .nullable()
+    .optional(),
 });
 export type Status = z.infer<typeof StatusSchema>;
 

@@ -3,7 +3,7 @@
 import { Address, buildAuthorizationEntryPreimage, Contract, hash, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { toHex } from "./hex.ts";
-import type { SmartPayer } from "./jar.ts";
+import type { SmartPayer } from "./caller.ts";
 
 /** What somebody needs to spend an allowance. The secret is an ordinary Stellar key, and it also pays the network fees. */
 export interface AllowanceKey {
@@ -81,15 +81,26 @@ export const endAllowance = (account: string, rule: number): xdr.Operation =>
 /** How many calls a permission covers. The account wants to know the rule for each of them. */
 const callsIn = (i: xdr.SorobanAuthorizedInvocation): number => 1 + i.subInvocations.reduce((n, x) => n + callsIn(x), 0);
 
-/** Somebody who may sign for a contract account: under which rule, as which key, and how. */
-export interface AccountSigner {
-  account: string;
-  rule: number;
+/** One key of an account, and how it signs. */
+export interface AccountKey {
   /** The key as the account knows it, for example from `signerArg`. */
   signer: xdr.ScVal;
   /** Signs the 32 bytes that the account asks for, in the form that the key's checker reads. */
   sign: (digest: Uint8Array) => Uint8Array | Promise<Uint8Array>;
 }
+/** Somebody who may sign for a contract account: under which rule, as which key, and how. */
+export interface AccountSigner extends AccountKey {
+  account: string;
+  rule: number;
+  /** Other keys that the same rule asks for. They sign after the first one. */
+  also?: AccountKey[];
+}
+
+/** The ledger wants the keys of a map in order. */
+const inOrder = (entries: xdr.ScMapEntry[]): xdr.ScVal => {
+  const name = (e: xdr.ScMapEntry): string => toHex(e.key.toXdr());
+  return xdr.ScVal.scvMap(entries.sort((a, b) => (name(a) < name(b) ? -1 : 1)));
+};
 
 /**
  * Signs a permission for an OpenZeppelin smart account (stellar-accounts 0.8.0). The digest covers the account and the
@@ -103,10 +114,10 @@ export async function signPermission(entry: string, who: AccountSigner, networkP
   const rules = xdr.ScVal.scvVec(Array.from({ length: callsIn(asked.rootInvocation) }, () => xdr.ScVal.scvU32(who.rule)));
   const payload = hash(buildAuthorizationEntryPreimage(asked, expiration, networkPassphrase).toXdr());
   const digest = hash(struct({ account: address(who.account), context_rule_ids: rules, signature_payload: bytes(payload) }).toXdr());
-  const signature = struct({
-    context_rule_ids: rules,
-    signers: xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: who.signer, val: bytes(await who.sign(digest)) })]),
-  });
+  const signers: xdr.ScMapEntry[] = [];
+  // One after the other: the first one may be a finger on a sensor, and nothing else should happen before that.
+  for (const k of [who, ...(who.also ?? [])]) signers.push(new xdr.ScMapEntry({ key: k.signer, val: bytes(await k.sign(digest)) }));
+  const signature = struct({ context_rule_ids: rules, signers: inOrder(signers) });
   const signed = new xdr.SorobanAddressCredentials({ address: old.address, nonce: old.nonce, signatureExpirationLedger: expiration, signature });
   const credentials = c.type === "sorobanCredentialsAddress" ? xdr.SorobanCredentials.sorobanCredentialsAddress(signed) : xdr.SorobanCredentials.sorobanCredentialsAddressV2(signed);
   return new xdr.SorobanAuthorizationEntry({ credentials, rootInvocation: asked.rootInvocation }).toXdr("base64");

@@ -1,6 +1,6 @@
 import { Contract, xdr } from "@stellar/stellar-sdk";
 import { expect, test } from "vitest";
-import { accountArg, amountArg, checkPermission, errorsIn, intoTheJar, patiently, readContractError } from "../src/index.ts";
+import { accountArg, amountArg, checkPermission, errorsIn, intoContract, patiently, readContractError } from "../src/index.ts";
 
 const JAR = new Contract("CAOQNMXES6T6AZJ7WZRT3IIPFR7QQDLBL2HRZVK22CKVE77NWKJRLN4E");
 const TOKEN = new Contract("CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
@@ -44,7 +44,7 @@ test("a server that proposes the right call with other arguments gets no signatu
   const args = (provider: string, amount: bigint): xdr.ScVal[] => [accountArg(us), accountArg(provider), amountArg(amount)];
   const transfer = (to: string, amount: bigint) => call(TOKEN, "transfer", [], [accountArg(us), accountArg(to), amountArg(amount)]);
   const ours = JAR.call("pay", ...args(us, 10n));
-  const wanted = { contract: JAR.contractId(), function: "pay", inside: [intoTheJar(TOKEN.contractId(), us, JAR.contractId(), 10n)] };
+  const wanted = { contract: JAR.contractId(), function: "pay", inside: [intoContract(TOKEN.contractId(), us, JAR.contractId(), 10n)] };
   const check = (root: xdr.SorobanAuthorizedInvocation) => () => { checkPermission([entry(root)], ours, wanted); };
   expect(check(call(JAR, "pay", [transfer(JAR.contractId(), 10n)], args(us, 10n)))).not.toThrow();
   for (const bad of [

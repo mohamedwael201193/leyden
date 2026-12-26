@@ -1,6 +1,6 @@
 // The provider's side of the jar on Stellar.
-import { accountArg, amountArg, freeBond, hashArg, intoTheJar, Jar, LedgerError, prepareCall, sendAndWait, timeArg, toHex } from "@leyden/pay";
-import type { CallShape, Lock } from "@leyden/pay";
+import { accountArg, amountArg, freeBond, hashArg, intoContract, Jar, LedgerError, prepareCall, sendAndWait, TabDesk, timeArg, toHex } from "@leyden/pay";
+import type { CallShape, Lock, Tab, Voucher } from "@leyden/pay";
 import { Account, Address, Contract, nativeToScVal, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import type { Keypair } from "@stellar/stellar-sdk";
 import type { Call, PaymentRow } from "./store.ts";
@@ -58,11 +58,24 @@ export interface Ledger {
   waiting(): number;
 }
 
+/** What the tabs need from the ledger. */
+export interface TabLedger {
+  readTab(id: string): Promise<Tab | null>;
+  now(): Promise<number>;
+  closeTab(id: string, voucher: Voucher | null, secret: string | null, remember: Remember): Promise<string>;
+  /** The secret of the last purchase came after the tab was closed. */
+  claimTab(id: string, secret: string, remember: Remember): Promise<string>;
+  /** The last purchase never arrived, so its dollars need not wait any longer. */
+  giveBackTab(id: string, remember: Remember): Promise<string>;
+}
+
 export interface ChainConfig {
   rpcUrl: string;
   passphrase: string;
   contract: string;
   token: string;
+  /** The contract that keeps tabs, or null when we keep none. */
+  tab: string | null;
   key: Keypair;
 }
 
@@ -76,11 +89,12 @@ const LEDGER_SECONDS = 4;
 /** In ledgers. */
 const TWO_WEEKS = 14 * 17_280;
 
-export class Chain implements Ledger, ReceiveLedger {
+export class Chain implements Ledger, ReceiveLedger, TabLedger {
   readonly #config: ChainConfig;
   readonly #server: rpc.Server;
   readonly #jar: Jar;
   readonly #contract: Contract;
+  readonly #tabs: TabDesk | null;
   readonly #us: string;
   readonly #line = new Line();
 
@@ -88,6 +102,7 @@ export class Chain implements Ledger, ReceiveLedger {
     this.#config = config;
     this.#jar = new Jar({ ...config, networkPassphrase: config.passphrase });
     this.#server = this.#jar.server;
+    this.#tabs = config.tab === null ? null : new TabDesk({ ...config, networkPassphrase: config.passphrase, contract: config.tab });
     this.#contract = new Contract(config.contract);
     this.#us = config.key.publicKey();
   }
@@ -96,6 +111,7 @@ export class Chain implements Ledger, ReceiveLedger {
     const { passphrase } = await this.#server.getNetwork();
     if (passphrase !== this.#config.passphrase) throw new Error("STELLAR_RPC_URL belongs to another network");
     if ((await this.#jar.token()) !== this.#config.token) throw new Error("JAR_CONTRACT holds another token than TOKEN_CONTRACT");
+    if (this.#tabs && (await this.#tabs.token()) !== this.#config.token) throw new Error("TAB_CONTRACT holds another token than TOKEN_CONTRACT");
   }
 
   /**
@@ -108,7 +124,7 @@ export class Chain implements Ledger, ReceiveLedger {
     if (us && us.url === url && missing <= 0n) return null;
     const more = missing > 0n ? missing : 0n;
     const { contract, token } = this.#config;
-    const permission: CallShape = { contract, function: "open", inside: more > 0n ? [intoTheJar(token, this.#us, contract, more)] : [] };
+    const permission: CallShape = { contract, function: "open", inside: more > 0n ? [intoContract(token, this.#us, contract, more)] : [] };
     const operation = this.#contract.call("open", accountArg(this.#us), nativeToScVal(url, { type: "string" }), amountArg(more));
     return this.#line.add(true, () => this.#sign(operation, permission, () => Promise.resolve()));
   }
@@ -118,7 +134,12 @@ export class Chain implements Ledger, ReceiveLedger {
    * Returns the transaction, or null when it is not time yet.
    */
   async stay(): Promise<string | null> {
-    const instance = this.#contract.getFootprint();
+    const tab = this.#config.tab === null ? null : await this.#stay(new Contract(this.#config.tab));
+    return (await this.#stay(this.#contract)) ?? tab;
+  }
+
+  async #stay(contract: Contract): Promise<string | null> {
+    const instance = contract.getFootprint();
     const { entries, latestLedger } = await this.#server.getLedgerEntries(instance);
     const data = entries[0]?.val;
     const executable = data?.type === "contractData" && data.contractData.val.type === "scvContractInstance" ? data.contractData.val.instance.executable : null;
@@ -126,7 +147,7 @@ export class Chain implements Ledger, ReceiveLedger {
     const code = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: executable.wasmHash }));
     const ends = [...entries, ...(await this.#server.getLedgerEntries(code)).entries].map((e) => e.liveUntilLedgerSeq ?? 0);
     if (Math.min(...ends) - latestLedger > TWO_WEEKS) return null;
-    return this.#line.add(false, () => this.#sign(this.#contract.call("stay"), null, () => Promise.resolve()));
+    return this.#line.add(false, () => this.#sign(contract.call("stay"), null, () => Promise.resolve()));
   }
 
   readonly #bond = keepFor(3000, realClock, () => this.#jar.provider(this.#us));
@@ -162,6 +183,29 @@ export class Chain implements Ledger, ReceiveLedger {
     return this.#line.add(call === "accept", () => this.#sign(operation, permission, remember));
   }
 
+  readTab(id: string): Promise<Tab | null> {
+    return this.#desk().read(id);
+  }
+
+  closeTab(id: string, voucher: Voucher | null, secret: string | null, remember: Remember): Promise<string> {
+    const permission = { contract: this.#config.tab ?? "", function: "close" };
+    return this.#line.add(false, () => this.#sign(this.#desk().closing(id, voucher, secret), permission, remember));
+  }
+
+  claimTab(id: string, secret: string, remember: Remember): Promise<string> {
+    return this.#line.add(false, () => this.#sign(this.#desk().claiming(id, secret), null, remember));
+  }
+
+  giveBackTab(id: string, remember: Remember): Promise<string> {
+    const permission = { contract: this.#config.tab ?? "", function: "give_back" };
+    return this.#line.add(false, () => this.#sign(this.#desk().givingBack(id), permission, remember));
+  }
+
+  #desk(): TabDesk {
+    if (!this.#tabs) throw new Error("this provider keeps no tabs");
+    return this.#tabs;
+  }
+
   waiting(): number {
     return this.#line.waiting;
   }
@@ -181,7 +225,7 @@ export class Chain implements Ledger, ReceiveLedger {
       timeArg(order.until),
     );
     // Only this exact transfer of our own token may be signed for.
-    const permission = { contract, function: "hold", inside: [intoTheJar(token, this.#us, contract, order.stroops)] };
+    const permission = { contract, function: "hold", inside: [intoContract(token, this.#us, contract, order.stroops)] };
     return this.#line.add(true, () => this.#sign(operation, permission, remember));
   }
 

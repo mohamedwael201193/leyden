@@ -65,7 +65,7 @@ beforeEach(async () => {
     pay: (invoice: string) => Promise.resolve(`https://mint.example/v1/melt/quote/bolt11/${asked.push(invoice)}`),
   };
   const { receiver } = makeReceiving(store, clock, { provider: config.stellar.key.publicKey(), token: config.stellar.token });
-  app = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices: priceDesk, shop, customer, house: null, clock, log });
+  app = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices: priceDesk, shop, customer, house: null, tabs: null, clock, log });
 });
 afterEach(() => app.close());
 
@@ -295,4 +295,13 @@ test("the demo customer pays a small open code of ours, and nothing else", async
   await post("/api/receive", { hash: large, stroops: "50000000", payee: Keypair.random().publicKey() });
   expect((await post("/api/demo/pay", { hash: large })).body).toMatchObject({ error: "too_large" });
   expect(asked).toHaveLength(1);
+});
+
+test("a provider without tabs says so, and with them only the key of a tab may look at it", async () => {
+  const tab = "ab".repeat(32);
+  const look = { tab, at: w.clock.seconds(), signature: "00".repeat(64) };
+  expect(await post("/api/tab/look", look)).toMatchObject({ status: 404, body: { message: "This provider keeps no tabs." } });
+  expect(await post("/api/tab/price", { tab, invoice: invoice() })).toMatchObject({ status: 404 });
+  expect(await post("/api/tab/buy", { tab, invoice: invoice() })).toMatchObject({ status: 400 });
+  expect(await post("/api/tab/close", { tab: "short", voucher: {} })).toMatchObject({ status: 400 });
 });

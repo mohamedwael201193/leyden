@@ -16,6 +16,7 @@ import { House } from "./house.ts";
 import { makeQuote } from "./quotes.ts";
 import { Scanner } from "./scanner.ts";
 import { Shop } from "./shop.ts";
+import { Tabs } from "./tabs.ts";
 import { checkContract, SqlStore } from "./store.ts";
 import { consoleLog as log, realClock as clock, reasonOf } from "./tools.ts";
 
@@ -71,6 +72,7 @@ async function main(): Promise<void> {
       blockSeconds: lightning.blockSeconds,
     },
   });
+  const tabs = config.tab ? await Tabs.open({ config: { ...config, tab: config.tab }, db: database, store, ledger, node, health, prices, clock, log }) : null;
   const scanner = new Scanner({ feed: ledger, store, engine, clock, log });
   const customer = config.demo ? await Customer.open(database, { mintUrl: config.shop.mintUrl, ...config.demo }, clock, log) : null;
   const shop = new Shop(config, prices, log, customer);
@@ -81,12 +83,12 @@ async function main(): Promise<void> {
         store,
         engine,
         jar: new Jar({ rpcUrl: stellar.rpcUrl, networkPassphrase: stellar.passphrase, contract: stellar.contract, token: stellar.token }),
-        quote: (invoice) => makeQuote({ config, store, ledger, node, health, prices, clock }, invoice, false),
+        quote: (invoice) => makeQuote({ config, store, ledger, node, health, prices, tabs, clock }, invoice, false),
         clock,
         log,
       })
     : null;
-  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, house, clock, log });
+  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, house, tabs, clock, log });
 
   const over = new AbortController();
   // Wallets find us on the ledger. Without a bond there are no quotes, but open payments still have to be finished. When
@@ -112,6 +114,7 @@ async function main(): Promise<void> {
 
   const open = await engine.resume();
   const receiving = await receiver.resume();
+  const buying = (await tabs?.resume()) ?? 0;
   scanner.start();
   // The contract and its code live on the ledger for as long as somebody pays for their place.
   const stay = (): void => {
@@ -135,6 +138,15 @@ async function main(): Promise<void> {
     };
     setInterval(sweep, 60_000).unref();
   }
+  if (tabs) {
+    const tend = (): void => {
+      tabs.tend().catch((e: unknown) => {
+        log("the tabs could not be looked at", { reason: reasonOf(e) });
+      });
+    };
+    tend();
+    setInterval(tend, 30_000).unref();
+  }
   await http.listen({ host: config.host, port: config.port });
   log("the provider is running", {
     port: config.port,
@@ -146,12 +158,13 @@ async function main(): Promise<void> {
     feeBps: limits.feeBps,
     continued: open,
     receiving,
+    buying,
   });
 
   // The node stops after the workers, because their current step may still need its answer.
   let resting: Promise<void> | null = null;
   const rest = (): Promise<void> =>
-    (resting ??= Promise.all([scanner.stop(), engine.stop(), receiver.stop(), light?.stop()]).then(() => child?.stop()));
+    (resting ??= Promise.all([scanner.stop(), engine.stop(), receiver.stop(), tabs?.stop(), light?.stop()]).then(() => child?.stop()));
   takeOver(store, clock, over.signal, {
     step: async () => {
       log("a newer copy is here, handing over the node");

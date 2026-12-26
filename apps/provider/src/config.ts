@@ -39,6 +39,10 @@ const Env = z.object({
   STELLAR_NETWORK: z.enum(["testnet", "mainnet"]).default("testnet"),
   STELLAR_RPC_URL: url.optional(),
   JAR_CONTRACT: contract,
+  /** Keeps tabs for small purchases. Without it this provider offers none. */
+  TAB_CONTRACT: contract.optional(),
+  TAB_MIN_STROOPS: whole(5_000_000),
+  TAB_MAX_STROOPS: whole(250_000_000),
   TOKEN_CONTRACT: contract.optional(),
   PROVIDER_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/, "must be a Stellar secret key"),
   MIN_XLM: whole(5),
@@ -123,6 +127,7 @@ export function readConfig(env: Record<string, string | undefined>) {
   check((finalBlocks * blockSeconds) / 2 >= e.RECEIVE_WINDOW_SECONDS + 600, "RECEIVE_FINAL_BLOCKS is too short for RECEIVE_WINDOW_SECONDS");
   check(e.MAX_OPEN_STROOPS >= e.MAX_STROOPS, "MAX_OPEN_STROOPS must be at least MAX_STROOPS");
   check(stellar === "testnet" || (e.PUBLIC_URL ?? "").startsWith("https://"), "PUBLIC_URL must be the https address that wallets can reach");
+  check(e.TAB_MIN_STROOPS > 0 && e.TAB_MIN_STROOPS <= e.TAB_MAX_STROOPS, "TAB_MIN_STROOPS must be above zero and below TAB_MAX_STROOPS");
   check(BigInt(e.BOND_STROOPS) >= LEAST_BOND + BigInt(e.MAX_STROOPS) / 10n, "BOND_STROOPS must be at least a tenth of MAX_STROOPS and one dollar more");
   const ecash = e.LIGHTNING_WALLET === "ecash" ? (e.ECASH_MINT_URL ?? null) : null;
   check(e.LIGHTNING_WALLET === "node" || ecash !== null, "LIGHTNING_WALLET=ecash needs ECASH_MINT_URL");
@@ -149,6 +154,7 @@ export function readConfig(env: Record<string, string | undefined>) {
       passphrase: PASSPHRASE[stellar],
       rpcUrl,
       contract: e.JAR_CONTRACT,
+      tab: e.TAB_CONTRACT ?? null,
       token: e.TOKEN_CONTRACT ?? new Asset("USDC", USDC[stellar]).contractId(PASSPHRASE[stellar]),
       key: Keypair.fromSecret(e.PROVIDER_SECRET),
       minXlm: e.MIN_XLM,
@@ -183,6 +189,7 @@ export function readConfig(env: Record<string, string | undefined>) {
       acceptSeconds: e.ACCEPT_SECONDS,
       refundSeconds: e.REFUND_SECONDS,
     },
+    tab: e.TAB_CONTRACT === undefined ? null : { contract: e.TAB_CONTRACT, minStroops: e.TAB_MIN_STROOPS, maxStroops: e.TAB_MAX_STROOPS },
     house: e.HOUSE_SECRET === undefined ? null : { key: Keypair.fromSecret(e.HOUSE_SECRET), maxSats: e.HOUSE_MAX_SATS, perDay: e.HOUSE_PER_DAY, acceptSeconds: e.ACCEPT_SECONDS },
     shop: { mintUrl: e.SHOP_MINT_URL, nodeUrl: e.SHOP_LN_URL, nodeToken: e.SHOP_LN_TOKEN, note: e.SHOP_NOTE },
     demo: stellar === "testnet" && ecash === null && e.SHOP_LN_URL === undefined && e.DEMO_MAX_STROOPS > 0 ? { maxStroops: e.DEMO_MAX_STROOPS, maxPerHour: 30 } : null,
