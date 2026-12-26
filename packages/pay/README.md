@@ -15,7 +15,7 @@ const provider = new ProviderClient('https://leyden-provider.onrender.com');
 const jar = new Jar({
   rpcUrl: 'https://soroban-testnet.stellar.org',
   networkPassphrase: 'Test SDF Network ; September 2015',
-  contract: 'CDVRH6GKGBICR2RRX6H62R37EEJR3KTDGBS3D2QD4NBQVAPZGXXQL2GZ',
+  contract: 'CASIBNORODA3LW6LE32VKPWM64UAUWBBEENU6J3S2QDYN3MQHOF56P7H',
   token: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA', // Circle's test USDC
 });
 ```

@@ -23,12 +23,13 @@ import { realClock } from "../src/tools.ts";
 
 const RELEASES = "https://github.com/mohamedwael201193/leyden/releases/download";
 /**
- * The files that are on the test network too. GitHub's own build and a build on this computer are both exactly these.
+ * The files that GitHub built from this source, and that run on the test network too. Take them from the release: the compiler
+ * on Windows puts three functions of the jar in another order, and that is another file.
  * The ledger names its price before anything is paid. Above `most` XLM nothing is sent.
  */
 const CODES = {
   guard: { name: "the price guard", hash: "bf920671786700d5ae569499c2b4cb2ee883b6396a1d3912c6bc020c3a36c08d", release: `${RELEASES}/price-v1.1.0_contracts_price_price_pkg1.1.0_cli30.1.0/price_v1.1.0.wasm`, most: 22 },
-  jar: { name: "the jar", hash: "8ec4a913d827e542086c3e0d6464c2a431479473398b361a3d835af2908c8f8b", release: `${RELEASES}/jar-v2.1.0_contracts_jar_jar_pkg2.1.0_cli30.1.0/jar_v2.1.0.wasm`, most: 50 },
+  jar: { name: "the jar", hash: "873a3ed572081bf8699810f66c3ed566d566deecdee18f3ddf5920f737c15901", release: `${RELEASES}/jar-v2.1.1_contracts_jar_jar_pkg2.1.1_cli30.1.0/jar_v2.1.1.wasm`, most: 50 },
 } as const;
 const MOST_FOR_CREATING = 6;
 /** Chainlink's number for the price of bitcoin in dollars, on both networks. */

@@ -7,7 +7,7 @@ export const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.s
 export const server = new rpc.Server(RPC_URL);
 export const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
 /** The jar and the provider that are live now. Point both somewhere else to test your own. */
-export const JAR = process.env.JAR_CONTRACT ?? "CDVRH6GKGBICR2RRX6H62R37EEJR3KTDGBS3D2QD4NBQVAPZGXXQL2GZ";
+export const JAR = process.env.JAR_CONTRACT ?? "CASIBNORODA3LW6LE32VKPWM64UAUWBBEENU6J3S2QDYN3MQHOF56P7H";
 /** Keeps tabs for small purchases, `contracts/tab`. */
 export const TAB = process.env.TAB_CONTRACT ?? "CCC3LOBZF234XBURTT6AILI4N7EQNCLWRRJCQIRQLU6PHSCXMEPN6ZPK";
 /** The contract behind allowances, `contracts/allowance`. */

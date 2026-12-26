@@ -47,7 +47,7 @@ test("small purchases may cost three satoshis more than the market, larger ones 
 });
 
 test("an account signs with two keys, and the ledger finds them in order", async () => {
-  const [account, first, checker] = ["CDVRH6GKGBICR2RRX6H62R37EEJR3KTDGBS3D2QD4NBQVAPZGXXQL2GZ", "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F", "CDFLLI77YG36D4CI6KC2EAPD44REHAXWYEYRFUZG7RPPQXNXYN5RPF2D"];
+  const [account, first, checker] = ["CASIBNORODA3LW6LE32VKPWM64UAUWBBEENU6J3S2QDYN3MQHOF56P7H", "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F", "CDFLLI77YG36D4CI6KC2EAPD44REHAXWYEYRFUZG7RPPQXNXYN5RPF2D"];
   const call = new xdr.InvokeContractArgs({ contractAddress: new Address(account).toScAddress(), functionName: "x", args: [] });
   const entry = new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({ address: new Address(account).toScAddress(), nonce: 1n, signatureExpirationLedger: 0, signature: xdr.ScVal.scvVoid() })),

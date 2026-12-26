@@ -6,7 +6,7 @@ export const config = {
   rpc: import.meta.env.VITE_RPC_URL ?? 'https://soroban-testnet.stellar.org',
   horizon: 'https://horizon-testnet.stellar.org',
   passphrase: 'Test SDF Network ; September 2015',
-  jar: import.meta.env.VITE_JAR ?? 'CDVRH6GKGBICR2RRX6H62R37EEJR3KTDGBS3D2QD4NBQVAPZGXXQL2GZ',
+  jar: import.meta.env.VITE_JAR ?? 'CASIBNORODA3LW6LE32VKPWM64UAUWBBEENU6J3S2QDYN3MQHOF56P7H',
   /** Keeps the limits of allowances. */
   allowance: import.meta.env.VITE_ALLOWANCE ?? 'CCT6XQFLCFDBNRK7TOEMOKSOJYUCXMBWAMMDWJ5F7PZTXIQCWCEQ6ZTU',
   /** Keeps tabs for small purchases. */
