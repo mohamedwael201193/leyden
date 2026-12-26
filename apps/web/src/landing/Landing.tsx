@@ -9,7 +9,6 @@ import { How } from './How';
 import './landing.css';
 import { Nav } from './Nav';
 import { Read } from './Read';
-import { Receipt } from './Receipt';
 import { Route } from './Route';
 import { Safe } from './Safe';
 import { TabSection } from './TabSection';
@@ -18,7 +17,7 @@ import { Who } from './Who';
 
 export default function Landing() {
   useEffect(() => {
-    document.title = 'Leyden: pay any Lightning code with Stellar dollars';
+    document.title = 'Leyden: pay a Lightning code with Stellar dollars';
     // The page is drawn after it was loaded, so the browser itself has found no such place yet.
     if (/^#[a-z]+$/.test(location.hash)) requestAnimationFrame(() => document.querySelector(location.hash)?.scrollIntoView());
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || location.search.includes('nolenis')) return;
@@ -40,14 +39,13 @@ export default function Landing() {
       <main id="main">
         <Hero />
         <Route />
+        <Counter />
         <How />
         <Read />
         <TabSection />
-        <Counter />
         <Who />
         <Both />
         <Safe />
-        <Receipt />
         <Wallets />
         <Close />
       </main>

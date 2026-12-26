@@ -78,6 +78,7 @@
   border-radius: 999px;
   font-weight: 600;
   font-size: 16px;
+  white-space: nowrap;
   text-decoration: none;
   transition: background-color 0.2s;
 }
@@ -278,7 +279,7 @@
 
 /* The pinned story */
 .how {
-  height: 300vh;
+  height: 240vh;
   background: var(--mist);
 }
 .how__pin {
@@ -390,7 +391,7 @@
   padding-block: 48px;
 }
 .counter__card {
-  max-width: 560px;
+  max-width: 640px;
   padding: clamp(28px, 3vw, 44px);
   border-radius: var(--r-l);
   background: var(--paper);
@@ -402,6 +403,42 @@
 .counter__card p {
   margin-top: 16px;
   font-size: 19px;
+}
+.counter__numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px clamp(20px, 2.4vw, 36px);
+  margin: 26px 0 0;
+}
+.counter__numbers > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding-top: 16px;
+  border-top: 3px solid var(--ink);
+}
+.counter__numbers dd {
+  order: -1;
+  margin: 0;
+  font: 800 clamp(32px, 3.2vw, 44px) / 1 var(--display);
+  letter-spacing: -0.04em;
+}
+.counter__numbers dt {
+  font-size: 17px;
+  line-height: 1.4;
+}
+.counter__numbers a {
+  justify-self: start;
+  padding-block: 8px;
+  color: var(--ink-2);
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 480px) {
+  .counter__numbers {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Night: what happens when something breaks */
@@ -473,98 +510,6 @@
   margin-top: 8px;
   font-size: 18px;
   max-width: 46ch;
-}
-
-/* The receipt */
-.proof {
-  padding-block: clamp(90px, 11vw, 160px);
-}
-.proof__head {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 24px 60px;
-  align-items: end;
-  margin-bottom: 46px;
-}
-.proof__head p {
-  font-size: 19px;
-}
-.pins {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.pins__body {
-  fill: #e9c25a;
-  stroke: var(--ink);
-  stroke-width: 2;
-}
-.pins__plug {
-  fill: #f4d98d;
-  stroke: var(--ink);
-  stroke-width: 1.5;
-  transition: fill 0.35s;
-}
-.pins.is-open .pins__plug {
-  fill: #bfe8cf;
-}
-.pins__slot {
-  fill: var(--ink);
-}
-.pins__driver {
-  fill: #9fb0c0;
-}
-.pins__key {
-  fill: var(--paper);
-}
-.is-bad .pins__key {
-  fill: #ff8b7e;
-}
-.is-good .pins__key {
-  fill: #6fe0a2;
-}
-.pins__line {
-  stroke: var(--ink);
-  stroke-width: 2;
-  stroke-dasharray: 5 5;
-}
-.proof__row {
-  margin-top: 32px;
-  display: flex;
-  align-items: end;
-  gap: 16px;
-}
-.proof__row label {
-  flex: 1;
-  min-width: 0;
-}
-.proof__row label span {
-  display: block;
-  margin-bottom: 8px;
-  font-weight: 650;
-}
-.proof__row input {
-  width: 100%;
-  height: 58px;
-  padding: 0 20px;
-  border: 2px solid var(--ink);
-  border-radius: 14px;
-  background: var(--paper);
-  font: 500 17px/1 var(--mono);
-  color: var(--ink);
-}
-.proof__answer {
-  margin-top: 20px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 22px;
-  font-size: 20px;
-}
-.proof__answer.is-ok b {
-  color: var(--ok);
-}
-.proof__answer.is-bad b {
-  color: var(--bad);
 }
 
 /* For wallets */
@@ -714,8 +659,7 @@
   }
   .how__grid,
   .safe__grid,
-  .wallets__grid,
-  .proof__head {
+  .wallets__grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .how__grid {
@@ -797,13 +741,6 @@
   .counter {
     min-height: 100svh;
   }
-  .proof__row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .proof__row label {
-    flex: none;
-  }
   .foot__grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 26px;
@@ -823,7 +760,6 @@
 
 /* The other way round */
 .both {
-  min-height: 100svh;
   display: grid;
   align-items: center;
   padding-block: clamp(90px, 10vw, 140px);
@@ -917,50 +853,13 @@
 
 /* Who it is for */
 .who {
-  min-height: 100svh;
   display: grid;
   align-items: center;
   padding-block: clamp(90px, 9vw, 130px);
   background: var(--mist);
 }
-.who__top {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: clamp(28px, 5vw, 80px);
-  align-items: end;
-}
 .who h2 {
   font-size: clamp(36px, 4.4vw, 66px);
-}
-.who__numbers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(20px, 3vw, 48px);
-  margin: 0;
-}
-.who__numbers > div {
-  display: grid;
-  gap: 8px;
-  padding-top: 18px;
-  border-top: 3px solid var(--ink);
-}
-.who__numbers dd {
-  order: -1;
-  margin: 0;
-  font: 800 clamp(34px, 4vw, 58px) / 1 var(--display);
-  letter-spacing: -0.04em;
-}
-.who__numbers dt {
-  font-size: 18px;
-  line-height: 1.4;
-}
-.who__numbers a {
-  justify-self: start;
-  padding-block: 10px;
-  color: var(--ink-2);
-  font-size: 16px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 .who__people {
   display: grid;
@@ -1009,17 +908,10 @@
   transform: translateX(4px);
 }
 @media (max-width: 900px) {
-  .who__top,
   .who__people {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 480px) {
-  .who__numbers {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .hero .hero__net {
   margin-top: 18px;
   max-width: 420px;
@@ -1139,11 +1031,6 @@
   .live li + li {
     display: none;
   }
-}
-.who__top p {
-  margin-top: 16px;
-  max-width: 40ch;
-  font-size: 18px;
 }
 /* Between a tablet and a laptop the words keep clear of the jar, and the menu folds. */
 @media (max-width: 1240px) {
@@ -1354,4 +1241,13 @@
 }
 .tab {
   padding-block: clamp(76px, 7.4vw, 112px);
+}
+@media (max-width: 1000px) {
+  /* The coins fall right behind these words, too. */
+  .hero .hero__net {
+    width: fit-content;
+    border-radius: 8px;
+    background: rgb(255 210 31 / 0.88);
+    box-shadow: 0 0 0 6px rgb(255 210 31 / 0.88);
+  }
 }

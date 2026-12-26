@@ -1,7 +1,7 @@
 {
   "name": "Leyden",
   "short_name": "Leyden",
-  "description": "Pay any Lightning code with Stellar dollars. On test networks.",
+  "description": "Pay a Lightning code with Stellar dollars. On test networks.",
   "id": "/app",
   "start_url": "/app",
   "scope": "/",

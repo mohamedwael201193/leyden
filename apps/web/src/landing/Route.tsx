@@ -44,7 +44,7 @@ export function Route() {
               </div>
             )}
             <div>
-              <dt>Fee</dt>
+              <dt>{status?.tab ? 'Fee, 2 sats at least' : 'Fee'}</dt>
               <dd>{status ? <Count to={status.limits.feeBps / 100} format={(n) => `${n.toFixed(n % 1 ? 1 : 0)}%`} /> : <span className="wait-bar" />}</dd>
             </div>
           </dl>

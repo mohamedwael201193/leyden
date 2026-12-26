@@ -30,7 +30,7 @@ export function AllowancePage() {
       </header>
       <div className="receipt">
         <section className="card receipt__steps" aria-live="polite">
-          {w.kind !== 'passkey' ? <NeedFinger /> : made ? <HandOver held={made} done={() => setMade(null)} /> : <Give onMade={(h) => { setMade(h); void list.refetch(); }} />}
+          {w.kind !== 'passkey' ? <NeedFinger to="give out keys with limits" /> : made ? <HandOver held={made} done={() => setMade(null)} /> : <Give onMade={(h) => { setMade(h); void list.refetch(); }} />}
         </section>
         <section className="card receipt__proof">
           {w.kind === 'passkey' && list.data?.length ? (
@@ -64,7 +64,7 @@ export function AllowancePage() {
                 </div>
               </div>
               <Note icon={ShieldAlert} name="If somebody steals the key:">
-                they can pay a bill of their own with it, up to the limit of one day, and never more. A contract on Stellar keeps these rules.
+                they can pay a bill of their own with it, up to the limit, and again each day until you take the key away. Around the change of a day it can be two limits in a short time. So keep the limit small.
               </Note>
             </>
           )}

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Bot, ChevronDown, ExternalLink, Hourglass, Pause, Play, ShieldCheck, Timer, Undo2 } from 'lucide-react';
+import { Coins, Bot, ChevronDown, ExternalLink, Hourglass, Pause, Play, ShieldCheck, Timer, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -90,8 +90,11 @@ function NoTab({ onOpen }: { onOpen: (t: MyTab) => void }) {
       <section className="card receipt__proof tab-how">
         <h2>Two transactions, however much you buy</h2>
         <TabWire />
-        <Note icon={ShieldCheck} name="Nobody has to trust anybody.">
-          You sign for each thing you buy, and your signature counts only together with the shop&rsquo;s own receipt for it.
+        <Note icon={ShieldCheck} name="You do not have to trust the provider.">
+          You sign for each thing you buy. Without the shop&rsquo;s own receipt for it, your signature is worth nothing.
+        </Note>
+        <Note icon={Coins} name="What it costs:">
+          1% of each thing you buy, and at least 2 sats, a tenth of a cent.
         </Note>
       </section>
     </div>

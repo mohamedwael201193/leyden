@@ -72,7 +72,7 @@ export function Read() {
       <div className="wrap read__grid">
         <div>
           <h2 id="read-title">The contract reads the bill itself</h2>
-          <p>A Lightning code is a bill that the shop&rsquo;s own node has signed. The jar takes that signature apart on the ledger. Nobody has to tell it who gets paid, how much, or until when, so nobody can lie to it.</p>
+          <p>A Lightning code is a bill that the shop&rsquo;s own node has signed. The contract checks that signature itself. It learns who gets paid, how much and until when from the shop, and not from us.</p>
           <p>
             <b>This is the live contract.</b> Press any letter of the bill to change it.
           </p>

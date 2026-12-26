@@ -1,14 +1,13 @@
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { decodeInvoice } from '@leyden/pay';
 import { describe, expect, it } from 'vitest';
 
 import { at, floorPath } from '../src/figures/iso';
 import { ago, dollars, seconds, short } from '../src/lib/format';
-import { RECORDED } from '../src/lib/recorded';
+import { RECORDED_BILL } from '../src/lib/recorded';
 
-describe('the recorded payment', () => {
-  it('has a secret that opens its own lock', () => {
-    expect(bytesToHex(sha256(hexToBytes(RECORDED.secret)))).toBe(RECORDED.hash);
+describe('the recorded bill', () => {
+  it('says what the landing page shows', () => {
+    expect(decodeInvoice(RECORDED_BILL)).toMatchObject({ msat: 1_636_000n, hash: '5f0671a6f09998a247423684939c438bf1f0e8582d24325bcd9093239d8ee39c' });
   });
 });
 

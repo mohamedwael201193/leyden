@@ -9,9 +9,7 @@ const LINKS: [string, string][] = [
   ['The bill', '#read'],
   ['By the cent', '#tab'],
   ['Who it is for', '#who'],
-  ['Get paid', '#receive'],
   ['If it fails', '#safe'],
-  ['For wallets', '#wallets'],
 ];
 
 export function Nav() {

@@ -54,7 +54,7 @@ export function KeysPage() {
         <section className="card receipt__steps keys" aria-live="polite">
           <TwoKeys second={on} busy={busy} />
           {!account ? (
-            <NeedFinger />
+            <NeedFinger to="ask for two signatures" />
           ) : (
             <div className="stack">
               <h2>{key.isLoading ? 'Reading your account' : on ? 'Your account wants both keys now' : 'Your account has one key'}</h2>

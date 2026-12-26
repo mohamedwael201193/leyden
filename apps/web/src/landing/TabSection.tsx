@@ -15,11 +15,11 @@ export function TabSection() {
         <Reveal className="tab__copy">
           <h2 id="tab-title">A hundred purchases, two transactions</h2>
           <p>
-            Six seconds are fine for a coffee, and far too long for something that costs a cent. So open a tab. You sign for each thing you buy, and the provider pays the shop in under a second. Stellar only sees the tab open and
+            A few seconds are fine for a coffee, and too slow for something that costs a cent. So open a tab. You sign for each thing you buy, and the provider pays the shop in under a second. Stellar only sees the tab open and
             close.
           </p>
           <p>
-            <b>Still nobody to trust.</b> Your signature counts only together with the shop&rsquo;s own receipt. What you do not spend comes back.
+            <b>You do not have to trust the provider.</b> Without the shop&rsquo;s receipt your signature is worth nothing. What you do not spend comes back.
           </p>
           <div className="row">
             <Link className="btn" to="/app/tab">

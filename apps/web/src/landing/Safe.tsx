@@ -22,7 +22,7 @@ export function Safe() {
       <Sky />
       <div className="wrap safe__grid">
         <div>
-          <h2 id="safe-title">If anything breaks, the money comes back</h2>
+          <h2 id="safe-title">If the shop is not paid, your dollars come back</h2>
           <div className="safe__tabs" role="tablist" aria-label="What could go wrong">
             {CASES.map((c, i) => (
               <button key={c.name} type="button" role="tab" id={`case-${i}`} aria-selected={i === at} aria-controls="case-panel" onClick={() => setAt(i)}>
