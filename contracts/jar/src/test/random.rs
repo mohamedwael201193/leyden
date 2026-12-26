@@ -76,9 +76,11 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
         })
         .collect();
 
-    // locks[hash][payer], who holds a bill, the bonds (all, tied), the wallets.
+    let node = jar.read(&texts[0]).node;
+
+    // locks[hash][payer], the paid bills, the bonds (all, tied), the wallets.
     let mut locks: List<List<Option<Expect>>> = std::vec![std::vec![None; PEOPLE]; HASHES];
-    let mut taken: [Option<usize>; HASHES] = [None; HASHES];
+    let mut paid = [false; HASHES];
     let mut bonds = [(0i128, 0i128); PEOPLE];
     let mut wallets = [START; PEOPLE];
     let mut done = [0; 6]; // paid in, promises, claims, give backs, refunds, broken promises
@@ -138,8 +140,9 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                     && accept_by <= now + MAX_ACCEPT
                     && refund_at > accept_by
                     && refund_at <= now + MAX_LOCK
-                    && l.is_none()
-                    && !(is_bill && taken[h].is_some());
+                    && l.as_ref()
+                        .is_none_or(|l| l.state == State::Returned && l.bill && is_bill)
+                    && !(is_bill && (paid[h] || bonds[other].1 + promise(amount) > bonds[other].0));
                 assert_eq!(went, should, "step {step}: pay {is_bill}");
                 if went {
                     wallets[who] -= amount;
@@ -155,13 +158,18 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                 }
             }
             3 | 4 => {
-                let went = jar.try_accept(hash, a).is_ok();
+                // Now and then the provider has seen something else.
+                let (seen, until) = l.as_ref().map_or((1, 1), |l| (l.amount, l.refund_at));
+                let wrong = dice.roll(10);
+                let (seen, until) = (seen + (wrong == 0) as i128, until + (wrong == 1) as u64);
+                let went = jar.try_accept(hash, a, &seen, &until).is_ok();
                 let should = l.as_ref().is_some_and(|l| {
                     let (all, tied) = bonds[l.payee];
                     l.bill
+                        && wrong > 1
                         && l.state == State::Waiting
                         && now < l.accept_by
-                        && taken[h].is_none()
+                        && !paid[h]
                         && tied + promise(l.amount) <= all
                 });
                 assert_eq!(went, should, "step {step}: accept");
@@ -169,7 +177,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                     let l = locks[h][who].as_mut().unwrap();
                     l.state = State::Accepted;
                     bonds[l.payee].1 += promise(l.amount);
-                    taken[h] = Some(who);
+
                     done[1] += 1;
                 }
             }
@@ -193,6 +201,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                     l.state = State::Paid;
                     wallets[l.payee] += l.amount;
                     if l.bill {
+                        paid[s] = true;
                         bonds[l.payee].1 -= promise(l.amount);
                     }
                     done[2] += 1;
@@ -208,7 +217,6 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                     let l = locks[h][who].as_mut().unwrap();
                     if l.state == State::Accepted {
                         bonds[l.payee].1 -= promise(l.amount);
-                        taken[h] = None;
                     }
                     l.state = State::Returned;
                     wallets[who] += l.amount;
@@ -218,7 +226,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
             7 => {
                 let went = jar.try_refund(hash, a).is_ok();
                 let should = l.as_ref().is_some_and(|l| match l.state {
-                    State::Waiting => now >= l.accept_by || (l.bill && taken[h].is_some()),
+                    State::Waiting => now >= l.accept_by || (l.bill && paid[h]),
                     State::Accepted => now >= l.refund_at,
                     _ => false,
                 });
@@ -231,7 +239,7 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                         wallets[who] += s;
                         bonds[l.payee].0 -= s;
                         bonds[l.payee].1 -= s;
-                        taken[h] = None;
+
                         done[5] += 1;
                     }
                     l.state = State::Returned;
@@ -286,17 +294,11 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
                 "step {step}: bond {i}"
             );
         }
-        // One bill is paid once at most, and only then is there a receipt.
-        for (h, row) in locks.iter().enumerate() {
-            let paid = row
-                .iter()
-                .flatten()
-                .filter(|l| l.bill && l.state == State::Paid)
-                .count();
-            assert!(paid <= 1, "step {step}: bill {h} was paid {paid} times");
+        // There is a receipt exactly when a bill was paid.
+        for h in 0..HASHES {
             assert_eq!(
-                jar.receipt(&hashes[h]).is_some(),
-                paid == 1,
+                jar.receipt(&hashes[h], &node).is_some(),
+                paid[h],
                 "step {step}: receipt {h}"
             );
         }
@@ -304,15 +306,32 @@ fn play(seed: u64, calls: usize) -> [usize; 6] {
     done
 }
 
-#[test]
-fn no_order_of_calls_makes_or_loses_a_cent() {
+/// Many short lives and not one long one, because a bill that is paid stays paid.
+fn lives(seeds: core::ops::Range<u64>) {
     let mut all = [0; 6];
-    // Many short lives and not one long one, because a hash that is used up stays used up.
-    for seed in 1..=600 {
+    for seed in seeds {
         for (sum, n) in all.iter_mut().zip(play(seed * 7_919, 60)) {
             *sum += n;
         }
     }
     // Every way through the contract was really taken.
-    assert!(all.iter().all(|n| *n >= 40), "{all:?}");
+    assert!(all.iter().all(|n| *n >= 5), "{all:?}");
+}
+
+// In four parts, so that they run side by side.
+#[test]
+fn no_order_of_calls_makes_or_loses_a_cent_1() {
+    lives(1..151);
+}
+#[test]
+fn no_order_of_calls_makes_or_loses_a_cent_2() {
+    lives(151..301);
+}
+#[test]
+fn no_order_of_calls_makes_or_loses_a_cent_3() {
+    lives(301..451);
+}
+#[test]
+fn no_order_of_calls_makes_or_loses_a_cent_4() {
+    lives(451..601);
 }

@@ -142,6 +142,30 @@ impl World {
         StellarAssetClient::new(&self.env, &self.usdc.address).mint(&a, &(TEN * 10));
         a
     }
+    /// A provider promises to pay for exactly what is in the jar now.
+    fn accept(&self, payer: &Address) -> Said<()> {
+        let l = self.jar.get(&self.hash, payer).unwrap();
+        match self
+            .jar
+            .try_accept(&self.hash, payer, &l.amount, &l.refund_at)
+        {
+            Ok(_) => Ok(()),
+            Err(e) => Err(e.unwrap()),
+        }
+    }
+    fn receipt(&self) -> Option<Receipt> {
+        self.jar
+            .receipt(&self.hash, &self.jar.read(&self.bill()).node)
+    }
+    fn new_provider(&self) -> Address {
+        let p = self.someone();
+        self.jar.open(
+            &p,
+            &String::from_str(&self.env, "https://second.example"),
+            &TEN,
+        );
+        p
+    }
     fn tied(&self) -> (i128, i128) {
         let p = self.jar.provider(&self.provider).unwrap();
         (p.bond, p.tied)
@@ -155,19 +179,16 @@ fn the_shops_secret_pays_the_provider_and_leaves_a_receipt() {
     let w = world();
     w.pay();
     assert_eq!(w.balances(), (TEN * 9, TEN * 2, TEN * 9));
-    assert_eq!(w.jar.receipt(&w.hash), None);
-    w.jar.accept(&w.hash, &w.payer);
+    assert_eq!(w.receipt(), None);
+    w.accept(&w.payer).unwrap();
     assert_eq!(w.tied(), (TEN, TEN / 10));
-    assert_eq!(w.jar.receipt(&w.hash), None);
+    assert_eq!(w.receipt(), None);
     w.jar.claim(&w.payer, &w.secret);
     assert_eq!(w.balances(), (TEN * 9, TEN, TEN * 10));
     assert_eq!((w.state(), w.tied()), (State::Paid, (TEN, 0)));
-    let r = w.jar.receipt(&w.hash).unwrap();
-    assert_eq!(
-        (r.shop.msat, r.payer, r.provider, r.amount),
-        (MSAT, w.payer.clone(), w.provider.clone(), TEN)
-    );
-    assert_eq!(r.shop.node, w.jar.read(&w.bill()).node);
+    let r = w.receipt().unwrap();
+    assert_eq!((r.msat, r.secret, r.at), (MSAT, w.secret.clone(), T0));
+    assert_eq!(r.about, w.jar.read(&w.bill()).about);
 }
 
 #[test]
@@ -217,7 +238,7 @@ fn a_price_far_above_the_market_is_refused_by_the_contract() {
 fn a_wrong_secret_opens_nothing() {
     let w = world();
     w.pay();
-    w.jar.accept(&w.hash, &w.payer);
+    w.accept(&w.payer).unwrap();
     let wrong = BytesN::from_array(&w.env, &[8; 32]);
     assert_eq!(
         w.jar.try_claim(&w.payer, &wrong),
@@ -250,7 +271,7 @@ fn a_silent_provider_loses_the_payment_after_two_minutes() {
         Err(Ok(Error::TooEarly))
     );
     w.at(120);
-    assert_eq!(w.jar.try_accept(&w.hash, &w.payer), Err(Ok(Error::TooLate)));
+    assert_eq!(w.accept(&w.payer), Err(Error::TooLate));
     w.jar.refund(&w.hash, &w.payer);
     // Silence is no broken promise, so the bond stays whole.
     assert_eq!(
@@ -266,7 +287,7 @@ fn a_broken_promise_costs_the_provider_a_tenth_and_the_payer_gets_it() {
     let w = world();
     w.pay();
     w.at(60);
-    w.jar.accept(&w.hash, &w.payer);
+    w.accept(&w.payer).unwrap();
     w.at(TWO_DAYS - 1);
     assert_eq!(
         w.jar.try_refund(&w.hash, &w.payer),
@@ -287,64 +308,139 @@ fn a_broken_promise_costs_the_provider_a_tenth_and_the_payer_gets_it() {
 fn the_provider_can_return_the_money_at_once_and_loses_nothing() {
     let w = world();
     w.pay();
-    w.jar.accept(&w.hash, &w.payer);
+    w.accept(&w.payer).unwrap();
     w.jar.give_back(&w.hash, &w.payer);
     assert_eq!(
         (w.balances(), w.tied()),
         ((TEN * 10, TEN, TEN * 9), (TEN, 0))
     );
     assert_eq!(w.jar.try_claim(&w.payer, &w.secret), Err(Ok(Error::Closed)));
-    // The bill is free again for somebody else.
-    let other = w.someone();
-    w.pay_with(&other, &w.provider, TEN, &w.bill(), 0).unwrap();
-    w.jar.accept(&w.hash, &other);
+}
+
+#[test]
+fn after_the_dollars_came_back_the_same_bill_can_go_to_another_provider() {
+    let w = world();
+    let second = w.new_provider();
+    w.pay();
+    // The first provider stays silent.
+    w.at(120);
+    w.jar.refund(&w.hash, &w.payer);
+    let again = |p: &Address| {
+        w.jar.try_pay(
+            &w.payer,
+            p,
+            &TEN,
+            &w.bill(),
+            &(T0 + 240),
+            &(T0 + TWO_DAYS),
+            &0,
+        )
+    };
+    assert!(again(&second).is_ok());
+    // One at a time, or the payer would pay twice.
+    assert_eq!(again(&w.provider), Err(Ok(Error::HashUsed)));
+    // The first provider has nothing to do with it any more, and only the second one is paid.
+    w.accept(&w.payer).unwrap();
+    w.jar.claim(&w.payer, &w.secret);
+    assert_eq!((w.has(&second), w.has(&w.provider)), (TEN * 10, TEN * 9));
 }
 
 // --- two people and one bill
 
 #[test]
-fn a_stranger_cannot_use_up_a_bill_any_more() {
+fn a_stranger_cannot_stand_in_the_way_of_a_payment() {
     let w = world();
-    let stranger = w.someone();
-    // Somebody sees the bill first and locks a crumb under it.
-    w.pay_with(&stranger, &stranger, 1, &w.bill(), 0).unwrap();
+    let (stranger, helper) = (w.someone(), w.new_provider());
+    // Somebody sees the bill first, locks a crumb under it, and a friendly provider promises to pay it and never does.
+    w.pay_with(&stranger, &helper, 1, &w.bill(), 0).unwrap();
+    w.accept(&stranger).unwrap();
     // The real payer pays all the same.
     w.pay();
-    w.jar.accept(&w.hash, &w.payer);
+    w.accept(&w.payer).unwrap();
     w.jar.claim(&w.payer, &w.secret);
     assert_eq!(w.balances().2, TEN * 10);
-    // And the stranger can have the crumb back at once.
-    w.jar.refund(&w.hash, &stranger);
-    assert_eq!(w.has(&stranger), TEN * 10);
 }
 
 #[test]
-fn two_people_who_pay_the_same_bill_are_never_both_charged() {
+fn nobody_can_use_a_public_secret_to_take_what_a_provider_has_earned() {
     let w = world();
-    let (friend, rival) = (w.someone(), w.someone());
-    w.jar.open(
-        &rival,
-        &String::from_str(&w.env, "https://rival.example"),
-        &TEN,
-    );
+    let (stranger, helper) = (w.someone(), w.new_provider());
+    w.pay_with(&stranger, &helper, 1, &w.bill(), 0).unwrap();
+    w.accept(&stranger).unwrap();
     w.pay();
-    w.pay_with(&friend, &rival, TEN, &w.bill(), 0).unwrap();
-    w.jar.accept(&w.hash, &w.payer);
-    // Only one provider can promise, so the other one cannot wait for the secret and take money for nothing.
-    assert_eq!(w.jar.try_accept(&w.hash, &friend), Err(Ok(Error::Taken)));
+    w.accept(&w.payer).unwrap();
+    // The provider has paid the shop and shows the secret. Somebody is faster with it, for a lock of their own.
+    w.jar.claim(&stranger, &w.secret);
+    // The provider still gets its dollars.
+    w.jar.claim(&w.payer, &w.secret);
+    assert_eq!(w.has(&w.provider), TEN * 10);
+}
+
+#[test]
+fn a_paid_bill_cannot_be_paid_again() {
+    let w = world();
+    let (late, second) = (w.someone(), w.new_provider());
+    w.pay_with(&late, &second, TEN, &w.bill(), 0).unwrap();
+    w.pay();
+    w.accept(&w.payer).unwrap();
+    w.jar.claim(&w.payer, &w.secret);
+    // The secret is public now. A provider that had not promised yet cannot use it to take money for nothing.
+    assert_eq!(w.accept(&late), Err(Error::HashUsed));
     assert_eq!(
-        w.jar.try_claim(&friend, &w.secret),
+        w.jar.try_claim(&late, &w.secret),
         Err(Ok(Error::NotAccepted))
     );
-    // The friend does not have to wait for the deadline either.
-    w.jar.refund(&w.hash, &friend);
-    assert_eq!(w.has(&friend), TEN * 10);
-    w.jar.claim(&w.payer, &w.secret);
-    // A bill that is paid is paid.
+    // And nobody has to wait for the deadline to have the dollars back.
+    w.jar.refund(&w.hash, &late);
+    assert_eq!(w.has(&late), TEN * 10);
     assert_eq!(
-        w.pay_with(&w.someone(), &rival, TEN, &w.bill(), 0),
+        w.pay_with(&w.someone(), &second, TEN, &w.bill(), 0),
         Err(Error::HashUsed)
     );
+}
+
+#[test]
+fn a_provider_promises_only_for_the_dollars_that_it_has_seen() {
+    let w = world();
+    w.pay();
+    // The provider looks at ten dollars. The payer takes them back at the last moment and puts a crumb in their place.
+    w.at(120);
+    w.jar.refund(&w.hash, &w.payer);
+    let put = |amount: i128, refund_at: u64| {
+        w.jar.pay(
+            &w.payer,
+            &w.provider,
+            &amount,
+            &w.bill(),
+            &(T0 + 240),
+            &refund_at,
+            &0,
+        );
+    };
+    let promise = || w.jar.try_accept(&w.hash, &w.payer, &TEN, &(T0 + TWO_DAYS));
+    put(1, T0 + TWO_DAYS);
+    assert_eq!(promise(), Err(Ok(Error::Changed)));
+    w.jar.give_back(&w.hash, &w.payer);
+    // Or for so short a time that the shop could be paid after the dollars are gone.
+    put(TEN, T0 + 241);
+    assert_eq!(promise(), Err(Ok(Error::Changed)));
+}
+
+#[test]
+fn a_forged_bill_with_the_same_hash_touches_nothing() {
+    let w = world();
+    let (thief, helper) = (w.someone(), w.new_provider());
+    // Another node signs a bill of its own for the shop's hash and asks for a fortune.
+    let forged = w.text(&bills::sign(66, w.hash.to_array(), MSAT * 1_000, T0, 3_600));
+    w.pay_with(&thief, &helper, 1, &forged, 0).unwrap();
+    w.accept(&thief).unwrap();
+    w.pay();
+    w.accept(&w.payer).unwrap();
+    // The thief is first with the public secret, and has a receipt for the forged bill only.
+    w.jar.claim(&thief, &w.secret);
+    assert_eq!(w.receipt(), None);
+    w.jar.claim(&w.payer, &w.secret);
+    assert_eq!(w.receipt().unwrap().msat, MSAT);
 }
 
 // --- the bond
@@ -353,26 +449,29 @@ fn two_people_who_pay_the_same_bill_are_never_both_charged() {
 fn a_promise_needs_a_bond_and_a_tied_bond_stays() {
     let w = world();
     let poor = w.someone();
-    w.pay_with(&w.payer, &poor, TEN, &w.bill(), 0).unwrap();
-    assert_eq!(
-        w.jar.try_accept(&w.hash, &w.payer),
-        Err(Ok(Error::BondTooSmall))
-    );
+    let pay = || w.pay_with(&w.payer, &poor, TEN, &w.bill(), 0);
+    assert_eq!(pay(), Err(Error::BondTooSmall));
     w.jar.open(
         &poor,
         &String::from_str(&w.env, "https://poor.example"),
         &(TEN / 10 - 1),
     );
-    assert_eq!(
-        w.jar.try_accept(&w.hash, &w.payer),
-        Err(Ok(Error::BondTooSmall))
-    );
+    assert_eq!(pay(), Err(Error::BondTooSmall));
     w.jar.open(
         &poor,
         &String::from_str(&w.env, "https://poor.example/new"),
         &1,
     );
-    w.jar.accept(&w.hash, &w.payer);
+    pay().unwrap();
+    // The bond may be gone when the promise is made, and then it is none.
+    w.jar.unbond(&poor, &1);
+    assert_eq!(w.accept(&w.payer), Err(Error::BondTooSmall));
+    w.jar.open(
+        &poor,
+        &String::from_str(&w.env, "https://poor.example/new"),
+        &1,
+    );
+    w.accept(&w.payer).unwrap();
     assert_eq!(w.jar.try_unbond(&poor, &1), Err(Ok(Error::BondTooSmall)));
     w.jar.claim(&w.payer, &w.secret);
     w.jar.unbond(&poor, &(TEN / 10));
@@ -397,7 +496,7 @@ fn a_receiver_opens_the_providers_dollars_with_a_secret_of_their_own() {
     let stranger = w.someone();
     w.jar.hold(&stranger, &w.payer, &1, &w.hash, &(T0 + 300));
     assert_eq!(
-        w.jar.try_accept(&w.hash, &w.provider),
+        w.jar.try_accept(&w.hash, &w.provider, &TEN, &(T0 + 301)),
         Err(Ok(Error::NotABillLock))
     );
     assert_eq!(
@@ -406,7 +505,7 @@ fn a_receiver_opens_the_providers_dollars_with_a_secret_of_their_own() {
     );
     w.jar.claim(&w.provider, &w.secret);
     assert_eq!(w.has(&w.payer), TEN * 11);
-    assert_eq!(w.jar.receipt(&w.hash), None);
+    assert_eq!(w.receipt(), None);
 }
 
 #[test]
@@ -426,6 +525,11 @@ fn dollars_that_nobody_opens_go_back_to_the_provider() {
     );
     w.jar.refund(&w.hash, &w.provider);
     assert_eq!(w.has(&w.provider), TEN * 9);
+    // The secret may be on its way. Nobody can put a crumb under it now.
+    let crumb = w
+        .jar
+        .try_hold(&w.provider, &w.payer, &1, &w.hash, &(T0 + 600));
+    assert_eq!(crumb, Err(Ok(Error::HashUsed)));
 }
 
 // --- rules for all of them
@@ -522,7 +626,7 @@ fn each_step_asks_the_right_person() {
     assert!(w
         .jar
         .mock_auths(nobody)
-        .try_accept(&w.hash, &w.payer)
+        .try_accept(&w.hash, &w.payer, &TEN, &(T0 + TWO_DAYS))
         .is_err());
     assert!(w
         .jar
@@ -545,7 +649,7 @@ fn each_step_asks_the_right_person() {
         .try_hold(&w.provider, &w.payer, &TEN, &w.hash, &(T0 + 300))
         .is_err());
     w.env.mock_all_auths();
-    w.jar.accept(&w.hash, &w.payer);
+    w.accept(&w.payer).unwrap();
     // Anybody may bring the secret. It pays the provider and nobody else.
     w.jar.mock_auths(nobody).claim(&w.payer, &w.secret);
     assert_eq!(w.has(&w.provider), TEN * 10);
