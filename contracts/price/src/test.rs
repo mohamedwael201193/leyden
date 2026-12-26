@@ -106,7 +106,7 @@ fn three_languages_say_the_same() {
 fn the_middle_one_counts_and_one_liar_changes_nothing() {
     let w = world();
     assert_eq!(w.says([50_000, 50_100, 50_200]), Some(50_100));
-    for liar in 0..3 {
+    for liar in 1..3 {
         for lie in [1, 1_000_000] {
             let mut p = [50_000; 3];
             p[liar] = lie;
@@ -116,10 +116,54 @@ fn the_middle_one_counts_and_one_liar_changes_nothing() {
     // Everybody says something else, so nobody can be believed.
     assert_eq!(w.says([50_000, 51_000, 52_000]), None);
     // One percent apart is still the same, and a little more is not.
-    assert_eq!(w.says([5_000, 10_000, 10_100]), Some(10_000));
-    assert_eq!(w.says([5_000, 10_000, 10_101]), None);
+    assert_eq!(w.says([10_000, 5_000, 10_100]), Some(10_000));
+    assert_eq!(w.says([10_000, 5_000, 10_101]), None);
     assert_eq!(w.says([10_000, 10_100, 90_000]), Some(10_100));
     assert_eq!(w.says([9_999, 10_101, 90_000]), None);
+}
+
+#[test]
+fn two_feeds_that_have_stopped_do_not_beat_the_one_that_is_awake() {
+    let w = world();
+    // A day later bitcoin has fallen by a fifth. The slow feeds should have written that, and both are still at yesterday.
+    let later = T0 + 86_400;
+    w.env.ledger().set_timestamp(later);
+    let awake = |dollars: i128| w.feeds[0].set(&(dollars * 10i128.pow(14)), &later);
+    awake(40_000);
+    assert_eq!(w.price.quotes().iter().flatten().count(), 3);
+    assert_eq!(w.now(), None);
+    // As far apart as two feeds may be, and a little further.
+    awake(49_500);
+    assert_eq!(w.now(), Some(50_000));
+    awake(49_499);
+    assert_eq!(w.now(), None);
+    awake(50_501);
+    assert_eq!(w.now(), None);
+    // Up to an hour is quick, and a second more is not.
+    let mut list = w.price.feeds();
+    for (oldest, seen) in [(3_600, false), (3_601, true)] {
+        let mut first = list.get_unchecked(0);
+        first.oldest = oldest;
+        list.set(0, first);
+        let p = PriceClient::new(&w.env, &w.env.register(Price, (list.clone(),)));
+        let price = p.lastprice(&Asset::Other(symbol_short!("BTC")));
+        assert_eq!(price.is_some(), seen, "{oldest}");
+    }
+    // When the quick one is silent, the two slow ones are all there is, and they are not too old.
+    w.env.ledger().set_timestamp(later + 901);
+    assert_eq!(w.now(), Some(50_000));
+}
+
+#[test]
+fn an_answer_from_the_future_is_no_answer() {
+    let w = world();
+    w.feeds[0].set(&FIFTY, &(T0 + 300));
+    assert!(w.price.quotes().get_unchecked(0).is_some());
+    w.feeds[0].set(&FIFTY, &(T0 + 301));
+    assert_eq!(w.price.quotes().get_unchecked(0), None);
+    // Milliseconds by mistake. Five years later this would still have been a fresh price.
+    w.feeds[1].set(&FIFTY, &(T0 * 1_000));
+    assert_eq!(w.now(), None);
 }
 
 #[test]

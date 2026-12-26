@@ -2,8 +2,11 @@
 //! The price of bitcoin, from several oracles that do not know each other.
 //!
 //! One feed can stop, be wrong or be bought. So this contract asks all of its feeds, drops the ones that are too old, takes
-//! the middle one, and answers only when at least one other feed says nearly the same. A feed that is far off is ignored,
-//! and when they all disagree there is no price.
+//! the middle one, and answers only when at least one other feed says nearly the same. When they all disagree there is no
+//! price.
+//!
+//! Some feeds write every few minutes and others only when the price moves. If a quick one is awake and says something else
+//! than the middle, there is no price either: two slow feeds that have both stopped agree with each other very well.
 //!
 //! It answers like any price oracle on Stellar (SEP-40), so a contract that can ask one oracle can ask this one and does not
 //! have to change. It has no owner, holds nothing, and its feeds never change.
@@ -22,6 +25,10 @@ pub const CLOSE: i128 = 100;
 const WHOLE: i128 = 10_000;
 /// A billion dollars for a bitcoin. Above that a feed is broken, and its number must not end up in any sum.
 const MOST: i128 = 1_000_000_000 * 10i128.pow(DECIMALS);
+/// A feed whose answers may be at most this old, in seconds, is a quick one.
+const QUICK: u64 = 3_600;
+/// Clocks differ a little. A time further ahead than this is broken, and such an answer would never get old.
+const AHEAD: u64 = 300;
 const DAY: u32 = 17_280;
 const KEEP: u32 = 60 * DAY;
 
@@ -121,19 +128,22 @@ impl Price {
         if asset != Asset::Other(symbol_short!("BTC")) {
             return None;
         }
+        let quotes = Self::quotes(env.clone());
         let mut good: Vec<i128> = Vec::new(&env);
-        for seen in Self::quotes(env.clone()).iter().flatten() {
+        for seen in quotes.iter().flatten() {
             // From small to large.
             let at = good.iter().filter(|p| *p <= seen.price).count() as u32;
             good.insert(at, seen.price);
         }
         // With an even number, the lower of the two in the middle: it is the safer one for whoever pays.
         let middle = good.get(good.len().checked_sub(1)? / 2)?;
-        let agree = good
+        let close = |p: i128| (p - middle).abs() * WHOLE <= middle * CLOSE;
+        let agree = good.iter().filter(|p| close(*p)).count();
+        let doubt = Self::feeds(env.clone())
             .iter()
-            .filter(|p| (p - middle).abs() * WHOLE <= middle * CLOSE)
-            .count();
-        (agree >= 2).then(|| PriceData {
+            .zip(quotes.iter())
+            .any(|(f, q)| f.oldest <= QUICK && q.is_some_and(|q| !close(q.price)));
+        (agree >= 2 && !doubt).then(|| PriceData {
             price: middle,
             timestamp: env.ledger().timestamp(),
         })
@@ -152,6 +162,7 @@ impl Price {
                 ask(&env, &f.source)
                     .filter(|p| p.price > 0 && p.price <= MOST)
                     .filter(|p| p.timestamp.saturating_add(f.oldest) >= now)
+                    .filter(|p| p.timestamp <= now + AHEAD)
             }),
         )
     }
@@ -167,7 +178,8 @@ impl Price {
     }
 }
 
-/// One feed in its own language. A feed that fails must not take the others with it.
+/// One feed in its own language. A feed that fails does not take the others with it. One that used up everything a
+/// transaction may use would, and no contract can prevent that: then there is no price, and whoever pays is told so.
 fn ask(env: &Env, source: &Source) -> Option<PriceData> {
     let (price, decimals, timestamp) = match source {
         Source::Sep40(at) => {
