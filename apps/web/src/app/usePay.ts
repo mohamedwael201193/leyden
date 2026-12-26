@@ -1,4 +1,4 @@
-import { checkQuote, checkReceipt, decodeInvoice, dollarsToMsat, invoiceFrom, openAddress, readCode, toHex, type Invoice, type Payment, type PayTarget, type Quote } from '@leyden/pay';
+import { checkQuote, checkReceipt, decodeInvoice, dollarsToMsat, invoiceFrom, openAddress, readCode, toHex, type Bid, type Invoice, type Payment, type PayTarget, type Quote } from '@leyden/pay';
 
 import { useCallback, useRef, useState } from 'react';
 
@@ -9,12 +9,13 @@ import { config, provider } from '../lib/config';
 import { jar } from '../lib/jar';
 import { stepOf } from '../lib/live';
 import { marketPrice } from '../lib/market';
+import { askOthers, clientOf, isOurs } from '../lib/providers';
 import { reach } from '../lib/reach';
 import { findMine, keep } from '../lib/memory';
 import { useWallet } from './wallet';
 
 export type Phase = 'code' | 'reading' | 'amount' | 'price' | 'signing' | 'locking' | 'locked' | 'accepted' | 'claiming' | 'done' | 'waiting' | 'refunding' | 'returned' | 'stopped';
-export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean; to?: PayTarget };
+export type Priced = { invoice: Invoice; quote: Quote; percent: number; market: number; check?: string; silent: boolean; to?: PayTarget; /** Whose price this is. */ by: string; /** Why it is not our own provider's. */ instead?: string };
 
 const say = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Nothing was sent.');
 
@@ -48,21 +49,40 @@ export function usePay() {
     setShopAt(0);
   }, []);
 
-  const read = useCallback(async (text: string, options: { check?: string; silent?: boolean; to?: PayTarget } = {}) => {
+  const read = useCallback(async (text: string, options: { check?: string; silent?: boolean; to?: PayTarget; not?: string[] } = {}) => {
     setProblem(null);
     setPhase('reading');
     try {
       const invoice = decodeInvoice(text);
-      const [quote, market] = await Promise.all([options.silent ? provider.rehearsal(invoice.text) : provider.quote(invoice.text), marketPrice()]);
+      const market = marketPrice();
+      market.catch(() => undefined);
+      const not = options.not ?? [];
+      let [by, instead]: [string, string | undefined] = [config.api, undefined];
+      let quote: Quote;
+      try {
+        if (not.includes(config.api)) throw new Error('It did not answer the last time.');
+        quote = options.silent ? await provider.rehearsal(invoice.text) : await provider.quote(invoice.text);
+      } catch (e) {
+        // Our provider cannot do it. The ledger knows the others, and the best honest price of theirs will do.
+        const best = options.silent ? undefined : (await askOthers(invoice, await market, not).catch(() => null))?.bids[0];
+        if (!best) throw e;
+        [quote, by, instead] = [best.quote, best.provider.url, say(e)];
+      }
       await syncClock();
-      const seen = checkQuote(invoice, quote, market, Math.floor(nowSeconds()));
+      const seen = checkQuote(invoice, quote, await market, Math.floor(nowSeconds()));
       if (!seen.ok) throw new Error(seen.problems.map((p) => p.message).join(' '));
-      setPriced({ invoice, quote, percent: seen.percent, market, check: options.check, silent: !!options.silent, to: options.to });
+      setPriced({ invoice, quote, percent: seen.percent, market: await market, check: options.check, silent: !!options.silent, to: options.to, by, instead });
       setPhase('price');
     } catch (e) {
       setProblem(say(e));
       setPhase(options.to ? 'amount' : 'code');
     }
+  }, []);
+
+  /** Somebody else's price for the same invoice, picked by the person from the list. */
+  const choose = useCallback((bid: Bid) => {
+    setProblem(null);
+    setPriced((p) => p && { ...p, quote: bid.quote, percent: bid.check.percent ?? 0, by: bid.provider.url, instead: undefined });
   }, []);
 
   /** Anything a shop may show: an invoice goes straight to its price, an address first needs an amount. */
@@ -116,14 +136,15 @@ export function usePay() {
 
   const lock = useCallback(async () => {
     if (!priced || !wallet.address) return;
-    const { quote } = priced;
+    const { quote, invoice, by } = priced;
+    const provider = clientOf(by);
     const payer = wallet.address;
     setProblem(null);
     setPhase('signing');
     let signed: string;
     let acceptAt: number;
     try {
-      const built = await jar.buildLock(payer, quote, wallet.smart);
+      const built = await jar.buildLock(payer, quote, invoice.text, wallet.smart);
       signed = await wallet.sign(built.xdr);
       acceptAt = built.acceptBy;
     } catch (e) {
@@ -133,7 +154,7 @@ export function usePay() {
     }
     // Remembered before it leaves, so a closed tab still finds its way back to these dollars.
     const lockTx = toHex(TransactionBuilder.fromXDR(signed, config.passphrase).hash());
-    keep({ quote, payer, lockTx, acceptBy: acceptAt, check: priced.check, memo: priced.to ? `To ${priced.to.name}` : (priced.invoice.description ?? ''), at: Math.floor(nowSeconds()), silent: priced.silent });
+    keep({ quote, payer, lockTx, acceptBy: acceptAt, check: priced.check, memo: priced.to ? `To ${priced.to.name}` : (priced.invoice.description ?? ''), at: Math.floor(nowSeconds()), silent: priced.silent, ...(isOurs(by) ? {} : { by }) });
     setAcceptBy(acceptAt);
     setStarted(Date.now());
     setPhase('locking');
@@ -141,8 +162,8 @@ export function usePay() {
       await jar.sendLock(signed);
     } catch (e) {
       // A lost answer does not mean a lost lock. The ledger decides.
-      const seen = await jar.readLock(quote.hash).catch(() => null);
-      if (seen?.payer !== payer) {
+      const seen = await jar.readLock(quote.hash, payer).catch(() => null);
+      if (seen?.state !== 'waiting' && seen?.state !== 'accepted') {
         setProblem(`${say(e)} Nothing was locked.`);
         setPhase('price');
         return;
@@ -171,7 +192,7 @@ export function usePay() {
         if (p.state === 'claimed') {
           // "Paid" only when this browser checked the receipt and the ledger agrees.
           const fits = !!secret && (await checkReceipt(secret, quote.hash));
-          const onLedger = (await jar.readLock(quote.hash).catch(() => null))?.state === 'paid';
+          const onLedger = (await jar.readLock(quote.hash, payer).catch(() => null))?.state === 'paid';
           setVerified(fits);
           setEnded(Date.now());
           if (fits && onLedger) setPhase('done');
@@ -205,7 +226,7 @@ export function usePay() {
     setProblem(null);
     setPhase('refunding');
     try {
-      const { xdr } = await jar.refund(hash, wallet.sender);
+      const { xdr } = await jar.refund(hash, wallet.address!, wallet.sender);
       const tx = await jar.sendRefund(await wallet.sign(xdr));
       stop.current?.abort();
       const mine = findMine(hash);
@@ -220,6 +241,6 @@ export function usePay() {
     }
   }, [priced, wallet]);
 
-  return { phase, priced, target, payment, problem, started, ended, shopAt, verified, homeTx, acceptBy, read, open, payAddress, buyFromShop, lock, sendHome, reset };
+  return { phase, priced, target, payment, problem, started, ended, shopAt, verified, homeTx, acceptBy, read, open, payAddress, buyFromShop, choose, lock, sendHome, reset };
 }
 export type Pay = ReturnType<typeof usePay>;

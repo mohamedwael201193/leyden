@@ -9,6 +9,8 @@ import { dollars, sats, short } from '../../lib/format';
 import { stepOf, useStatus } from '../../lib/live';
 import { receiverSaysPaid } from '../../lib/shop';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
+import { Bill } from '../parts/Bill';
+import { Market } from '../parts/Market';
 import { Printer } from '../parts/Printer';
 import { Ring, useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';
@@ -39,6 +41,7 @@ export function PayPage() {
   }, [wallet.address, linked, open]);
   const at = wallet.address ? AT[flow.phase] : 0;
   const ended = flow.phase === 'done' || flow.phase === 'returned';
+  const reading = !!wallet.address && group(flow.phase) === 'price';
   return (
     <div className="pay">
       <header className="head">
@@ -67,8 +70,8 @@ export function PayPage() {
           </AnimatePresence>
         </section>
         <section className="card pay__see" aria-label="What is happening">
-          {flow.phase === 'done' && flow.priced ? <Paper flow={flow} /> : <Machine moment={wallet.address ? MOMENT[flow.phase] : 'rest'} label={SAY[flow.phase]} />}
-          {flow.phase !== 'done' && <p className="pay__say">{wallet.address ? SAY[flow.phase] : 'You, the jar, the provider and the shop.'}</p>}
+          {flow.phase === 'done' && flow.priced ? <Paper flow={flow} /> : reading && flow.priced ? <Bill invoice={flow.priced.invoice} /> : <Machine moment={wallet.address ? MOMENT[flow.phase] : 'rest'} label={SAY[flow.phase]} />}
+          {flow.phase !== 'done' && !reading && <p className="pay__say">{wallet.address ? SAY[flow.phase] : 'You, the jar, the provider and the shop.'}</p>}
         </section>
       </div>
       {wallet.address && group(flow.phase) === 'code' && (
@@ -230,15 +233,15 @@ function HowMuch({ flow, first }: { flow: Flow; first: string | null }) {
 }
 
 function Price({ flow }: { flow: Flow }) {
-  const { quote, percent, invoice, silent, to } = flow.priced!;
+  const { quote, percent, invoice, silent, to, instead } = flow.priced!;
   const wallet = useWallet();
   const now = useNow(1000);
   const gone = now > quote.expiresAt;
   const short_ = (wallet.balance?.usdc ?? 0) * 1e7 < Number(quote.stroops);
   const checks = [
-    'For exactly this code',
     `${Math.abs(percent).toFixed(1)}% ${percent >= 0 ? 'above' : 'below'} the market, fee included`,
-    'Only the provider or you can ever get it',
+    'The contract compares this price with the market once more',
+    'Only the provider or you can ever get these dollars',
   ];
   return (
     <div className="stack">
@@ -270,7 +273,9 @@ function Price({ flow }: { flow: Flow }) {
           Cancel
         </button>
       </div>
-      <p className="small">Worst case: the provider promises and then stops. Then your dollars can come back after 48 hours.</p>
+      {instead && <p className="small">Another provider pays this one. Ours said: {instead}</p>}
+      {!silent && <Market flow={flow} />}
+      <p className="small">Worst case: the provider promises and then stops. Then your dollars can come back after 48 hours, with a tenth on top from its bond.</p>
       {short_ && <Problem text={`Your wallet has ${wallet.balance?.usdc?.toFixed(2) ?? '0.00'} test dollars, which is not enough.`} />}
       <Problem text={flow.problem} />
     </div>
@@ -352,7 +357,7 @@ function Silent({ flow }: { flow: Flow }) {
 }
 
 function Finish({ flow }: { flow: Flow }) {
-  const { quote, check, invoice, to } = flow.priced!;
+  const { quote, check, invoice, to, by, silent } = flow.priced!;
   const who = to ? to.name : 'The shop’s wallet';
   const title = useRef<HTMLHeadingElement>(null);
   const [shop, setShop] = useState<'ask' | 'asking' | 'paid' | 'unpaid' | 'no'>('ask');
@@ -360,6 +365,8 @@ function Finish({ flow }: { flow: Flow }) {
   const claim = flow.payment && stepOf(flow.payment, 'claimed')?.tx;
   // The provider sent the dollars back by itself, and says why.
   const why = back && !flow.homeTx && flow.payment?.state === 'returned' ? flow.payment.error : null;
+  // The provider never answered, and the same invoice is still good for somebody else.
+  const silentOne = back && !silent && !why;
   useEffect(() => title.current?.focus(), []);
   const ask = async () => {
     setShop('asking');
@@ -402,9 +409,15 @@ function Finish({ flow }: { flow: Flow }) {
         </div>
       )}
       <div className="row">
-        <button type="button" className="btn" onClick={flow.reset}>
-          Pay another
-        </button>
+        {silentOne ? (
+          <button type="button" className="btn" onClick={() => void flow.read(invoice.text, { check, to, not: [by] })}>
+            Try another provider
+          </button>
+        ) : (
+          <button type="button" className="btn" onClick={flow.reset}>
+            Pay another
+          </button>
+        )}
         {claim || flow.homeTx ? (
           <a className="btn btn--line" href={txLink((claim ?? flow.homeTx)!)} target="_blank" rel="noreferrer">
             See it on Stellar <ExternalLink size={18} aria-hidden />

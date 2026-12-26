@@ -1,7 +1,7 @@
 import type { Quote } from '@leyden/pay';
 
 /** What this browser remembers about its own payments. The ledger stays the source of truth. */
-export type Mine = { quote: Quote; payer: string; lockTx: string; acceptBy: number; check?: string; memo: string; at: number; silent?: boolean; refundTx?: string };
+export type Mine = { quote: Quote; payer: string; lockTx: string; acceptBy: number; check?: string; memo: string; at: number; silent?: boolean; refundTx?: string; /** Where its provider answers, when it is not ours. */ by?: string };
 
 const KEY = 'leyden.payments';
 

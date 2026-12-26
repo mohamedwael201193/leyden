@@ -51,7 +51,7 @@ export function useReceive() {
       claiming.current = true;
       setProblem(null);
       try {
-        const [lock, ledgerNow] = await Promise.all([jar.readLock(k.offer.hash), jar.now()]);
+        const [lock, ledgerNow] = await Promise.all([jar.readLock(k.offer.hash, k.offer.provider), jar.now()]);
         if (lock?.state === 'paid') {
           // An earlier claim of ours landed, for example just before this page was closed.
           keepReceipt({ ...k, done: true });
@@ -62,7 +62,7 @@ export function useReceive() {
         const why = whyNotTake(lock, k.offer, ledgerNow);
         if (why) throw new Error(why);
         setPhase('claiming');
-        const built = await jar.claim(k.secret, purse.current.sender ?? k.offer.payee);
+        const built = await jar.claim(k.secret, k.offer.provider, purse.current.sender ?? k.offer.payee);
         const signed = await purse.current.sign(built.xdr);
         const claimTx = toHex(TransactionBuilder.fromXDR(signed, config.passphrase).hash());
         const next = { ...k, claimTx };
@@ -72,7 +72,7 @@ export function useReceive() {
           await jar.sendClaim(signed);
         } catch (e) {
           // A lost answer does not mean a lost claim. The ledger decides.
-          if ((await jar.readLock(k.offer.hash).catch(() => null))?.state !== 'paid') {
+          if ((await jar.readLock(k.offer.hash, k.offer.provider).catch(() => null))?.state !== 'paid') {
             keepReceipt({ ...next, claimTx: undefined });
             setKept({ ...next, claimTx: undefined });
             throw e;
@@ -108,7 +108,7 @@ export function useReceive() {
             void claim(findKept(k.offer.hash) ?? k);
           } else if (seen === 'done') {
             // The provider saw the claim. Only the ledger may say the dollars arrived.
-            if ((await jar.readLock(k.offer.hash).catch(() => null))?.state === 'paid') {
+            if ((await jar.readLock(k.offer.hash, k.offer.provider).catch(() => null))?.state === 'paid') {
               keepReceipt({ ...(findKept(k.offer.hash) ?? k), done: true });
               setDoneAt((t) => t || Date.now());
               setPhase('done');

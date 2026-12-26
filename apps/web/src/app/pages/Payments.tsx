@@ -4,11 +4,12 @@ import { ArrowRight, Check, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
-import { provider, txLink } from '../../lib/config';
+import { txLink } from '../../lib/config';
 import { jar } from '../../lib/jar';
-import { ago, clock, dollars, sats, short } from '../../lib/format';
+import { ago, clock, day, dollars, sats, short } from '../../lib/format';
 import { stepOf, useLatest } from '../../lib/live';
 import { allMine, findMine, keep, type Mine } from '../../lib/memory';
+import { findPayment, isOurs } from '../../lib/providers';
 import { useNow } from '../parts/Ring';
 import { Sales } from '../parts/Sales';
 import { useWallet } from '../wallet';
@@ -64,10 +65,10 @@ function MineList() {
   );
 }
 
-const useLock = (hash: string) => useQuery({ queryKey: ['lock', hash], queryFn: () => jar.readLock(hash), refetchInterval: (q) => (q.state.data && ['paid', 'returned'].includes(q.state.data.state) ? false : 6_000) });
+const useLock = (hash: string, payer: string) => useQuery({ queryKey: ['lock', hash, payer], queryFn: () => jar.readLock(hash, payer), refetchInterval: (q) => (q.state.data && ['paid', 'returned'].includes(q.state.data.state) ? false : 6_000) });
 
 function MineRow({ mine }: { mine: Mine }) {
-  const { data: lock, isLoading, isError } = useLock(mine.quote.hash);
+  const { data: lock, isLoading, isError } = useLock(mine.quote.hash, mine.payer);
   const [word, tone] = lock ? WORD[lock.state] : [isLoading ? 'Reading' : isError ? 'No answer' : 'Not found', ''];
   return (
     <li>
@@ -126,11 +127,16 @@ export function ReceiptPage() {
   const hash = (useParams().hash ?? '').toLowerCase();
   const ok = /^[0-9a-f]{64}$/.test(hash);
   const mine = findMine(hash);
-  const lock = useQuery({ queryKey: ['lock', hash], queryFn: () => jar.readLock(hash), enabled: ok, refetchInterval: 6_000 });
-  const payment = useQuery({ queryKey: ['payment', hash], queryFn: () => provider.payment(hash), enabled: ok, retry: false, refetchInterval: (q) => (q.state.data && ['claimed', 'returned'].includes(q.state.data.state) ? false : 4_000) });
+  const found = useQuery({ queryKey: ['payment', hash], queryFn: () => findPayment(hash, mine?.by), enabled: ok, retry: false, refetchInterval: (q) => (q.state.data && ['claimed', 'returned'].includes(q.state.data.payment.state) ? false : 4_000) });
+  const payment = { data: found.data?.payment };
+  // Several people can have dollars in the jar for one invoice, so the ledger wants to know whose.
+  const payer = mine?.payer ?? payment.data?.payer ?? null;
+  const lock = useQuery({ queryKey: ['lock', hash, payer], queryFn: () => jar.readLock(hash, payer!), enabled: ok && !!payer, refetchInterval: 6_000 });
+  const node = lock.data?.bill?.node;
+  const proof = useQuery({ queryKey: ['proof', hash, node], queryFn: () => jar.receipt(hash, node!), enabled: !!node && lock.data?.state === 'paid' });
   const secret = payment.data && stepOf(payment.data, 'shop_paid')?.secret;
   const fits = useQuery({ queryKey: ['fits', hash, secret], queryFn: () => checkReceipt(secret!, hash), enabled: !!secret });
-  if (!ok || (lock.isFetched && !lock.data && !payment.data)) {
+  if (!ok || (found.isFetched && !payment.data && (!payer || (lock.isFetched && !lock.data)))) {
     return (
       <div className="card empty">
         <h1>No payment under this address</h1>
@@ -221,10 +227,21 @@ export function ReceiptPage() {
                   <dt>Invoice hash</dt>
                   <dd className="mono">{hash}</dd>
                 </div>
+                {node && (
+                  <div>
+                    <dt>Lightning node that signed the bill, read by the contract</dt>
+                    <dd className="mono">{node}</dd>
+                  </div>
+                )}
               </dl>
             </>
           ) : (
             <p>The shop has not given a secret for this one, so the jar never opened for the provider.</p>
+          )}
+          {proof.data && (
+            <p className="small">
+              The contract keeps this receipt, and any other contract can ask for it: this node gave out the secret of its bill at {clock(proof.data.at)} on {day(proof.data.at)}.
+            </p>
           )}
           {payment.data && (
             <dl className="facts is-row">
@@ -236,6 +253,12 @@ export function ReceiptPage() {
                 <dt>From the jar</dt>
                 <dd className="num">{dollars(stroops)}</dd>
               </div>
+              {found.data && !isOurs(found.data.url) && (
+                <div>
+                  <dt>Paid by</dt>
+                  <dd>{new URL(found.data.url).host}</dd>
+                </div>
+              )}
             </dl>
           )}
         </section>
@@ -256,7 +279,7 @@ function TakeBack({ lock, hash, mine, done }: { lock: Lock; hash: string; mine: 
     setBusy(true);
     setProblem(null);
     try {
-      const { xdr } = await jar.refund(hash, wallet.sender!);
+      const { xdr } = await jar.refund(hash, lock.payer, wallet.sender!);
       const tx = await jar.sendRefund(await wallet.sign(xdr));
       if (mine) keep({ ...mine, refundTx: tx });
       done();

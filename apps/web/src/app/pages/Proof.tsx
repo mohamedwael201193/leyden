@@ -1,18 +1,23 @@
-import { Account, Contract, nativeToScVal, rpc, TransactionBuilder } from '@stellar/stellar-sdk';
+import { accountArg, amountArg, billArg, countArg, decodeInvoice, hashArg, timeArg } from '@leyden/pay';
+import { Account, Contract, rpc, TransactionBuilder, type xdr } from '@stellar/stellar-sdk';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { config, contractLink } from '../../lib/config';
+import { config, contractLink, provider } from '../../lib/config';
 import { jar } from '../../lib/jar';
-import { useLatest } from '../../lib/live';
+import { useLatest, useStatus } from '../../lib/live';
+import { marketPrice } from '../../lib/market';
 
 const NOBODY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
-const CODES: Record<number, string> = { 1: 'BadAmount', 2: 'BadDeadline', 3: 'HashUsed', 4: 'NotFound', 5: 'Closed', 6: 'WrongSecret', 7: 'TooLate', 8: 'TooEarly' };
+const CODES: Record<number, string> = {
+  1: 'BadAmount', 2: 'BadDeadline', 3: 'HashUsed', 4: 'NotFound', 5: 'Closed', 6: 'WrongSecret', 7: 'TooLate', 8: 'TooEarly', 20: 'Changed', 21: 'NotAccepted', 22: 'BondTooSmall',
+  23: 'OpenAmount', 24: 'BillExpired', 25: 'OtherNetwork', 26: 'TooExpensive', 27: 'NoPrice', 40: 'NotABill', 41: 'WrongChecksum', 42: 'BadBillAmount', 43: 'BadField', 44: 'BadSignature',
+};
 
 /** Asks the real contract and returns its real answer. Nothing is signed or sent. */
-async function attempt(fn: string, args: Uint8Array) {
+async function attempt(fn: string, ...args: xdr.ScVal[]) {
   const tx = new TransactionBuilder(new Account(NOBODY, '0'), { fee: '100', networkPassphrase: config.passphrase })
-    .addOperation(new Contract(config.jar).call(fn, nativeToScVal(args, { type: 'bytes' })))
+    .addOperation(new Contract(config.jar).call(fn, ...args))
     .setTimeout(60)
     .build();
   const r = await jar.server.simulateTransaction(tx);
@@ -21,19 +26,45 @@ async function attempt(fn: string, args: Uint8Array) {
   return { stopped: true, answer: CODES[code] ? `Refused by the contract: ${CODES[code]}` : 'Refused by the network' };
 }
 
-const fromHex = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+/** Hands the contract a fresh bill of the demo shop, for a price of our choice, after somebody has laid hands on it. */
+async function pay(us: string, change: (bill: string) => string, timesTheMarket: number) {
+  const { invoice: bill } = await provider.shopInvoice({ stroops: '15000000', item: 'espresso' });
+  const [market, now] = await Promise.all([marketPrice(), jar.now()]);
+  const worth = (Number(decodeInvoice(bill).msat) / 1e11) * market;
+  const amount = BigInt(Math.round(worth * timesTheMarket * 1e7));
+  // At most 2.5 percent above the market, the limit that this app signs for.
+  return attempt('pay', accountArg(us), accountArg(us), amountArg(amount), billArg(change(bill)), timeArg(now + 120), timeArg(now + 172_800), countArg(250));
+}
+
+/** The kind of change that a thief on the way would make: one letter somewhere in the middle. */
+const oneLetter = (bill: string) => {
+  const at = Math.floor(bill.length / 2);
+  return bill.slice(0, at) + (bill[at] === 'q' ? 'p' : 'q') + bill.slice(at + 1);
+};
 
 type Try = { title: string; text: string; run: () => Promise<{ stopped: boolean; answer: string }> };
 
 export function ProofPage() {
   const latest = useLatest(20).data;
+  const us = useStatus().data?.provider;
   const done = latest?.find((p) => p.state === 'claimed');
+  const secret = done?.steps.find((s) => s.name === 'shop_paid')?.secret;
+  // The public list leaves the payer out. The payment itself knows.
+  const whose = async () => (await provider.payment(done!.hash)).payer!;
   const tries: Try[] = [
-    { title: 'Open the jar with a guess', text: 'Your browser makes a random secret and offers it to the contract.', run: () => attempt('claim', crypto.getRandomValues(new Uint8Array(32))) },
-    ...(done
+    ...(us
       ? [
-          { title: 'Use an old secret again', text: 'The secret of a finished payment is public. Try to collect twice.', run: () => attempt('claim', fromHex(done.steps.find((s) => s.name === 'shop_paid')!.secret!)) },
-          { title: 'Refund a finished payment', text: 'The shop has its money. Try to pull the dollars back anyway.', run: () => attempt('refund', fromHex(done.hash)) },
+          { title: 'Change one letter of the shop’s bill', text: 'A thief on the way changes the bill, so that the money goes somewhere else. The contract reads the bill itself.', run: () => pay(us, oneLetter, 1.01) },
+          { title: 'Charge a tenth too much', text: 'The contract knows what the shop gets, and asks a price oracle on Stellar what that is worth.', run: () => pay(us, (b) => b, 1.1) },
+        ]
+      : []),
+    ...(done && secret
+      ? [
+          { title: 'Open the jar with a guess', text: 'Your browser makes a random secret and offers it for a real payment.', run: async () => attempt('claim', accountArg(await whose()), hashArg(hex(crypto.getRandomValues(new Uint8Array(32))))) },
+          { title: 'Use an old secret again', text: 'The secret of a finished payment is public. Try to collect twice.', run: async () => attempt('claim', accountArg(await whose()), hashArg(secret)) },
+          { title: 'Refund a finished payment', text: 'The shop has its money. Try to pull the dollars back anyway.', run: async () => attempt('refund', hashArg(done.hash), accountArg(await whose())) },
         ]
       : []),
   ];

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { config, contractLink } from '../../lib/config';
 import { ago, dollars, sats, seconds, short } from '../../lib/format';
 import { paidMs, useLatest, useStatus } from '../../lib/live';
+import { listed } from '../../lib/providers';
 import { Count } from '../../ui/Count';
 
 const useHeld = (address: string | undefined) =>
@@ -140,7 +141,43 @@ export function ProviderPage() {
           </a>
         </div>
       </section>
+      <Everybody ours={s.provider} />
       {latest?.[0] && <p className="quiet">The last payment finished {ago(latest[0].updatedAt)}.</p>}
     </div>
+  );
+}
+
+/** The list that the contract keeps. A wallet needs no other directory. */
+function Everybody({ ours }: { ours: string }) {
+  const { data, isError } = useQuery({ queryKey: ['listed'], queryFn: listed, refetchInterval: 60_000 });
+  return (
+    <section className="card rules">
+      <h2>Everybody who can pay</h2>
+      <p>
+        Anybody can put themselves on this list with a bond of a dollar or more. The contract keeps the list and the bonds. A provider that promises and does not deliver loses a tenth of the payment to the payer.
+      </p>
+      {isError && <p>The ledger did not answer.</p>}
+      <ul className="market__all">
+        {(data ?? []).map((p) => (
+          <li key={p.address}>
+            <div>
+              <b>{/^https?:/.test(p.url) ? new URL(p.url).host : short(p.address, 6, 6)}</b>
+              <a className="link" href={`https://stellar.expert/explorer/testnet/account/${p.address}`} target="_blank" rel="noreferrer">
+                {short(p.address, 5, 5)}
+              </a>
+              {p.address === ours && <em>This one</em>}
+            </div>
+            <span className="num">{dollars(p.bond)} bond</span>
+            <span className="num">{dollars(p.tied)} tied to open promises</span>
+            <span className="num">{p.broken === 0 ? 'No broken promise' : `${p.broken} broken promises`}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="row">
+        <a className="link" href={`${config.repo}/blob/main/docs/PROVIDER.md`} target="_blank" rel="noreferrer">
+          Run your own, with or without a Lightning node <ArrowUpRight size={17} aria-hidden />
+        </a>
+      </div>
+    </section>
   );
 }
