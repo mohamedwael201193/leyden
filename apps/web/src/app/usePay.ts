@@ -369,6 +369,17 @@ export function usePay() {
       setPhase('returned');
       void wallet.refresh();
     } catch (e) {
+      // Anyone may send them home, so somebody else can have been faster.
+      const seen = await jar.readLock(hash, wallet.address!).catch(() => null);
+      if (seen?.state === 'returned') {
+        const mine = findMine(hash);
+        if (mine) keep({ ...mine, over: true });
+        followed.delete(hash);
+        setEnded(Date.now());
+        setPhase('returned');
+        void wallet.refresh();
+        return;
+      }
       setProblem(say(e));
       setPhase('waiting');
     }

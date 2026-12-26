@@ -53,7 +53,12 @@ export function InTheJar() {
       setHome({ hash, amount: l.amount });
       void w.refresh();
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'That did not work. Please try again.');
+      // Anyone may send them home, so somebody else can have been faster.
+      if ((await jar.readLock(hash, l.mine.payer).catch(() => null))?.state === 'returned') {
+        keep({ ...l.mine, over: true });
+        setHome({ hash, amount: l.amount });
+        void w.refresh();
+      } else setProblem(e instanceof Error ? e.message : 'That did not work. Please try again.');
     } finally {
       busy.current.delete(hash);
       void seen.refetch();

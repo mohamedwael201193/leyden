@@ -407,7 +407,7 @@ function Silent({ flow }: { flow: Flow }) {
       <div className="price">
         <div>
           <h2>{open ? (byItself ? 'Time is up' : 'Time is up. Take it back.') : 'Nobody answers'}</h2>
-          <p>{open ? 'The contract now lets anyone send these dollars home. They can only go to you.' : byItself ? 'The provider has two minutes to promise. After that, your dollars go home by themselves. You can leave this page.' : 'The provider has two minutes to promise. After that, the dollars can only go back to you.'}</p>
+          <p>{open ? 'The contract now lets anyone send these dollars home. They can only go to you.' : byItself ? 'The provider has two minutes to promise. After that, your dollars go home by themselves. You can even close the browser.' : 'The provider has two minutes to promise. After that, the dollars can only go back to you.'}</p>
         </div>
         {!open && <Ring until={flow.acceptBy + 4} total={120} label="The refund opens in" size={96} />}
       </div>
