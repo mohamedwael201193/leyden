@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowDownToLine, History, Radio, ScanLine, ShieldCheck, Store } from 'lucide-react';
+import { ArrowDownToLine, History, Radio, ScanLine, ShieldCheck, Store, Tally5 } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
@@ -13,6 +13,7 @@ import { Purse } from './parts/Account';
 
 const PLACES = [
   { to: '/app', label: 'Pay', title: 'Pay a code', icon: ScanLine, end: true },
+  { to: '/app/tab', label: 'Tab', title: 'Buy by the cent', icon: Tally5, end: false },
   { to: '/app/receive', label: 'Receive', title: 'Receive dollars', icon: ArrowDownToLine, end: false },
   { to: '/app/payments', label: 'Payments', title: 'Payments', icon: History, end: false },
   { to: '/app/shop', label: 'Shop', title: 'Your till', icon: Store, end: false },

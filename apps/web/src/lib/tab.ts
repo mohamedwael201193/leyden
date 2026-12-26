@@ -1,0 +1,88 @@
+import { authorization, newTabSecret, readChallenge, TabDesk, tabId, TabWallet, type SmartPayer } from '@leyden/pay';
+
+import { nowSeconds } from './clock';
+import { config, provider } from './config';
+import { marketPrice } from './market';
+
+/**
+ * A tab that this browser has opened: dollars once, then many small purchases, and one transaction at the end. The key lives
+ * in this browser. Whoever has it can spend what is on the tab, and nothing else.
+ */
+export type Bought = { line: number; text: string; stroops: string; seconds: number; hash: string; at: number };
+export type MyTab = {
+  secret: string;
+  /** The provider's account on Stellar. */
+  with: string;
+  payer: string;
+  amount: string;
+  until: number;
+  openTx: string;
+  bought: Bought[];
+  spent: string;
+  count: number;
+  closeTx: string | null;
+};
+
+const KEY = 'leyden.tab';
+const DAY = 86_400;
+
+export const savedTab = (): MyTab | null => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? 'null') as MyTab | null;
+  } catch {
+    return null;
+  }
+};
+export const keepTab = (t: MyTab | null) => (t ? localStorage.setItem(KEY, JSON.stringify(t)) : localStorage.removeItem(KEY));
+
+export const desk = new TabDesk({ rpcUrl: config.rpc, networkPassphrase: config.passphrase, contract: config.tab, token: config.usdc });
+
+type Payer = { address: string; smart: SmartPayer | undefined; sign: (xdr: string) => Promise<string> };
+
+/** One approval, one transaction. The provider is the one whose address this site was built with. */
+export async function openTab(w: Payer, stroops: string): Promise<MyTab> {
+  const status = await provider.status();
+  if (status.tab?.contract !== config.tab) throw new Error('This provider keeps no tabs right now.');
+  const secret = newTabSecret();
+  const made = await desk.open(w.address, status.provider, tabId(secret), BigInt(stroops), DAY, w.smart);
+  const openTx = await desk.send(await w.sign(made.xdr));
+  const tab: MyTab = { secret, with: status.provider, payer: w.address, amount: stroops, until: nowSeconds() + DAY, openTx, bought: [], spent: '0', count: 0, closeTx: null };
+  keepTab(tab);
+  return tab;
+}
+
+export const walletOf = (t: Pick<MyTab, 'secret'>) => new TabWallet({ contract: config.tab, networkPassphrase: config.passphrase, url: config.api, secret: t.secret });
+
+/** What an agent needs to buy from this tab. */
+export const passOf = (t: Pick<MyTab, 'secret'>) => ({ tab: config.tab, provider: config.api, secret: t.secret });
+
+/** Nothing here may cost more than this, whatever the shop asks. */
+const MOST = 1_000_000n;
+let price: { usd: number; at: number } | null = null;
+async function market(): Promise<number> {
+  if (!price || nowSeconds() - price.at > 60) price = { usd: await marketPrice(), at: nowSeconds() };
+  return price.usd;
+}
+
+/** The shop that sells Franklin's advice line by line. It answers "402 Payment Required", like any shop for programs. */
+export async function shopSize(): Promise<number> {
+  const r = (await (await fetch(`${config.api}/api/richard`, { signal: AbortSignal.timeout(20_000) })).json()) as { lines: number };
+  return r.lines;
+}
+
+/** Asks for the invoice of a line. It costs nothing, so it can happen before somebody wants it. */
+export async function askLine(line: number) {
+  const r = await fetch(`${config.api}/api/richard/${line}`, { signal: AbortSignal.timeout(20_000) });
+  const asked = r.status === 402 ? readChallenge(r.headers.get('www-authenticate')) : null;
+  if (!asked) throw new Error('The shop did not say what this line costs. Try again in a moment.');
+  return asked;
+}
+
+/** Pays for one line from the tab and shows the shop's own secret to the shop. */
+export async function buyLine(wallet: TabWallet, line: number, asked: Awaited<ReturnType<typeof askLine>>): Promise<Bought> {
+  const paid = await wallet.buy(asked.invoice.text, MOST, await market());
+  const r = await fetch(`${config.api}/api/richard/${line}`, { headers: { authorization: authorization(asked, paid.secret) }, signal: AbortSignal.timeout(20_000) });
+  if (!r.ok) throw new Error('The line is paid, and the shop did not hand it over. Its receipt is in this browser.');
+  const { text } = (await r.json()) as { text: string };
+  return { line, text, stroops: paid.stroops.toString(), seconds: paid.seconds, hash: paid.hash, at: nowSeconds() };
+}

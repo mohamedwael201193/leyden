@@ -250,6 +250,8 @@ export class TabWallet {
   readonly #place: TabPlace;
   readonly #client: Pick<ProviderClient, "tabPrice" | "tabBuy" | "tabLook" | "tabClose">;
   #now: { spent: bigint; count: number; amount: bigint } | null = null;
+  /** Prices for invoices of the same size, for as long as they are good. It saves a question for every purchase. */
+  readonly #prices = new Map<string, TabPrice>();
   #queue: Promise<unknown> = Promise.resolve();
 
   constructor(key: TabKey, client: Pick<ProviderClient, "tabPrice" | "tabBuy" | "tabLook" | "tabClose"> = new ProviderClient(key.url)) {
@@ -306,7 +308,7 @@ export class TabWallet {
     if (!this.#now) await this.look();
     const now = this.#now;
     if (!now) throw new ProviderError("not_found", "This tab is not open.");
-    const price = await this.#client.tabPrice({ tab: this.id, invoice: bill.text });
+    const price = await this.#price(bill);
     const wrong = checkTabPrice(bill, price, marketPrice);
     if (wrong !== null) throw new ProviderError("price_disagrees", `${wrong} Nothing was paid.`);
     const cost = BigInt(price.stroops);
@@ -319,6 +321,7 @@ export class TabWallet {
       // A refusal is certain, because the provider says it before it pays. A lost answer is not.
       if (e instanceof ProviderError && e.status > 0) {
         this.#now = now;
+        this.#prices.clear();
         throw e;
       }
       return null;
@@ -335,6 +338,15 @@ export class TabWallet {
     }
     this.#now = { spent: now.spent + cost, count: now.count + 1, amount: now.amount };
     return { hash: bill.hash, sats: price.sats, stroops: cost, secret: got.secret, seconds: (Date.now() - started) / 1000 };
+  }
+
+  async #price(bill: Invoice): Promise<TabPrice> {
+    const size = String(bill.msat);
+    const known = this.#prices.get(size);
+    if (known && known.expiresAt - 5 > Date.now() / 1000) return { ...known, hash: bill.hash };
+    const price = await this.#client.tabPrice({ tab: this.id, invoice: bill.text });
+    this.#prices.set(size, price);
+    return price;
   }
 
   /** Only what this key has signed counts, and a purchase counts only with the shop's secret. */

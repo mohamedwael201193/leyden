@@ -9,6 +9,7 @@ import { ProviderPage } from './pages/Provider';
 import { RealPage } from './pages/Real';
 import { ReceivePage } from './pages/Receive';
 import { ShopPage } from './pages/Shop';
+import { TabPage } from './pages/Tab';
 import { Shell } from './Shell';
 import { WalletProvider } from './wallet';
 
@@ -18,6 +19,7 @@ export default function AppRoutes() {
       <Routes>
         <Route path="/app" element={<Shell />}>
           <Route index element={<PayPage />} />
+          <Route path="tab" element={<TabPage />} />
           <Route path="receive" element={<ReceivePage />} />
           <Route path="payments" element={<PaymentsPage />} />
           <Route path="payments/:hash" element={<ReceiptPage />} />

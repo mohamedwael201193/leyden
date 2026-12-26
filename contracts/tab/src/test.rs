@@ -344,6 +344,17 @@ fn an_account_that_takes_no_dollars_cannot_stop_the_provider() {
     assert_eq!(w.tab.try_refund(&id), Err(Ok(Error::TooEarly)));
     w.tab.claim(&id, &w.secret(SHOP));
     assert_eq!(w.dollars(), (8 * DOLLAR + half, DOLLAR + half, 0));
+    let tab = w.tab.get(&id).unwrap();
+    assert_eq!((tab.amount, tab.held), (0, 0));
+
+    // Nothing waits for a secret here, so there is nothing to give back. The rest belongs to the payer already.
+    let second = w.open(&self::pen(16));
+    line.set_authorized(&w.payer, &false);
+    w.tab.close(&second, &None, &None);
+    line.set_authorized(&w.payer, &true);
+    assert_eq!(w.tab.try_give_back(&second), Err(Ok(Error::Closed)));
+    w.tab.refund(&second);
+    assert_eq!(w.tab.get(&second).unwrap().amount, 0);
 }
 
 #[test]
@@ -359,6 +370,11 @@ fn only_sensible_tabs_are_opened() {
         assert_eq!(open(DOLLAR, until), Err(Ok(Error::BadTime)), "{until}");
     }
     assert_eq!(open(DOLLAR, T0 + SHORTEST), Ok(Ok(())));
+    let longest = w
+        .tab
+        .try_open(&w.payer, &w.provider, &nobody, &DOLLAR, &(T0 + LONGEST));
+    assert_eq!(longest, Ok(Ok(())));
+    let nobody = w.secret(98);
     assert_eq!(w.tab.get(&nobody), None);
     let missing = Err(Ok(Error::NotFound));
     assert_eq!(w.tab.try_close(&nobody, &None, &None), missing);
