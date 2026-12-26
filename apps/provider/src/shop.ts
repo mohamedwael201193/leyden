@@ -38,12 +38,16 @@ export class Shop {
     const sats = "sats" in request ? BigInt(request.sats) : toSats(BigInt(request.stroops), usdPerBtc);
     if (sats < least || sats < 1n) throw new Refusal("too_small", "The amount is too small for a payment.");
     if (sats > most) throw new Refusal("too_large", "The amount is too large for a payment.");
-    const note = "item" in request && request.item ? MENU[request.item] : this.#config.shop.note;
+    return this.bill(Number(sats), "item" in request && request.item ? MENU[request.item] : this.#config.shop.note);
+  }
+
+  /** An invoice of any size, for something with a price of its own. */
+  async bill(sats: number, note: string): Promise<ShopInvoice> {
     let made: ShopInvoice;
     try {
-      made = this.#node ? await this.#fromNode(this.#node, Number(sats), note) : await this.#fromMint(Number(sats), note);
+      made = this.#node ? await this.#fromNode(this.#node, sats, note) : await this.#fromMint(sats, note);
       const read = decodeInvoice(made.invoice);
-      if (read.msat !== sats * 1000n || read.network !== this.#config.lightning.invoiceNetwork) {
+      if (read.msat !== BigInt(sats) * 1000n || read.network !== this.#config.lightning.invoiceNetwork) {
         throw new Error("the shop's wallet answered with a different invoice");
       }
     } catch (e) {

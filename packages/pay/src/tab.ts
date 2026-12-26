@@ -232,7 +232,7 @@ export function checkTabPrice(bill: Pick<Invoice, "hash" | "msat">, price: TabPr
   if (price.hash !== bill.hash) return "The price is for a different invoice.";
   if (!Number.isFinite(market) || market <= 0) return "There is no market price to compare with.";
   const fair = (msat: bigint): number => (Number(msat) / 1e11) * market * 1e7;
-  const most = Math.max(fair(bill.msat) * (1 + MAX_PERCENT / 100), fair(bill.msat + FEW_SATS * 1000n));
+  const most = Math.ceil(Math.max(fair(bill.msat) * (1 + MAX_PERCENT / 100), fair(bill.msat + FEW_SATS * 1000n)));
   return Number(price.stroops) <= most ? null : "The price is too far above the market.";
 }
 
@@ -285,6 +285,11 @@ export class TabWallet {
   /** Pays one Lightning invoice from the tab. `most` is the payer's own limit for it, in stroops. */
   buy(text: string, most: bigint, marketPrice: string | number): Promise<Bought> {
     return this.#alone(() => this.#buy(decodeInvoice(text), most, marketPrice));
+  }
+
+  /** What is still on the tab. */
+  get left(): bigint | null {
+    return this.#now && this.#now.amount - this.#now.spent;
   }
 
   /** Says that nothing more will be bought. The provider then closes the tab, and the rest goes back. */

@@ -14,6 +14,7 @@ import { PriceDesk } from "./price.ts";
 import { Customer } from "./customer.ts";
 import { House } from "./house.ts";
 import { makeQuote } from "./quotes.ts";
+import { Richard } from "./richard.ts";
 import { Scanner } from "./scanner.ts";
 import { Shop } from "./shop.ts";
 import { Tabs } from "./tabs.ts";
@@ -88,7 +89,8 @@ async function main(): Promise<void> {
         log,
       })
     : null;
-  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, house, tabs, clock, log });
+  const richard = stellar.network === "testnet" ? await Richard.open(shop, database, new URL(config.publicUrl).host, stellar.key.secret(), clock) : null;
+  const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, house, tabs, richard, clock, log });
 
   const over = new AbortController();
   // Wallets find us on the ledger. Without a bond there are no quotes, but open payments still have to be finished. When

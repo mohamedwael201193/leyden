@@ -28,6 +28,8 @@ import { readStatus } from "./health.ts";
 import type { HealthDesk } from "./health.ts";
 import type { House } from "./house.ts";
 import type { PriceDesk } from "./price.ts";
+import { LINES, SATS } from "./richard.ts";
+import type { Richard } from "./richard.ts";
 import { makeQuote } from "./quotes.ts";
 import type { Customer } from "./customer.ts";
 import type { QuoteParts } from "./quotes.ts";
@@ -51,6 +53,8 @@ export interface HttpParts extends QuoteParts {
   house: Pick<House, "payer" | "maxSats" | "left" | "pay"> | null;
   /** Many small purchases with two transactions, where it is switched on. */
   tabs: Tabs | null;
+  /** The demo shop that sells single lines, only on the test network. */
+  richard: Richard | null;
   clock: Clock;
   log: Log;
 }
@@ -123,6 +127,7 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
       allow(null, origin !== undefined && (LOCAL.test(origin) || config.origins.includes(origin)));
     },
     methods: ["GET", "POST"],
+    exposedHeaders: ["WWW-Authenticate", "Payment-Receipt"],
     maxAge: 600,
   });
   await app.register(rateLimit, { global: true, max: 300, timeWindow: 60_000 });
@@ -278,6 +283,19 @@ export async function buildHttp(parts: HttpParts): Promise<FastifyInstance> {
   app.post("/api/tab/close", perMinute(10), (request) => {
     const { tab, voucher } = parse(TabCloseRequestSchema, request.body);
     return tabs().close(tab, voucher);
+  });
+
+  app.get("/api/richard", () => ({ lines: parts.richard ? LINES.length : 0, sats: SATS }));
+  app.get("/api/richard/:line", perMinute(120), async (request, reply) => {
+    if (!parts.richard) throw new Refusal("not_found", "This shop is only open on the test network.");
+    const { line } = parse(z.object({ line: z.coerce.number().int() }), request.params);
+    const answer = await parts.richard.line(line, request.headers.authorization);
+    void reply.header("cache-control", "no-store");
+    if (answer.paid) {
+      if (answer.receipt !== null) void reply.header("payment-receipt", answer.receipt);
+      return answer.body;
+    }
+    return reply.status(402).header("www-authenticate", answer.ask).send({ type: "https://paymentauth.org/problems/payment-required", title: "Payment Required", status: 402, detail: `This line costs ${String(SATS)} satoshis over Lightning.` });
   });
 
   async function findReceipt(hash: string) {

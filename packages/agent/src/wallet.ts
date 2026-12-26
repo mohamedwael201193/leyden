@@ -1,6 +1,6 @@
-// A wallet for a program. It spends an allowance: the contract on Stellar keeps the limit, so nothing in here has to be
-// trusted with more than what is left of it today.
-import { allowancePayer, authorization, checkQuote, checkReceipt, CodeError, decodeInvoice, dollarsToMsat, invoiceFrom, Jar, LedgerError, openAddress, ProviderClient, ProviderError, readChallenge, readCode, safeUrl } from "@leyden/pay";
+// A wallet for a program. It spends an allowance or a tab. In both cases a contract on Stellar keeps the limit, so nothing in
+// here has to be trusted with more than what is left.
+import { allowancePayer, authorization, checkQuote, checkReceipt, CodeError, decodeInvoice, dollarsToMsat, invoiceFrom, Jar, LedgerError, openAddress, ProviderClient, ProviderError, readChallenge, readCode, safeUrl, TabWallet } from "@leyden/pay";
 import type { AllowanceKey, AllowanceState, Invoice } from "@leyden/pay";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { z } from "zod";
@@ -14,6 +14,23 @@ export const KeySchema = z.object({
   secret: z.string().regex(/^S[A-Z2-7]{55}$/),
 });
 
+/** The key of a tab. It needs no account on Stellar and no coins for fees: whoever opened the tab has paid for all of it. */
+export const TabPassSchema = z.object({
+  tab: z.string().regex(/^C[A-Z2-7]{55}$/),
+  provider: z.url().startsWith("https://"),
+  secret: z.string().regex(/^S[A-Z2-7]{55}$/),
+});
+export type TabPass = z.infer<typeof TabPassSchema>;
+
+/** What is left of a tab. */
+export interface TabLeft {
+  left: bigint;
+  limit: bigint;
+  purchases: number;
+  /** When the tab ends, in seconds. */
+  until: number;
+}
+
 export interface Place {
   rpcUrl: string;
   networkPassphrase: string;
@@ -25,7 +42,7 @@ export interface Place {
 export const TESTNET: Place = {
   rpcUrl: "https://soroban-testnet.stellar.org",
   networkPassphrase: Networks.TESTNET,
-  jar: "CAWO4MCPBKCAT5A36EIZLIGHKCR3DGFIHS5ZVH5LFBFQXJPXA7DKUKKP",
+  jar: "CC72MEWFYJXWQIO6KEWVJXTQTYXHLL3BK4HCUQBLD5SQHOY2JHBHLSOV",
   token: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   provider: "https://leyden-provider.onrender.com",
 };
@@ -36,7 +53,8 @@ export interface Paid {
   dollars: string;
   /** The shop's own proof that it was paid. */
   secret: string;
-  transaction: string;
+  /** Null from a tab, which settles all of its purchases in one transaction at the end. */
+  transaction: string | null;
   seconds: number;
 }
 
@@ -44,6 +62,7 @@ export interface Paid {
 export interface Parts {
   jar: Pick<Jar, "allowance" | "readBill" | "buildLock" | "sendLock" | "readLock" | "receipt" | "refund" | "sendRefund" | "now" | "server">;
   provider: Pick<ProviderClient, "quote" | "pay" | "payment">;
+  tab: Pick<TabWallet, "buy" | "look" | "left"> | null;
   price: () => Promise<number>;
   web: typeof web;
   pause: (ms: number) => Promise<void>;
@@ -75,7 +94,8 @@ export interface Bought {
 }
 const MOST_LETTERS = 50_000;
 
-const inDollars = (stroops: bigint): string => (Number(stroops) / 1e7).toFixed(2);
+/** Small amounts with four places after the point, because a purchase from a tab can cost a tenth of a cent. */
+const inDollars = (stroops: bigint): string => (Number(stroops) / 1e7).toFixed(stroops < 1_000_000n ? 4 : 2);
 const inStroops = (dollars: number): bigint => BigInt(Math.round(dollars * 1e7));
 
 /** The market price, asked by this program itself and not by the provider. */
@@ -94,18 +114,20 @@ export async function marketPrice(): Promise<number> {
 }
 
 export class AgentWallet {
-  readonly #key: AllowanceKey;
+  readonly #allowance: AllowanceKey | null;
   readonly #place: Place;
   readonly #p: Parts;
   /** One payment at a time, so that two of them never compete for the same allowance or the same sequence number. */
   #queue: Promise<unknown> = Promise.resolve();
 
-  constructor(key: AllowanceKey, place: Place = TESTNET, parts: Partial<Parts> = {}) {
-    this.#key = key;
+  constructor(key: AllowanceKey | TabPass, place: Place = TESTNET, parts: Partial<Parts> = {}) {
+    const tab = "tab" in key ? key : null;
+    this.#allowance = "tab" in key ? null : key;
     this.#place = place;
     this.#p = {
       jar: new Jar({ rpcUrl: place.rpcUrl, networkPassphrase: place.networkPassphrase, contract: place.jar, token: place.token }),
       provider: new ProviderClient(place.provider),
+      tab: tab && new TabWallet({ contract: tab.tab, networkPassphrase: place.networkPassphrase, url: tab.provider, secret: tab.secret }),
       price: marketPrice,
       web,
       pause: (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -113,7 +135,21 @@ export class AgentWallet {
     };
   }
 
-  async left(): Promise<AllowanceState> {
+  get #key(): AllowanceKey {
+    if (!this.#allowance) throw new Error("This wallet spends a tab.");
+    return this.#allowance;
+  }
+
+  async left(): Promise<AllowanceState | TabLeft> {
+    const { tab } = this.#p;
+    if (tab) {
+      const view = await tab.look().catch((e: unknown) => {
+        throw plainly(e);
+      });
+      if (view.state !== "open") throw new Error("This tab is closed. Ask the person who opened it for a new one.");
+      const purchases = view.best ? view.best.voucher.count + 1 : 0;
+      return { left: tab.left ?? 0n, limit: BigInt(view.amount), purchases, until: view.until };
+    }
     const state = await this.#p.jar.allowance(this.#key);
     if (!state) throw new Error("This key has no allowance any more. Ask the owner of the account for a new one.");
     return state;
@@ -140,9 +176,9 @@ export class AgentWallet {
   }
 
   /**
-   * Gets something from a web service that takes only Lightning (L402). If it asks for money, the invoice is paid from the
-   * allowance, and the request goes out once more with the proof. The proof is kept, so asking again costs nothing for as
-   * long as the service accepts it, also when it failed to answer right after the payment.
+   * Gets something from a web service that wants to be paid over Lightning (L402 or MPP). If it asks for money, the invoice is
+   * paid, and the request goes out once more with the proof. The proof is kept, so asking again costs nothing for as long as
+   * the service accepts it, also when it failed to answer right after the payment. A proof of MPP is good for one answer.
    */
   async buy(address: string, mostDollars: number, request: { method?: "GET" | "POST"; body?: string } = {}): Promise<Bought> {
     const url = safeUrl(address);
@@ -159,7 +195,9 @@ export class AgentWallet {
     const paid = await this.#alone(() => this.#pay(challenge.invoice, mostDollars));
     const proof = authorization(challenge, paid.secret);
     this.#proofs.set(place, proof);
-    return read(await ask(proof), paid);
+    const second = await ask(proof);
+    if (challenge.once && second.ok) this.#proofs.delete(place);
+    return read(second, paid);
   }
   /** What opens the door of each service that was paid. Only in memory, and only sent to that very address. */
   readonly #proofs = new Map<string, string>();
@@ -170,8 +208,19 @@ export class AgentWallet {
     return next;
   }
 
+  /** From a tab: no transaction, and about a second. */
+  async #fromTab(tab: Pick<TabWallet, "buy">, invoice: Invoice, mostDollars: number): Promise<Paid> {
+    const price = await this.#p.price();
+    const b = await tab.buy(invoice.text, inStroops(mostDollars), price).catch((e: unknown) => {
+      // The words of the library are ours, those of the provider are not.
+      throw e instanceof ProviderError && e.status > 0 ? plainly(e) : e;
+    });
+    return { invoice: invoice.text, sats: b.sats, dollars: inDollars(b.stroops), secret: b.secret, transaction: null, seconds: Math.round(b.seconds * 10) / 10 };
+  }
+
   async #pay(invoice: Invoice, mostDollars: number): Promise<Paid> {
-    const { jar, provider } = this.#p;
+    const { jar, provider, tab } = this.#p;
+    if (tab) return this.#fromTab(tab, invoice, mostDollars);
     const [quote, price] = await Promise.all([
       provider.quote(invoice.text).catch((e: unknown) => {
         throw plainly(e);
