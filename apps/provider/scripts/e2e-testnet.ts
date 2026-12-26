@@ -1,11 +1,20 @@
 // One whole payment on the test networks, exactly as a wallet would do it, with a new account made on the spot.
 //   pnpm demo                pays the demo shop
 //   pnpm demo --refund       the provider stays silent, the payer takes the dollars back after two minutes
+//   pnpm demo --gone         the provider stays silent and the payer never comes back. The dollars go home anyway
 //   pnpm demo --closed       the "browser" closes after signing, the provider finds the lock by itself
 // Uses the live provider. PROVIDER_URL and JAR_CONTRACT point it to your own.
 import { checkQuote, checkReceipt, decodeInvoice, Jar, ProviderClient } from "@leyden/pay";
 import { Networks } from "@stellar/stellar-sdk";
 import { JAR, link, newPayer, PROVIDER_URL, RPC_URL, spotPrice, USDC } from "./testnet.ts";
+
+/** The transaction that last put dollars into an account, and who has sent it. */
+async function lastCredit(account: string): Promise<[string, string]> {
+  const read = async (url: string): Promise<Record<string, unknown>> => (await (await fetch(url)).json()) as Record<string, unknown>;
+  const page = (await read(`https://horizon-testnet.stellar.org/accounts/${account}/effects?order=desc&limit=1`)) as unknown as { _embedded: { records: { _links: { operation: { href: string } } }[] } };
+  const operation = await read(page._embedded.records[0]?._links.operation.href ?? "");
+  return [String(operation.transaction_hash), String(operation.source_account)];
+}
 
 const provider = new ProviderClient(PROVIDER_URL);
 const jar = new Jar({
@@ -14,7 +23,8 @@ const jar = new Jar({
   contract: JAR,
   token: USDC.contractId(Networks.TESTNET),
 });
-const refund = process.argv.includes("--refund");
+const gone = process.argv.includes("--gone");
+const refund = gone || process.argv.includes("--refund");
 const closed = process.argv.includes("--closed");
 const dollars = process.env.DOLLARS ?? "0.50";
 
@@ -40,6 +50,18 @@ lock.transaction.sign(payer.key);
 console.log(`locked: ${link(await jar.sendLock(lock.transaction.toXdr()))}`);
 
 if (refund) {
+  const me = payer.key.publicKey();
+  if (gone) {
+    console.log("the payer goes away and signs nothing more");
+    while ((await jar.readLock(quote.hash, me))?.state === "waiting") {
+      if (Date.now() - started > 400_000) throw new Error("nobody has sent the dollars home");
+      await new Promise((done) => setTimeout(done, 5000));
+    }
+    const [came, sender] = await lastCredit(me);
+    console.log(`home after ${((Date.now() - started) / 1000).toFixed(0)} seconds: ${link(came)}`);
+    console.log(`sent by ${sender === status.provider ? "the provider" : sender}, the jar says: ${(await jar.readLock(quote.hash, me))?.state ?? "nothing"}`);
+    process.exit(0);
+  }
   const wait = lock.acceptBy - (await jar.now()) + 6;
   console.log(`the provider stays silent, waiting ${wait} seconds`);
   await new Promise((done) => setTimeout(done, wait * 1000));

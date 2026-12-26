@@ -15,7 +15,8 @@ pnpm install
 pnpm verify          # 20 s: every on-chain claim in docs/evidence.json, against public networks only
 pnpm demo            # 30 s: a new account pays a real test invoice through the live provider
 pnpm demo:receive    # 30 s: a new account receives a Lightning payment as dollars
-pnpm demo --refund   # 2.5 min: the provider stays silent and the dollars come home
+pnpm demo --refund   # 2.5 min: the provider stays silent and the payer takes the dollars back
+pnpm demo --gone     # 3 min: the payer never comes back, and the dollars go home anyway
 pnpm demo:allowance  # 1 min: a key with $1.50 a day pays a bill, and is refused everything else
 pnpm demo:tab        # 1 min: one tab, 25 Lightning payments, two transactions
 pnpm demo:agent      # 30 s: the server for AI agents (MCP) buys from the web with nothing but the key of a tab
