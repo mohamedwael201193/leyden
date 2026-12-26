@@ -31,8 +31,9 @@ export function SelfCheck() {
       const ask = (url: string) => {
         const { host, pathname } = new URL(url);
         const init = { signal: AbortSignal.timeout(20_000) };
-        // The payer's wallet service does not answer browsers of other sites, so this one forwards the question (vercel.json).
-        if (host === 'cashu.mutinynet.com') return fetch(`/payer-wallet/${pathname.split('/').pop() ?? ''}`, init);
+        // This wallet service does not answer browsers of other sites, so this one forwards the question (vercel.json). A shop's
+        // invoice and a payer's payment have a door each.
+        if (host === 'cashu.mutinynet.com') return fetch(`/${pathname.includes('/mint/') ? 'shop' : 'payer'}-wallet/${pathname.split('/').pop() ?? ''}`, init);
         return host === 'lnurl.mutinynet.com' ? reach(url, init) : fetch(url, init);
       };
       for await (const part of checkEvidence(evidence, ask)) setParts((p) => [...p, part]);
@@ -57,7 +58,7 @@ export function SelfCheck() {
             <b className="num">
               {state === 'done' ? good : `${good} of ${asked}`}
             </b>{' '}
-            {state !== 'done' ? 'so far' : `of ${lines.length} checks hold${good < asked ? `, ${asked - good} do not` : ''}${asked < lines.length ? `, and ${lines.length - asked} could not be made from here` : ''}.`}
+            {state !== 'done' ? 'so far' : `of ${lines.length} checks hold${good < asked ? `, ${asked - good} ${asked - good === 1 ? 'does' : 'do'} not` : ''}${asked < lines.length ? `, and ${lines.length - asked} could not be made from here` : ''}.`}
           </p>
         )}
         <button type="button" className="btn" disabled={state === 'busy'} onClick={() => void run()}>

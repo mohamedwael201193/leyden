@@ -83,9 +83,9 @@ test.describe('on a phone', () => {
     await getWallet(page);
     for (const key of ['1', '.', '2', '5']) await page.getByRole('button', { name: key, exact: true }).click();
     await page.getByRole('button', { name: 'Charge $1.25' }).click();
-    await expect(page.getByText('Scan with any Lightning wallet')).toBeVisible();
+    await expect(page.getByText('Scan with a Lightning wallet on Mutinynet')).toBeVisible();
     await page.reload();
-    await expect(page.getByText('Scan with any Lightning wallet')).toBeVisible();
+    await expect(page.getByText('Scan with a Lightning wallet on Mutinynet')).toBeVisible();
     await page.getByRole('button', { name: 'Let our demo customer pay it' }).click();
     await expect(page.getByRole('heading', { name: 'Paid', exact: true })).toBeVisible();
     await expect(page.getByText(/^1 payment, already in your wallet/)).toBeVisible();
@@ -106,7 +106,7 @@ test("the visitor's own browser checks every claim", async ({ page }) => {
   await page.goto('/app/proof');
   await page.getByRole('button', { name: 'Check it all now' }).click();
   await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible({ timeout: 90_000 });
-  await expect(page.locator('.self__sum')).toHaveText(/^(\d+) of \1 claims hold( \d+ more could not be checked from here\.)?$/);
+  await expect(page.locator('.self__sum')).toHaveText(/^\d+ of \d+ checks hold(, and \d+ could not be made from here)?\.$/);
   expect(await page.locator('.self li.is-ok').count()).toBeGreaterThan(40);
 });
 
