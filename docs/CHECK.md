@@ -97,7 +97,7 @@ A check that cannot be made, because a service does not answer, is counted and n
 | Dollars cannot be created, lost or paid twice | `cargo test` in `contracts/jar` | [36,000 random calls](../contracts/jar/src/test/random.rs), checked after every one |
 | One lying oracle changes nothing | `cargo test` in `contracts/price` | [the test](../contracts/price/src/test.rs) |
 | A voucher is worth nothing without the shop's secret | `cargo test` in `contracts/tab` | [the test](../contracts/tab/src/test.rs), and [both sides together](../apps/provider/test/tabs.test.ts) |
-| The tests notice when a rule is missing | `python contracts/mutants.py jar` | 239 of 252. The other 13 change nothing or cannot be reached. |
+| The tests notice when a rule is missing | `python contracts/mutants.py jar` | 244 of 257. The other 13 change nothing or cannot be reached. |
 | A payer who takes no dollars back cannot hurt a provider | [the test](../contracts/jar/src/test.rs), and once for real on an earlier copy of the jar | [released](https://stellar.expert/explorer/testnet/tx/de7db08e88452ad612e5e122c92b17c843037d88fbfab233eee0a067eae43cd3), then [sent home](https://stellar.expert/explorer/testnet/tx/c4372e234454948f71a1a9b14273fa5e0f39ab8b2b1d6db756bd9116032ee6a0) |
 | An ecash purse survives lost answers, a slow mint, sudden stops and two copies at once | `pnpm test` | [`light.test.ts`](../apps/provider/test/light.test.ts), with a mint that signs for real |
 | A held payment survives a sudden stop of the node | the `lightning` job in [checks](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml) | [`regtest.mjs`](../lightning/test/regtest.mjs), with two real nodes |

@@ -54,7 +54,11 @@ The contract reads the bill before anything moves, and your browser says whether
 </tr>
 </table>
 
-Put any amount from $0.50 to $25 on a tab. The demo shop sells Benjamin Franklin's advice about money, one line for a cent, and every line is a Lightning payment of its own. While a tab is open, ordinary codes are paid from it, too, and so is whatever another Lightning app wants to pay: press **Pay from another Lightning app** and give it the link. When you close it, one transaction pays the provider and sends the rest back to you.
+Put any amount from $0.50 to $25 on a tab. The demo shop sells Benjamin Franklin's advice about money, one line for a cent, and every line is a Lightning payment of its own. While a tab is open, ordinary codes are paid from it, too, and so is whatever another Lightning app wants to pay: press **Pay from another Lightning app** and give it the link. When you close the tab, one transaction pays the provider and sends the rest back to you.
+
+<img src="readme/connect-1440.jpg" alt="A tab with a link for another Lightning app, as a code to scan, and what that app has bought" width="100%">
+
+Here the library of Alby has bought three things. It has never heard of Stellar. The link in this picture was taken back before anybody saw it.
 
 ## 5 · Run a till that ends in dollars
 
@@ -78,6 +82,10 @@ Put any amount from $0.50 to $25 on a tab. The demo shop sells Benjamin Franklin
 One touch gives a key with a daily limit. Hand it over as a QR code, or paste the settings into an AI agent. The key pays Lightning bills and nothing else. If you like, it pays only one Lightning node: paste a bill of the shop, and the contract reads the node out of it. [Give one](https://leyden-pay.vercel.app/app/allowance), and take it away again.
 
 ## 7 · Two keys, one touch
+
+<img src="readme/vault-1440.jpg" alt="A box with two locks. Somebody has a copy of the first key: that lock turns, and the door stays shut" width="100%">
+
+On the first page you can break the first key yourself. In the app you add the second one.
 
 <img src="readme/keys-1440.jpg" alt="A safe-deposit box with two keys, and a list of what the second key protects and what it does not" width="100%">
 

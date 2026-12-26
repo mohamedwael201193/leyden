@@ -43,7 +43,7 @@ export function Slate({ left, of, count, last }: { left: bigint; of: bigint; cou
         </div>
         <div>
           <dt>Last one took</dt>
-          <dd className="num">{last === null ? (count > 0 ? 'in another app' : 'nothing yet') : `${last.toFixed(1)} s`}</dd>
+          <dd className="num">{last === null ? (count > 0 ? 'elsewhere' : 'nothing yet') : `${last.toFixed(1)} s`}</dd>
         </div>
         <div>
           <dt>Transactions</dt>
