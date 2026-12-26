@@ -155,7 +155,7 @@ With `LIGHTNING_WALLET=ecash` a provider pays from a purse at a Cashu mint. The 
 
 ## Limits the provider keeps
 
-- One payment is between $0.50 and $25.
+- One payment is between $0.01 and $25. Each provider sets its own limits, and `/api/status` shows them.
 - A payer can have one open payment at a time.
 - The invoice must stay valid for at least 200 seconds after the quote: one minute for the quote, two for the promise, and a little more.
 - The provider never pays from its own database alone. It pays only after it has read the lock from the chain.
@@ -208,7 +208,7 @@ All amounts of dollars are strings in stroops of USDC (7 decimals). All times ar
 }
 ```
 
-Errors are `{ "error": "code", "message": "one plain sentence" }`. Status 400: `bad_invoice`, `wrong_network`, `no_amount`, `too_small`, `too_large`, `expires_soon`, `already_used`, `busy_payer`, `bad_request`, `unknown_quote`, `wrong_payer`. Status 404: `not_found`. Status 429: `too_many_requests`. Status 503: `not_ready`, `price_disagrees`, `server_error`.
+Errors are `{ "error": "code", "message": "one plain sentence" }`. Status 400: `bad_invoice`, `wrong_network`, `no_amount`, `too_small`, `too_large`, `expires_soon`, `already_used`, `already_paid`, `busy_payer`, `bad_request`, `unknown_quote`, `wrong_payer`. Status 404: `not_found`. Status 429: `too_many_requests`. Status 503: `not_ready`, `price_disagrees`, `server_error`.
 
 `POST /api/pay` with `{ "quote": "q_...", "payer": "G..." }`. The app calls it after its lock is on the ledger. The provider then reads the lock of that payer. The answer is the payment object below. Calling it again is safe.
 

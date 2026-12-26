@@ -9,7 +9,22 @@ You do not need this to try Leyden: `pnpm dev` and every demo command use the li
 | It can | Pay shops | Pay shops and receive for others |
 | Who keeps your bitcoin | The mint. Never give it more than you can lose | You |
 
-Both need a machine that stays on, and a bond in the contract: one dollar for the place on the list, and a tenth of what you want to have open at once. It is yours. You can take the free part out at any time, and everything when you leave the list.
+## Is it worth it?
+
+A provider lends bitcoin for some seconds and gets dollars for it, 1% more than the bitcoin is worth. For a coffee of $5 that is five cents.
+
+| | Measured on testnet |
+|---|---|
+| Your bitcoin is away | About ten seconds, then you hold the dollars |
+| Network fees for your promise and your claim | 0.030 XLM together, a third of a cent |
+| So a payment through the jar pays off | From about $0.35. Smaller things belong on a tab, where a hundred purchases need one claim. There the fee is at least 2 sats each |
+| What waits in the contract | One dollar, and a tenth of what you want to have open at once |
+
+Every payment out leaves you with dollars in place of bitcoin, and every payment in does the opposite. Whoever serves both kinds of customers trades less on an exchange. What it costs you to buy bitcoin back, and the [two risks](ARCHITECTURE.md#what-the-provider-risks), are yours to weigh. We have no numbers from a main network.
+
+## What you need
+
+Both ways need a machine that stays on, and a bond in the contract: one dollar for the place on the list, and a tenth of what you want to have open at once. It is yours. You can take the free part out at any time, and everything when you leave the list.
 
 ## The short way: ecash
 
@@ -19,7 +34,7 @@ cd apps/provider
 node src/door.ts keys | head -1 > .env      # a new Stellar key. Keep this file out of git
 cat >> .env <<'END'
 JAR_CONTRACT=CC72MEWFYJXWQIO6KEWVJXTQTYXHLL3BK4HCUQBLD5SQHOY2JHBHLSOV
-TAB_CONTRACT=CCEZOD7P7N5K6ZWB3QGPSU3ZT7Y2CSRKFX2CYXPSZ4G7DLZJCVDA2VPJ
+TAB_CONTRACT=CCC3LOBZF234XBURTT6AILI4N7EQNCLWRRJCQIRQLU6PHSCXMEPN6ZPK
 LIGHTNING=mutinynet
 LIGHTNING_WALLET=ecash
 ECASH_MINT_URL=https://cashu.mutinynet.com
@@ -49,7 +64,7 @@ docker build -t leyden .
 docker run --rm leyden node dist/door.js keys > provider.env
 cat >> provider.env <<'END'
 JAR_CONTRACT=CC72MEWFYJXWQIO6KEWVJXTQTYXHLL3BK4HCUQBLD5SQHOY2JHBHLSOV
-TAB_CONTRACT=CCEZOD7P7N5K6ZWB3QGPSU3ZT7Y2CSRKFX2CYXPSZ4G7DLZJCVDA2VPJ
+TAB_CONTRACT=CCC3LOBZF234XBURTT6AILI4N7EQNCLWRRJCQIRQLU6PHSCXMEPN6ZPK
 LIGHTNING=mutinynet
 LN_ESPLORA=https://mutinynet.com/api
 LN_DIR=data/lightning
