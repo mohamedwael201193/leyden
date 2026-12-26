@@ -13,7 +13,7 @@ It installs from the lockfile, runs every test, checks the public evidence, make
 ```text
 pass  install, from the lockfile
 pass  types
-pass  tests of the library, the providers, the agent, the site   294 tests
+pass  tests of the library, the providers, the agent, the site   296 tests
 pass  tests of the jar, with 36,000 random calls                 36 tests
 pass  tests of the allowance                                     10 tests
 pass  tests of the tab                                           13 tests
@@ -54,7 +54,7 @@ pnpm demo --refund                  # 2.5 minutes: the provider stays silent, th
 pnpm demo --gone                    # 3 minutes: the provider stays silent and the payer never comes back. The dollars go home anyway
 pnpm demo:allowance                 # a key with $1.50 a day pays a bill, and is refused everything else
 pnpm demo:agent                     # the real server for AI agents buys from the web with the key of a tab
-pnpm demo:attacks                   # eight thefts, sent for real. The ledger keeps the failed transactions
+pnpm demo:attacks                   # eight thefts, sent to the ledger, which keeps the failed transactions
 pnpm survey                         # real invoices of paid web services, read by the contract. Nothing is paid
 
 pnpm typecheck && pnpm lint && pnpm test

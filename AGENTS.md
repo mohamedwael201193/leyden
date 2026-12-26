@@ -1,6 +1,6 @@
 # For agents and people in a hurry
 
-Leyden pays any Lightning invoice or address with USDC on Stellar, and turns Lightning payments into USDC on Stellar. The money waits in a contract, `contracts/jar`, that reads the shop's signed bill itself and that only the payment's secret opens. Four small contracts stand around it: `contracts/tab` (many small purchases, two transactions), `contracts/allowance` (a key that can only pay bills, up to a limit), `contracts/price` (a price that three oracles agree on) and `contracts/quantum` (a second, quantum-safe key for an account).
+Leyden pays a Lightning invoice with an amount, or a Lightning address, with USDC on Stellar, and turns Lightning payments into USDC on Stellar. The money waits in a contract, `contracts/jar`, that reads the shop's signed bill itself and that only the payment's secret opens. Four small contracts stand around it: `contracts/tab` (many small purchases, two transactions), `contracts/allowance` (a key that can only pay bills, up to a limit), `contracts/price` (a price that three oracles agree on) and `contracts/quantum` (a second, quantum-safe key for an account).
 
 ## Check it without trusting us
 
@@ -20,7 +20,7 @@ pnpm demo --gone     # 3 min: the payer never comes back, and the dollars go hom
 pnpm demo:allowance  # 1 min: a key with $1.50 a day pays a bill, and is refused everything else
 pnpm demo:tab        # 1 min: one tab, 25 Lightning payments, two transactions
 pnpm demo:agent      # 30 s: the server for AI agents (MCP) buys from the web with nothing but the key of a tab
-pnpm demo:attacks    # 1.5 min: eight thefts, sent for real. The ledger keeps the failed transactions
+pnpm demo:attacks    # 1.5 min: eight thefts, sent to the ledger, which keeps the failed transactions
 pnpm survey          # real invoices of paid web services, read by the contract. Nothing is paid
 ```
 

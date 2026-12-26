@@ -35,7 +35,7 @@ No wallet, no account, no key. Every step sends real transactions on public test
 | [Change one letter](https://leyden-pay.vercel.app/#read) of the bill | 5 s | The live contract refuses it |
 | [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Start reading** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
 | [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser looks up 67 claims on public networks, and never asks our provider. Two wallet services do not answer browsers, so our site passes their answers on. `pnpm verify` asks them directly |
-| `node scripts/judge.mjs` in a fresh clone | 10 min | 361 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
+| `node scripts/judge.mjs` in a fresh clone | 10 min | 363 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
 
 ## Who it is for
 
@@ -49,7 +49,7 @@ We know of no wallet that pays any of these from USDC on Stellar in one step. To
 | **A Stellar wallet** | A "pay Lightning" button. [The library](packages/pay) checks everything itself |
 | Somebody who saves in USDC | Scan, approve once, and the shop has its bitcoin |
 | A shop or freelancer paid from abroad | Any Lightning wallet pays, and the day ends in USDC |
-| Whoever has some bitcoin to lend | 1% of every payment for a few seconds of it. [What that earns and what it costs](docs/PROVIDER.md#is-it-worth-it). [A little ecash is enough](docs/PROVIDER.md#the-short-way-ecash) to begin |
+| Whoever has some bitcoin to lend | 1% of every payment, for lending it for some seconds and carrying two risks. [What that earns and what it costs](docs/PROVIDER.md#is-it-worth-it). [A little ecash is enough](docs/PROVIDER.md#the-short-way-ecash) to begin |
 
 Today this runs on test networks, so it cannot pay those tills yet. Nobody but us runs a provider yet either.
 
@@ -106,7 +106,7 @@ No contract has an owner, takes a fee, can be paused or changed. Dollars leave t
 | One oracle lies or stops | The [price guard](contracts/price) takes the middle one of three, and only if a second one agrees |
 | The provider of your tab disappears | You say so to the contract, and one hour later everything comes back |
 
-**Eight thefts, sent for real.** A wallet never sends a call that cannot work, so [a script](apps/provider/scripts/attacks-testnet.ts) has sent them on purpose. The ledger keeps them as failed transactions.
+**Eight thefts, sent to the ledger.** A wallet never sends a call that cannot work, so [a script](apps/provider/scripts/attacks-testnet.ts) has sent them on purpose. The ledger keeps them as failed transactions.
 
 | Theft | The contract's reason | On the ledger |
 |---|---|---|
@@ -124,7 +124,7 @@ What we ourselves got wrong, and the test that guards each fault now: [**docs/FO
 ## Two more locks
 
 - **An allowance for each day.** An AI agent or a child gets [a key](contracts/allowance) that can only pay Lightning bills, up to your limit. The contract keeps the limit, not our code. If the key is stolen, the thief can spend that limit again each day, until you take the key away.
-- **A second, quantum-safe key.** A fingerprint account can want [two signatures](contracts/quantum), both made by the same touch. The second one is 5,261 bytes long. That is far too much for a payment of a cent, and nothing for a tab, which needs it once and then buys a hundred things. [What it protects, and what not](https://leyden-pay.vercel.app/app/keys).
+- **A second, quantum-safe key.** A fingerprint account can want [two signatures](contracts/quantum), both made by the same touch. The second one is 5,261 bytes long. That is too much for one payment of a cent. A tab needs it only once, and then buys a hundred things. [What it protects, and what not](https://leyden-pay.vercel.app/app/keys).
 
 ## Live runs
 
@@ -205,7 +205,7 @@ How it all fits together, and what happens when anything stops half way: [docs/A
 
 ## How it is tested
 
-- **361 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
+- **363 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
 - **The tests are tested.** [A tool](contracts/mutants.py) breaks the contracts in small ways, one at a time, and counts what the tests notice: 239 of 252. The other 13 change nothing or cannot be reached.
 - **The live site is tested too.** Every six hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site.
 - **The code on Stellar is this code.** GitHub [builds the contracts in public](https://github.com/mohamedwael201193/leyden/releases), and `pnpm verify` compares them byte for byte.

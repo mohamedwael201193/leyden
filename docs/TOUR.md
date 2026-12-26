@@ -98,4 +98,4 @@ The [provider's page](https://leyden-pay.vercel.app/app/provider) shows what our
 
 <img src="readme/refused-1440.jpg" alt="Attempts to cheat, each refused by the contract" width="100%">
 
-On [the proof page](https://leyden-pay.vercel.app/app/proof) the thefts are only simulated against the live contract, so trying them costs nothing. The ones that were sent for real are linked beside them.
+On [the proof page](https://leyden-pay.vercel.app/app/proof) the thefts are only simulated against the live contract, so trying them costs nothing. The ones that were sent to the ledger are linked beside them.

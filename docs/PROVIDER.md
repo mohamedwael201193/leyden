@@ -17,10 +17,10 @@ A provider lends bitcoin for some seconds and gets dollars for it, 1% more than 
 |---|---|
 | Your bitcoin is away | About ten seconds, then you hold the dollars |
 | Network fees for your promise and your claim | 0.030 XLM together, a third of a cent |
-| So a payment through the jar pays off | From about $0.35. Smaller things belong on a tab, where a hundred purchases need one claim. There the fee is at least 2 sats each |
+| So a payment through the jar pays off | From about $0.35, before Lightning's own fee and what it costs you to buy bitcoin back. Smaller things belong on a tab, where a hundred purchases need one claim. There the fee is at least 2 sats each |
 | What waits in the contract | One dollar, and a tenth of what you want to have open at once |
 
-Every payment out leaves you with dollars in place of bitcoin, and every payment in does the opposite. Whoever serves both kinds of customers trades less on an exchange. What it costs you to buy bitcoin back, and the [two risks](ARCHITECTURE.md#what-the-provider-risks), are yours to weigh. We have no numbers from a main network.
+Every payment out leaves you with dollars in place of bitcoin, and every payment in does the opposite. Whoever serves both kinds of customers trades less on an exchange. What it costs you to buy bitcoin back, Lightning's own fee (nothing or one sat for our test payments) and the [two risks](ARCHITECTURE.md#what-the-provider-risks) are yours to weigh. We have no numbers from a main network.
 
 ## What you need
 
