@@ -146,7 +146,7 @@ With `LIGHTNING_WALLET=ecash` a provider pays from a purse at a Cashu mint. The 
 
 | What happens | Result |
 |---|---|
-| The provider never answers | After 2 minutes anyone can send the dollars back to the payer, who can give the same bill to another provider |
+| The provider never answers | After 2 minutes anyone can send the dollars back to the payer, who can give the same bill to another provider. The app does it by itself, also after a reload. If the browser is closed, [the provider](../apps/provider/src/keeper.ts) does it 30 seconds later for every lock that names it. If both are gone, the dollars wait until somebody sends them home |
 | The Lightning payment fails | The provider returns the dollars at once with `give_back` |
 | The payer's account does not take them | The provider lets go with `release`. The dollars wait in the jar, and anyone can send them home once the account takes them |
 | The provider stops after accepting | It continues from its saved state when it starts again. The payer's final refund opens after 48 hours, with a tenth on top from the bond |

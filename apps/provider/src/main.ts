@@ -15,6 +15,7 @@ import { Customer } from "./customer.ts";
 import { House } from "./house.ts";
 import { makeQuote } from "./quotes.ts";
 import { Richard } from "./richard.ts";
+import { Keeper } from "./keeper.ts";
 import { Scanner } from "./scanner.ts";
 import { Shop } from "./shop.ts";
 import { Tabs } from "./tabs.ts";
@@ -74,7 +75,8 @@ async function main(): Promise<void> {
     },
   });
   const tabs = config.tab ? await Tabs.open({ config: { ...config, tab: config.tab }, db: database, store, ledger, node, health, prices, clock, log }) : null;
-  const scanner = new Scanner({ feed: ledger, store, engine, clock, log });
+  const keeper = await Keeper.open({ db: database, ledger, acceptSeconds: limits.acceptSeconds, clock, log });
+  const scanner = new Scanner({ feed: ledger, store, engine, keeper, clock, log });
   const customer = config.demo ? await Customer.open(database, { mintUrl: config.shop.mintUrl, ...config.demo }, clock, log) : null;
   const shop = new Shop(config, prices, log, customer);
   const house = config.house
@@ -140,6 +142,11 @@ async function main(): Promise<void> {
     };
     setInterval(sweep, 60_000).unref();
   }
+  setInterval(() => {
+    keeper.tend().catch((e: unknown) => {
+      log("the locks that nobody took could not be looked at", { reason: reasonOf(e) });
+    });
+  }, 15_000).unref();
   if (tabs) {
     const tend = (): void => {
       tabs.tend().catch((e: unknown) => {

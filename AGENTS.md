@@ -5,7 +5,7 @@ Leyden pays any Lightning invoice or address with USDC on Stellar, and turns Lig
 ## Check it without trusting us
 
 ```bash
-node scripts/judge.mjs   # 6 to 10 min: installs, runs every test, checks the evidence, makes new payments, prints one table
+node scripts/judge.mjs   # 10 min: installs, runs every test, checks the evidence, makes new payments, prints one table
 ```
 
 In a clean box: `docker build -f sandbox/Dockerfile -t leyden . && docker run --rm leyden`. Without a network: `docker run --rm --network none leyden --offline`. Or one step at a time:
@@ -52,6 +52,7 @@ python contracts/mutants.py tab           # breaks a contract in small ways and 
 | How can a provider pay without a Lightning node? | `apps/provider/src/light.ts`, `ecash.ts` |
 | What does the app check before it signs? | `packages/pay/src/quote.ts`, `receive.ts`, `address.ts`, `bolt11.ts` |
 | What happens when the provider crashes half way? | `apps/provider/src/engine.ts` (paying), `inbound.ts` (receiving) |
+| Who sends dollars home when the payer never comes back? | `apps/provider/src/keeper.ts` |
 | How is an incoming payment held? | `lightning/src/main.rs` |
 | How do we pay a small invoice for a visitor? | `apps/provider/src/house.ts`, `apps/web/src/app/pages/Real.tsx` |
 | Which screens exist? | `apps/web/src/app/pages` |

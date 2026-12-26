@@ -2,6 +2,7 @@
 // It also picks up open payments that another copy of this program left behind when it stopped.
 import type { Seen } from "./chain.ts";
 import type { Engine } from "./engine.ts";
+import type { Keeper } from "./keeper.ts";
 import type { QuoteRow, Store } from "./store.ts";
 import { reasonOf, Refusal } from "./tools.ts";
 import type { Clock, Log } from "./tools.ts";
@@ -36,12 +37,22 @@ export function quoteFor(all: readonly QuoteRow[], seen: Pick<Seen, "at" | "amou
   return quotes.find(fits) ?? quotes.find((q) => q.createdAt <= seen.at) ?? quotes[0];
 }
 
+export interface ScannerParts {
+  feed: LockFeed;
+  store: Store;
+  engine: Pick<Engine, "begin" | "resume">;
+  /** Hears of every lock, also of those that we do not take. */
+  keeper?: Pick<Keeper, "note">;
+  clock: Clock;
+  log: Log;
+}
+
 export class Scanner {
-  readonly #parts: { feed: LockFeed; store: Store; engine: Pick<Engine, "begin" | "resume">; clock: Clock; log: Log };
+  readonly #parts: ScannerParts;
   readonly #stop = new AbortController();
   #loop: Promise<void> = Promise.resolve();
 
-  constructor(parts: { feed: LockFeed; store: Store; engine: Pick<Engine, "begin" | "resume">; clock: Clock; log: Log }) {
+  constructor(parts: ScannerParts) {
     this.#parts = parts;
   }
 
@@ -62,6 +73,7 @@ export class Scanner {
     const page = await feed.newLocks(before);
     let late = 0;
     for (const seen of page.locks) {
+      await this.#parts.keeper?.note(seen);
       const quote = quoteFor(await store.quotesFor(seen.hash), seen);
       if (!quote) continue;
       try {

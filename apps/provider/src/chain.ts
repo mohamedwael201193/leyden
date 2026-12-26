@@ -233,6 +233,11 @@ export class Chain implements Ledger, ReceiveLedger, TabLedger {
     return this.#line.add(false, () => this.#sign(this.#contract.call("refund", hashArg(hash), accountArg(this.#us)), null, remember));
   }
 
+  /** The payer's dollars go back to the payer. Anyone may send this once the time is over. */
+  sendHome(hash: string, payer: string, remember: Remember): Promise<string> {
+    return this.#line.add(false, () => this.#sign(this.#contract.call("refund", hashArg(hash), accountArg(payer)), null, remember));
+  }
+
   async secretOf(hash: string, payee: string, since: number): Promise<{ secret: string; tx: string } | null> {
     const event = await this.#find("claimed", hash, since, payee, this.#us);
     if (!event) return null;
