@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { Dollars } from '../jar/dollars';
 import type { JarScene } from '../jar/scene';
 import { hasReal } from '../lib/config';
 import { Rise } from '../ui/Rise';
@@ -14,6 +15,11 @@ function realCode(url: string) {
   const { modules } = QRCode.create(url, { errorCorrectionLevel: 'M' });
   return Array.from({ length: modules.size }, (_, r) => Array.from({ length: modules.size }, (_, c) => !!modules.get(r, c)));
 }
+
+/** What the moving picture is made of. On the first page it is on its way before React has drawn anything. */
+const parts = () => Promise.all([import('../jar/scene'), Dollars.load()]);
+const early = location.pathname === '/' ? parts() : null;
+early?.catch(() => undefined);
 
 export function Hero() {
   const host = useRef<HTMLDivElement>(null);
@@ -29,11 +35,11 @@ export function Hero() {
       try {
         const mark = new Image(560, 560);
         mark.src = '/logos/usdc.svg';
-        const [{ JarScene: Scene }] = await Promise.all([import('../jar/scene'), mark.decode(), document.fonts.load('800 100px "Bricolage Grotesque Variable"')]);
+        const [[{ JarScene: Scene }, dollars]] = await Promise.all([early ?? parts(), mark.decode(), document.fonts.load('800 100px "Bricolage Grotesque Variable"')]);
         if (gone || !host.current || !canvas.current) return;
-        scene = new Scene(host.current, canvas.current, { ground: '#ffd21f', code: realCode(`${location.origin}/app/shop?till=demo`), price: '$4.00', mark, still: !!still });
-        await scene.start();
-        if (!gone) setLive(true);
+        scene = new Scene(host.current, canvas.current, { ground: '#ffd21f', code: realCode(`${location.origin}/app/shop?till=demo`), price: '$4.00', mark, dollars, still: !!still });
+        scene.start();
+        setLive(true);
       } catch {
         // No WebGL: the drawn picture stays, and the page loses nothing.
       }

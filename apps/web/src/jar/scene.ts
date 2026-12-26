@@ -1,10 +1,10 @@
-import type * as Rapier from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 
+import type { Dollars } from './dollars';
 import { drawCoinFace, drawFoil, drawScreen, type ScreenState } from './textures';
 
 export type SceneOptions = {
@@ -12,13 +12,13 @@ export type SceneOptions = {
   code: boolean[][];
   price: string;
   mark: HTMLImageElement;
+  dollars: Dollars;
   still?: boolean;
   onPaid?: () => void;
 };
 
-const COINS = 64;
 const COIN = { r: 0.37, h: 0.095 };
-const JAR = { r: 1.17, floor: 0.12, neck: 2.7 };
+const NECK = 2.7;
 const LID_AWAY = 7;
 
 /** The jar, its dollars and the shop's card machine. Plain three.js, so it stays small. */
@@ -30,8 +30,6 @@ export class JarScene {
   private jar = new THREE.Group();
   private lid = new THREE.Group();
   private coins: THREE.InstancedMesh;
-  private bodies: Rapier.RigidBody[] = [];
-  private world?: Rapier.World;
   private screen: THREE.CanvasTexture;
   private screenCtx: CanvasRenderingContext2D;
   private bolts: Line2[] = [];
@@ -49,8 +47,9 @@ export class JarScene {
   /** The lid waits out of sight until every dollar is inside. */
   private lidY = LID_AWAY;
   private closing = false;
-  private owed = 0;
   private visible = true;
+  /** Something is to be seen that the last picture does not show yet. */
+  private stale = true;
   private resizer: ResizeObserver;
   private watcher: IntersectionObserver;
 
@@ -61,7 +60,7 @@ export class JarScene {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setClearColor(options.ground, 1);
     this.scene.environment = this.makeRoom();
     this.scene.add(this.stage);
@@ -77,8 +76,10 @@ export class JarScene {
 
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(host);
-    this.watcher = new IntersectionObserver(([e]) => {
-      this.visible = e?.isIntersecting ?? true;
+    // Several reports can come at once, and only the last one says how it is now.
+    this.watcher = new IntersectionObserver((reports) => {
+      this.visible = reports.at(-1)?.isIntersecting ?? true;
+      this.stale = true;
     });
     this.watcher.observe(host);
     host.addEventListener('pointermove', this.onMove, { passive: true });
@@ -87,43 +88,10 @@ export class JarScene {
     this.resize();
   }
 
-  async start() {
-    const R = (await import('@dimforge/rapier3d-compat')).default;
-    await R.init();
-    const world = new R.World({ x: 0, y: -11, z: 0 });
-    world.timestep = 1 / 60;
-    this.world = world;
-    const fixed = world.createRigidBody(R.RigidBodyDesc.fixed());
-    world.createCollider(R.ColliderDesc.cuboid(2, 0.2, 2).setTranslation(0, JAR.floor - 0.2, 0).setFriction(0.5), fixed);
-    const sides = 28;
-    for (let i = 0; i < sides; i++) {
-      const a = (i / sides) * Math.PI * 2;
-      const half = Math.tan(Math.PI / sides) * (JAR.r + 0.2) + 0.02;
-      world.createCollider(
-        R.ColliderDesc.cuboid(0.2, 4, half)
-          .setTranslation(Math.cos(a) * (JAR.r + 0.2), 4, Math.sin(a) * (JAR.r + 0.2))
-          .setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a))
-          .setFriction(0.15),
-        fixed,
-      );
-    }
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < COINS; i++) {
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3));
-      const body = world.createRigidBody(
-        R.RigidBodyDesc.dynamic()
-          .setTranslation((rnd() - 0.5) * 0.9, 3.2 + i * 0.2, (rnd() - 0.5) * 0.7)
-          .setRotation(q)
-          .setLinearDamping(0.12)
-          .setAngularDamping(0.35)
-          .setCcdEnabled(true),
-      );
-      world.createCollider(R.ColliderDesc.roundCylinder(COIN.h / 2 - 0.012, COIN.r - 0.012, 0.012).setFriction(0.42).setRestitution(0.12).setDensity(2), body);
-      this.bodies.push(body);
-    }
+  start() {
+    this.options.dollars.restart();
     if (this.options.still) {
-      for (let i = 0; i < 700; i++) world.step();
+      this.options.dollars.settle();
       this.lidY = 0;
       this.placeCoins();
       this.setScreen('code');
@@ -154,7 +122,6 @@ export class JarScene {
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
       for (const mat of mats) mat.dispose();
     });
-    this.world?.free();
     this.renderer.dispose();
   }
 
@@ -170,10 +137,9 @@ export class JarScene {
   };
 
   private onPress = () => {
-    for (const b of this.bodies) {
-      b.applyImpulse({ x: (Math.random() - 0.5) * 0.12, y: 0.16 + Math.random() * 0.16, z: (Math.random() - 0.5) * 0.12 }, true);
-      b.applyTorqueImpulse({ x: (Math.random() - 0.5) * 0.02, y: 0, z: (Math.random() - 0.5) * 0.02 }, true);
-    }
+    // The dollars jump once they lie in the jar. Before that they are still falling.
+    if (!this.closing) return;
+    this.options.dollars.jump();
     this.strike();
   };
 
@@ -189,54 +155,62 @@ export class JarScene {
     this.camera.lookAt(0.62, 2.02, 0);
     this.camera.updateProjectionMatrix();
     for (const b of this.bolts) (b.material as LineMaterial).resolution.set(w, h);
-    if (this.options.still && this.world) this.renderer.render(this.scene, this.camera);
+    this.stale = true;
+    if (this.options.still) this.renderer.render(this.scene, this.camera);
   }
 
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    // The first tick can carry a time from just before the start.
+    const dt = Math.min(0.05, Math.max(0, now - this.last) / 1000);
     this.last = now;
     if (!this.visible || document.hidden) return;
     this.clock += dt;
     const ease = 1 - Math.exp(-dt * 5);
-    this.tilt.z += (-this.pointer.x * 0.07 - this.tilt.z) * ease;
-    this.tilt.x += (this.pointer.y * 0.05 - this.tilt.x) * ease;
+    const lean = { x: this.pointer.y * 0.05 - this.tilt.x, z: -this.pointer.x * 0.07 - this.tilt.z };
+    const leans = Math.abs(lean.x) + Math.abs(lean.z) > 1e-4;
+    this.tilt.x += lean.x * ease;
+    this.tilt.z += lean.z * ease;
     this.jar.rotation.set(this.tilt.x, 0, this.tilt.z);
     this.stage.rotation.y = this.pointer.x * 0.05;
-    if (this.world) {
-      // Gravity follows the jar's tilt, so the dollars slide when the jar leans.
-      this.world.gravity = { x: Math.sin(this.tilt.z) * -11 * 3, y: -11, z: Math.sin(this.tilt.x) * 11 * 3 };
-      // Physics follows real time, so slow screens see the same fall.
-      this.owed += dt;
-      for (; this.owed >= 1 / 60; this.owed -= 1 / 60) this.world.step();
+    const { dollars } = this.options;
+    const moves = !dollars.rests;
+    if (moves || leans) {
+      dollars.play(dt);
       this.placeCoins();
-      if (!this.closing && this.clock > 1.2 && this.bodies.every((b) => b.translation().y < JAR.neck)) {
-        this.closing = true;
-        this.nextBolt = this.clock + 1.3;
-      }
     }
-    if (this.closing) this.lidY += (0 - this.lidY) * (1 - Math.exp(-dt * 7));
+    if (!this.closing && this.clock > 1.2 && dollars.top < NECK) {
+      this.closing = true;
+      this.nextBolt = this.clock + 1.3;
+    }
+    const falls = this.closing && this.lidY > 1e-3;
+    if (this.closing) this.lidY = falls ? this.lidY * Math.exp(-dt * 7) : 0;
     this.lid.position.y = this.lidY;
     if (this.clock > this.nextBolt) this.strike();
-    this.updateBolt();
+    const sparks = this.updateBolt();
+    // Between two sparks nothing moves, and then the graphics card rests as well.
+    if (!(moves || leans || falls || sparks || this.stale)) return;
+    this.stale = false;
     this.renderer.render(this.scene, this.camera);
   };
 
   private placeCoins() {
     const m = new THREE.Matrix4();
     const one = new THREE.Vector3(1, 1, 1);
-    const p = new THREE.Vector3();
+    const p = new THREE.Vector4();
     const q = new THREE.Quaternion();
-    this.bodies.forEach((b, i) => {
-      const t = b.translation();
-      const r = b.rotation();
-      m.compose(p.set(t.x, t.y, t.z), q.set(r.x, r.y, r.z, r.w), one);
-      this.coins.setMatrixAt(i, m);
-    });
+    const at = new THREE.Vector3();
+    for (let i = 0; i < this.options.dollars.count; i++) {
+      this.options.dollars.read(i, p, q);
+      // When the jar leans, the pile slides after it: the higher a dollar lies, the further.
+      at.set(p.x - Math.sin(this.tilt.z) * p.y * 0.3, p.y, p.z + Math.sin(this.tilt.x) * p.y * 0.3);
+      this.coins.setMatrixAt(i, m.compose(at, q, one));
+    }
     this.coins.instanceMatrix.needsUpdate = true;
   }
 
-  private updateBolt() {
+  /** Whether the spark or its light is still to be seen. */
+  private updateBolt(): boolean {
     const on = this.clock < this.boltUntil;
     if (on) {
       const blink = Math.sin(this.clock * 70) > -0.55;
@@ -256,19 +230,22 @@ export class JarScene {
         this.setScreen('paid');
         this.options.onPaid?.();
       }
-      return;
+      return true;
     }
     for (const line of this.bolts) line.visible = false;
-    this.flash.intensity *= 0.8;
+    const glows = this.flash.intensity > 0.01;
+    this.flash.intensity = glows ? this.flash.intensity * 0.8 : 0;
     if (this.paidUntil > 0 && this.clock > this.paidUntil) {
       this.paidUntil = -1;
       this.setScreen('code');
     }
+    return glows;
   }
 
   private setScreen(state: ScreenState) {
     drawScreen(this.screenCtx, state, this.options.code, this.options.price);
     this.screen.needsUpdate = true;
+    this.stale = true;
   }
 
   private addLights() {
@@ -356,7 +333,7 @@ export class JarScene {
     face.anisotropy = 8;
     const side = new THREE.MeshPhysicalMaterial({ color: '#1444c9', roughness: 0.34, metalness: 0.15, clearcoat: 0.6 });
     const top = new THREE.MeshPhysicalMaterial({ map: face, roughness: 0.32, metalness: 0.1, clearcoat: 0.7, clearcoatRoughness: 0.2 });
-    const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(COIN.r, COIN.r, COIN.h, 56), [side, top, top], COINS);
+    const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(COIN.r, COIN.r, COIN.h, 56), [side, top, top], this.options.dollars.count);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;

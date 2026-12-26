@@ -24,8 +24,7 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-    // The physics engine is one 4 MB file (1.7 MB on the wire), loaded after the page for the falling coins.
-    chunkSizeWarningLimit: 4400,
+    chunkSizeWarningLimit: 720,
     // Its own file, so that the landing page never loads it. Everything that needs Stellar's library belongs in here:
     // a part of it in another file makes a circle, and then the app stops before it starts.
     rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: 'stellar', test: /[\\/]\.pnpm[\\/](@stellar\+|@noble\+ed25519)|[\\/]pay[\\/]dist[\\/](caller|jar|ledger|allowance|quantum|tab)\.js/ }] } } },
