@@ -63,7 +63,7 @@ step('tests of the price guard', 'cargo test --locked', cargo('price'));
 step('tests of the quantum-safe key', 'cargo test --locked', cargo('quantum'));
 const net = !offline && (await reaches('https://horizon-testnet.stellar.org'));
 const no = { needs: net, why: offline ? 'asked to stay offline' : 'Stellar cannot be reached from here' };
-step('every claim in docs/evidence.json, on the public networks', `${pnpm} verify`, { ...no, read: (t) => (/(\d+ checks passed)/.exec(plain(t)) ?? [])[1] ?? '' });
+step('every claim in docs/evidence.json, on the public networks', `${pnpm} verify`, { ...no, read: (t) => (/(\d+ checks passed, \d+ failed, \d+ not checked)/.exec(plain(t)) ?? [])[1] ?? '' });
 const live = net && (await reaches('https://leyden-provider.onrender.com/api/status'));
 const quiet = { needs: live, why: net ? 'the live provider cannot be reached from here' : no.why };
 step('a new account pays a real test invoice', `${pnpm} demo`, { ...quiet, read: links });

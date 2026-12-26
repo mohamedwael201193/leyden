@@ -45,7 +45,7 @@ export function SelfCheck() {
   return (
     <div className="check">
       <div className="check__do">
-        <p>Your browser looks every claim up on Stellar, and at the wallet services of the people who were paid. It never asks our provider.</p>
+        <p>Your browser looks every claim up on Stellar, and at the wallet services of the people who were paid. It never asks our provider. Two of those services do not answer browsers, so this site passes their answers on. The command below asks them directly.</p>
         <div className="meter" aria-hidden>
           {Array.from({ length: GROUPS }, (_, i) => {
             const p = parts[i];
@@ -58,6 +58,7 @@ export function SelfCheck() {
               {good} of {asked}
             </b>{' '}
             {state === 'done' ? (good === asked ? 'claims hold' : 'claims hold. Look at the others') : 'so far'}
+            {state === 'done' && asked < lines.length && <small> {lines.length - asked} more could not be checked from here.</small>}
           </p>
         )}
         <button type="button" className="btn" disabled={state === 'busy'} onClick={() => void run()}>
