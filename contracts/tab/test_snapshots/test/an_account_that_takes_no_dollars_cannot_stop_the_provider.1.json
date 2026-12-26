@@ -64,14 +64,7 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
                 },
                 {
-                  "vec": [
-                    {
-                      "symbol": "Ed25519"
-                    },
-                    {
-                      "bytes": "91a28a0b74381593a4d9469579208926afc8ad82c8839b7644359b9eba9a4b3a"
-                    }
-                  ]
+                  "bytes": "91a28a0b74381593a4d9469579208926afc8ad82c8839b7644359b9eba9a4b3a"
                 },
                 {
                   "i128": "20000000"
@@ -165,15 +158,7 @@
                         "symbol": "more"
                       },
                       "val": {
-                        "i128": "0"
-                      }
-                    },
-                    {
-                      "key": {
-                        "symbol": "public_key"
-                      },
-                      "val": {
-                        "bytes": ""
+                        "i128": "10000000"
                       }
                     },
                     {
@@ -181,7 +166,7 @@
                         "symbol": "signature"
                       },
                       "val": {
-                        "bytes": "d278b3369bbe19bf85ed75880bc28b281c2f22874afae69b08da5ac66b4c46fcc1db4d63a491f08999c8d5eef71229c8be75b01e2b036d16f77380689d044b02"
+                        "bytes": "97ccee476494b1d527013c50491b22974cbba1db0ffdde042e1be2348742c24bc3dc931060f67e082cf1b05af9d400775eaf99687f8598aa0ae03a8488abff0d"
                       }
                     },
                     {
@@ -194,9 +179,7 @@
                     }
                   ]
                 },
-                {
-                  "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
-                }
+                "void"
               ]
             }
           },
@@ -204,9 +187,6 @@
         }
       ]
     ],
-    [],
-    [],
-    [],
     [],
     [],
     [],
@@ -232,6 +212,11 @@
         }
       ]
     ],
+    [],
+    [],
+    [],
+    [],
+    [],
     [],
     [],
     [],
@@ -297,6 +282,26 @@
               "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
               "key": {
                 "ledger_key_nonce": {
+                  "nonce": "4270020994084947596"
+                }
+              },
+              "durability": "temporary",
+              "val": "void"
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 6311999
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+              "key": {
+                "ledger_key_nonce": {
                   "nonce": "4837995959683129791"
                 }
               },
@@ -318,26 +323,6 @@
               "key": {
                 "ledger_key_nonce": {
                   "nonce": "5541220902715666415"
-                }
-              },
-              "durability": "temporary",
-              "val": "void"
-            }
-          },
-          "ext": "v0"
-        },
-        "live_until": 6311999
-      },
-      {
-        "entry": {
-          "last_modified_ledger_seq": 0,
-          "data": {
-            "contract_data": {
-              "ext": "v0",
-              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
-              "key": {
-                "ledger_key_nonce": {
-                  "nonce": "6277191135259896685"
                 }
               },
               "durability": "temporary",
@@ -418,6 +403,30 @@
                   },
                   {
                     "key": {
+                      "symbol": "hash"
+                    },
+                    "val": {
+                      "bytes": "4bb06f8e4e3a7715d201d573d0aa423762e55dabd61a2c02278fa56cc6d294e0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "held"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "open"
+                    },
+                    "val": {
+                      "bool": false
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "payer"
                     },
                     "val": {
@@ -434,33 +443,10 @@
                   },
                   {
                     "key": {
-                      "symbol": "signer"
-                    },
-                    "val": {
-                      "vec": [
-                        {
-                          "symbol": "Ed25519"
-                        },
-                        {
-                          "bytes": "91a28a0b74381593a4d9469579208926afc8ad82c8839b7644359b9eba9a4b3a"
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "key": {
-                      "symbol": "state"
-                    },
-                    "val": {
-                      "u32": 1
-                    }
-                  },
-                  {
-                    "key": {
                       "symbol": "until"
                     },
                     "val": {
-                      "u64": "1798086400"
+                      "u64": "1798172800"
                     }
                   }
                 ]
@@ -532,7 +518,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "95000000"
+                      "i128": "85000000"
                     }
                   },
                   {
@@ -584,7 +570,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "5000000"
+                      "i128": "15000000"
                     }
                   },
                   {

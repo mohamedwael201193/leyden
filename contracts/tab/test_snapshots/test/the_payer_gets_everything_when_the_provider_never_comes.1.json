@@ -64,14 +64,7 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
                 },
                 {
-                  "vec": [
-                    {
-                      "symbol": "MlDsa65"
-                    },
-                    {
-                      "bytes": "03af71ea61873ed03a62738dde106436fefffff5dd93771ba177f5eed62f8eab"
-                    }
-                  ]
+                  "bytes": "43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c"
                 },
                 {
                   "i128": "20000000"
@@ -107,6 +100,7 @@
         }
       ]
     ],
+    [],
     [],
     [],
     [],
@@ -219,7 +213,7 @@
                     "symbol": "Tab"
                   },
                   {
-                    "bytes": "03af71ea61873ed03a62738dde106436fefffff5dd93771ba177f5eed62f8eab"
+                    "bytes": "43a72e714401762df66b68c26dfbdf2682aaec9f2474eca4613e424a0fbafd3c"
                   }
                 ]
               },
@@ -236,6 +230,30 @@
                   },
                   {
                     "key": {
+                      "symbol": "hash"
+                    },
+                    "val": {
+                      "bytes": "0000000000000000000000000000000000000000000000000000000000000000"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "held"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "open"
+                    },
+                    "val": {
+                      "bool": false
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "payer"
                     },
                     "val": {
@@ -248,29 +266,6 @@
                     },
                     "val": {
                       "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
-                    }
-                  },
-                  {
-                    "key": {
-                      "symbol": "signer"
-                    },
-                    "val": {
-                      "vec": [
-                        {
-                          "symbol": "MlDsa65"
-                        },
-                        {
-                          "bytes": "03af71ea61873ed03a62738dde106436fefffff5dd93771ba177f5eed62f8eab"
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "key": {
-                      "symbol": "state"
-                    },
-                    "val": {
-                      "u32": 1
                     }
                   },
                   {
