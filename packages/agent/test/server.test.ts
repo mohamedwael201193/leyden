@@ -9,21 +9,21 @@ async function connect(wallet: Partial<Wallet>): Promise<Client> {
     throw new Error("not expected");
   };
   const [here, there] = InMemoryTransport.createLinkedPair();
-  await serve({ left: never, read: never, payInvoice: never, payAddress: never, ...wallet }).connect(there);
+  await serve({ left: never, read: never, payInvoice: never, payAddress: never, buy: never, ...wallet }).connect(there);
   const client = new Client({ name: "test", version: "1" });
   await client.connect(here);
   return client;
 }
 const textOf = (r: unknown): string => (r as { content: { text: string }[] }).content[0]?.text ?? "";
 
-test("an agent sees four tools, and only the two that pay are marked as such", async () => {
+test("an agent sees five tools, and only the three that pay are marked as such", async () => {
   const client = await connect({});
   const { tools } = await client.listTools();
   expect(tools.map((t) => [t.name, t.annotations?.readOnlyHint])).toEqual([
-    ["allowance", true], ["read_invoice", true], ["pay_invoice", false], ["pay_address", false],
+    ["allowance", true], ["read_invoice", true], ["pay_invoice", false], ["pay_address", false], ["buy_from_web", false],
   ]);
   // Nobody can pay without naming a limit for that payment.
-  expect(tools.filter((t) => t.name.startsWith("pay")).every((t) => t.inputSchema.required?.includes("most_dollars"))).toBe(true);
+  expect(tools.filter((t) => t.annotations?.readOnlyHint === false).every((t) => t.inputSchema.required?.includes("most_dollars"))).toBe(true);
 });
 
 test("it tells what is left, in dollars", async () => {

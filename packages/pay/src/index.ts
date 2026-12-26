@@ -4,6 +4,7 @@ export * from "./bolt11.ts";
 export * from "./client.ts";
 export * from "./hex.ts";
 export * from "./jar.ts";
+export * from "./l402.ts";
 export * from "./ledger.ts";
 export * from "./market.ts";
 export * from "./quote.ts";

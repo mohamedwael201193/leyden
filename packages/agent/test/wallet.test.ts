@@ -28,14 +28,14 @@ beforeEach(() => {
 
 /** `each` is what the world does every time the wallet has waited for a moment. */
 function wallet(each: () => void, more: object = {}): AgentWallet {
-  const made = (what: string) => ({ transaction: { sign: () => undefined, toXdr: () => what }, xdr: "" });
+  const signed = (what: string) => ({ transaction: { sign: () => undefined, toXdr: () => what }, xdr: "" });
   const jar = {
     now: () => Promise.resolve(now),
-    buildLock: () => Promise.resolve({ ...made("pay"), acceptBy: START + 120, refundAt: START + 172_800, fair: true }),
+    buildLock: () => Promise.resolve({ ...signed("pay"), acceptBy: START + 120, refundAt: START + 172_800, fair: true }),
     sendLock: () => Promise.resolve("aa".repeat(32)),
     readLock: () => Promise.resolve({ state } as Lock),
     receipt: () => Promise.resolve({ secret: SECRET }),
-    refund: () => Promise.resolve(made("refund")),
+    refund: () => Promise.resolve(signed("refund")),
     sendRefund: (x: string) => {
       sent.push(x);
       state = "returned";
@@ -50,8 +50,13 @@ function wallet(each: () => void, more: object = {}): AgentWallet {
     return Promise.resolve();
   };
   const parts = { jar, provider: { quote: () => Promise.resolve(quote), pay: gone, payment: gone, ...more }, price: () => Promise.resolve(50_000), pause };
-  return new AgentWallet(KEY, undefined, parts as unknown as Partial<Parts>);
+  const w = new AgentWallet(KEY, undefined, parts as unknown as Partial<Parts>);
+  made.set(w, parts);
+  return w;
 }
+/** The simulated world of a wallet, for a second one in the same world. */
+const made = new WeakMap<AgentWallet, object>();
+const partsOf = (w: AgentWallet): object => made.get(w) ?? {};
 
 test("a payment ends with the shop's secret from the ledger, also when the provider says nothing any more", async () => {
   const paid = await wallet(() => (state = now > START + 20 ? "paid" : "accepted")).payInvoice(invoice, 2);
@@ -104,4 +109,31 @@ test("no address leads into the network around the program", async () => {
   for (const url of ["http://example.com/", "https://localhost/", "https://127.0.0.1/", "https://example.com:8443/", "https://me:you@example.com/"]) {
     await expect(web(url, {})).rejects.toThrow(/safe web address/);
   }
+});
+
+test("something from a web service that takes only Lightning is bought once, and asked for again for nothing", async () => {
+  const seen: (string | null)[] = [];
+  let down = true;
+  const shop = (_: string, init: RequestInit): Promise<Response> => {
+    const proof = new Headers(init.headers).get("authorization");
+    seen.push(proof);
+    if (proof !== `L402 token123:${SECRET}`) {
+      return Promise.resolve(new Response("pay me", { status: 402, headers: { "www-authenticate": `L402 macaroon="token123", invoice="${invoice}"` } }));
+    }
+    // It takes the money and falls over once.
+    if (down) {
+      down = false;
+      return Promise.resolve(new Response("sorry", { status: 500 }));
+    }
+    return Promise.resolve(Response.json({ weather: "sun" }));
+  };
+  const w = wallet(() => (state = "paid"), {});
+  const buyer = new AgentWallet(KEY, undefined, { ...partsOf(w), web: shop });
+  expect(await buyer.buy("https://weather.example/today", 2)).toMatchObject({ status: 500, paid: { dollars: "1.01" } });
+  expect(await buyer.buy("https://weather.example/today", 2)).toEqual({ status: 200, type: "application/json", content: '{"weather":"sun"}', paid: null });
+  expect(seen).toEqual([null, `L402 token123:${SECRET}`, `L402 token123:${SECRET}`]);
+  // Dearer than allowed, or in no way that we know: nothing is paid.
+  await expect(buyer.buy("https://weather.example/tomorrow", 0.5)).rejects.toThrow(/Nothing was paid/);
+  const other = new AgentWallet(KEY, undefined, { ...partsOf(w), web: () => Promise.resolve(new Response("", { status: 402 })) });
+  await expect(other.buy("https://weather.example/", 2)).rejects.toThrow(/Nothing was paid/);
 });

@@ -1,6 +1,6 @@
 // A wallet for a program. It spends an allowance: the contract on Stellar keeps the limit, so nothing in here has to be
 // trusted with more than what is left of it today.
-import { allowancePayer, checkQuote, checkReceipt, CodeError, decodeInvoice, dollarsToMsat, invoiceFrom, Jar, LedgerError, openAddress, ProviderClient, ProviderError, readCode } from "@leyden/pay";
+import { allowancePayer, authorization, checkQuote, checkReceipt, CodeError, decodeInvoice, dollarsToMsat, invoiceFrom, Jar, LedgerError, openAddress, ProviderClient, ProviderError, readChallenge, readCode, safeUrl } from "@leyden/pay";
 import type { AllowanceKey, AllowanceState, Invoice } from "@leyden/pay";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 import { z } from "zod";
@@ -45,6 +45,7 @@ export interface Parts {
   jar: Pick<Jar, "allowance" | "readBill" | "buildLock" | "sendLock" | "readLock" | "receipt" | "refund" | "sendRefund" | "now" | "server">;
   provider: Pick<ProviderClient, "quote" | "pay" | "payment">;
   price: () => Promise<number>;
+  web: typeof web;
   pause: (ms: number) => Promise<void>;
 }
 
@@ -63,6 +64,16 @@ function plainly(e: unknown): Error {
   if ((e instanceof CodeError && e.code === "refused") || e instanceof ProviderError) return new Error(`Nothing was paid. ${quoted(e.message)}`);
   return e instanceof Error ? e : new Error("Something went wrong.");
 }
+
+/** What a paid web service gave for the money. Its words are a stranger's. */
+export interface Bought {
+  status: number;
+  type: string;
+  content: string;
+  /** Null when it cost nothing, or was paid for earlier. */
+  paid: Paid | null;
+}
+const MOST_LETTERS = 50_000;
 
 const inDollars = (stroops: bigint): string => (Number(stroops) / 1e7).toFixed(2);
 const inStroops = (dollars: number): bigint => BigInt(Math.round(dollars * 1e7));
@@ -96,6 +107,7 @@ export class AgentWallet {
       jar: new Jar({ rpcUrl: place.rpcUrl, networkPassphrase: place.networkPassphrase, contract: place.jar, token: place.token }),
       provider: new ProviderClient(place.provider),
       price: marketPrice,
+      web,
       pause: (ms) => new Promise((done) => setTimeout(done, ms)),
       ...parts,
     };
@@ -121,11 +133,36 @@ export class AgentWallet {
     const code = readCode(to);
     if (code.kind === "invoice") return this.payInvoice(code.text, mostDollars);
     const msat = dollarsToMsat(String(inStroops(dollars)), await this.#p.price());
-    const { invoice } = await openAddress(code, web).then((to) => invoiceFrom(to, msat, web)).catch((e: unknown) => {
+    const { invoice } = await openAddress(code, this.#p.web).then((to) => invoiceFrom(to, msat, this.#p.web)).catch((e: unknown) => {
       throw plainly(e);
     });
     return this.#alone(() => this.#pay(invoice, mostDollars));
   }
+
+  /**
+   * Gets something from a web service that takes only Lightning (L402). If it asks for money, the invoice is paid from the
+   * allowance, and the request goes out once more with the proof. The proof is kept, so asking again costs nothing for as
+   * long as the service accepts it, also when it failed to answer right after the payment.
+   */
+  async buy(address: string, mostDollars: number, request: { method?: "GET" | "POST"; body?: string } = {}): Promise<Bought> {
+    const url = safeUrl(address);
+    const place = `${url.origin}${url.pathname}`;
+    const init = { method: request.method ?? "GET", ...(request.body === undefined ? {} : { body: request.body }) };
+    const ask = (proof?: string): Promise<Response> => {
+      const headers = { accept: "*/*", ...(request.body === undefined ? {} : { "content-type": "application/json" }), ...(proof === undefined ? {} : { authorization: proof }) };
+      return this.#p.web(url.href, { ...init, headers, signal: AbortSignal.timeout(60_000) });
+    };
+    const first = await ask(this.#proofs.get(place));
+    if (first.status !== 402) return read(first, null);
+    const challenge = readChallenge(first.headers.get("www-authenticate"));
+    if (!challenge) throw new Error("This service wants to be paid, but not over Lightning in a way that we know. Nothing was paid.");
+    const paid = await this.#alone(() => this.#pay(challenge.invoice, mostDollars));
+    const proof = authorization(challenge, paid.secret);
+    this.#proofs.set(place, proof);
+    return read(await ask(proof), paid);
+  }
+  /** What opens the door of each service that was paid. Only in memory, and only sent to that very address. */
+  readonly #proofs = new Map<string, string>();
 
   #alone<T>(job: () => Promise<T>): Promise<T> {
     const next = this.#queue.then(job, job);
@@ -206,4 +243,9 @@ export class AgentWallet {
       }
     }
   }
+}
+
+async function read(answer: Response, paid: Paid | null): Promise<Bought> {
+  const content = (await answer.text()).slice(0, MOST_LETTERS);
+  return { status: answer.status, type: answer.headers.get("content-type") ?? "", content, paid };
 }

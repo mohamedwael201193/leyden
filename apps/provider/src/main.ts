@@ -103,7 +103,7 @@ async function main(): Promise<void> {
   };
   if (!(await announce())) {
     void (async () => {
-      for (let wait = 5000; !over.signal.aborted; wait = Math.min(wait * 2, 300_000)) {
+      for (let wait = 5000; ; wait = Math.min(wait * 2, 300_000)) {
         await clock.sleep(wait, over.signal);
         if (over.signal.aborted || (await announce())) return;
       }

@@ -24,6 +24,8 @@ export async function web(address: string, init: RequestInit): Promise<Response>
   for (let hop = 0; hop <= MOST_HOPS; hop++) {
     const found = await lookup(url.hostname, { all: true });
     if (found.length === 0 || found.some((a) => isInside(a.address))) throw new Error("this address leads into a private network");
+    // What proves a payment belongs to the one service that was paid, and goes with nobody's redirect.
+    if (hop > 0) init = { ...init, headers: { accept: "*/*" } };
     const answer = await fetch(url, { ...init, redirect: "manual" });
     const next = answer.status >= 300 && answer.status < 400 ? answer.headers.get("location") : null;
     if (next === null) return answer;
