@@ -9,8 +9,8 @@
 //! every step that the key wants to take. The policy reads the bill itself, so it knows who is paid and what, from the
 //! shop's own signature and not from what the key says.
 //!
-//! What a stolen key can cost you is the limit of a period, and never more: without a list of shops it can pay a bill of
-//! its own. A list names Lightning nodes. A shop that uses a wallet service shares its node with everybody there.
+//! What a stolen key can cost you is the limit, again in every period until you take the key away: without a list of shops
+//! it can pay a bill of its own. A list names Lightning nodes. A shop that uses a wallet service shares its node with everybody there.
 //!
 //! It also checks the signatures of the keys themselves (Ed25519, the kind that every Stellar account has), so an account
 //! needs no other contract for an allowance. It holds no money and has no owner.
