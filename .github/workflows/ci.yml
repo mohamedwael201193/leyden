@@ -22,13 +22,14 @@ jobs:
 
   contract:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: contracts/jar } }
+    strategy: { matrix: { name: [jar, allowance] } }
+    defaults: { run: { working-directory: 'contracts/${{ matrix.name }}' } }
     steps:
       - uses: actions/checkout@v5
       # The version comes from rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: contracts/jar }
+        with: { workspaces: 'contracts/${{ matrix.name }}' }
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
 
@@ -46,6 +47,9 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm --filter @leyden/web build
+      - run: pnpm --filter @leyden/web exec playwright install --with-deps chromium
+      - name: every page of the finished site opens
+        run: node apps/web/scripts/open-build.mjs
 
   lightning:
     runs-on: ubuntu-latest

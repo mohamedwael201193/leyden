@@ -1,19 +1,30 @@
-name: release the contract
-# Builds the jar in public, publishes the file and lets StellarExpert match it with this source.
+name: release the contracts
+# Builds a contract in public, publishes the file and lets StellarExpert match it with this source.
 on:
   push:
-    tags: ['jar-v*']
+    tags: ['jar-v*', 'allowance-v*']
 permissions:
   id-token: write
   contents: write
   attestations: write
 jobs:
   jar:
+    if: startsWith(github.ref_name, 'jar-')
     uses: stellar-expert/soroban-build-workflow/.github/workflows/release.yml@main
     with:
       release_name: ${{ github.ref_name }}
       release_description: The jar, built from this commit.
       relative_path: contracts/jar
       package: jar
+    secrets:
+      release_token: ${{ secrets.GITHUB_TOKEN }}
+  allowance:
+    if: startsWith(github.ref_name, 'allowance-')
+    uses: stellar-expert/soroban-build-workflow/.github/workflows/release.yml@main
+    with:
+      release_name: ${{ github.ref_name }}
+      release_description: The allowance, built from this commit.
+      relative_path: contracts/allowance
+      package: allowance
     secrets:
       release_token: ${{ secrets.GITHUB_TOKEN }}

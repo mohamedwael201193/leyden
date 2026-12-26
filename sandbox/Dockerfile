@@ -7,5 +7,6 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-to
 ENV PATH=/root/.cargo/bin:$PATH
 WORKDIR /leyden
 COPY . .
-RUN pnpm install --frozen-lockfile && cd contracts/jar && cargo test --locked --no-run
+RUN pnpm install --frozen-lockfile
+RUN for c in jar allowance; do (cd contracts/$c && cargo test --locked --no-run) || exit 1; done
 ENTRYPOINT ["node", "scripts/judge.mjs"]
