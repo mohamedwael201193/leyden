@@ -9,8 +9,8 @@ import { reach } from '../../lib/reach';
 import { Note } from './Note';
 
 const ICON = { ok: <Check size={18} strokeWidth={3} aria-label="holds" />, wrong: <X size={18} strokeWidth={3} aria-label="does not hold" />, skip: <Minus size={18} strokeWidth={3} aria-label="not checked here" /> };
-/** The payments, the contracts and the thefts, each one a group of checks. */
-const GROUPS = 1 + evidence.payments.length + evidence.thefts.length;
+/** The contracts, the price, the payments, the tab, the two keys and the thefts, each one a group of checks. */
+const GROUPS = 4 + evidence.payments.length + evidence.thefts.length;
 
 /** How the list begins the name of every theft. The roll shows it as a sign instead. */
 const THEFT = 'A theft that was sent for real: ';
@@ -33,7 +33,7 @@ export function SelfCheck() {
         const init = { signal: AbortSignal.timeout(20_000) };
         // The payer's wallet service does not answer browsers of other sites, so this one forwards the question (vercel.json).
         if (host === 'cashu.mutinynet.com') return fetch(`/payer-wallet/${pathname.split('/').pop() ?? ''}`, init);
-        return evidence.payments.some((p) => p.lightning === url) ? reach(url, init) : fetch(url, init);
+        return host === 'lnurl.mutinynet.com' ? reach(url, init) : fetch(url, init);
       };
       for await (const part of checkEvidence(evidence, ask)) setParts((p) => [...p, part]);
       setState('done');
@@ -73,7 +73,7 @@ export function SelfCheck() {
           <a className="link" href={`${config.repo}/blob/main/docs/evidence.json`} target="_blank" rel="noreferrer">
             the same list
           </a>
-          , and compares both contracts with the files that GitHub has built.
+          , and compares every contract with the file that GitHub has built.
         </Note>
       </div>
       <div className="roll">
@@ -82,8 +82,12 @@ export function SelfCheck() {
           {parts.length === 0 ? (
             <dl className="roll__stub">
               <div>
-                <dt>Payments</dt>
+                <dt>Payments through the jar</dt>
                 <dd className="num">{evidence.payments.length}</dd>
+              </div>
+              <div>
+                <dt>Payments from one tab</dt>
+                <dd className="num">{evidence.tab.count}</dd>
               </div>
               <div>
                 <dt>Thefts, sent for real</dt>

@@ -1,22 +1,25 @@
 # For agents and people in a hurry
 
-Leyden pays any Lightning invoice or address with USDC on Stellar, and turns Lightning payments into USDC on Stellar. The money waits in a contract, `contracts/jar`, that reads the shop's signed bill itself and that only the payment's secret opens. A second contract, `contracts/allowance`, lets a key pay such bills up to a limit and do nothing else.
+Leyden pays any Lightning invoice or address with USDC on Stellar, and turns Lightning payments into USDC on Stellar. The money waits in a contract, `contracts/jar`, that reads the shop's signed bill itself and that only the payment's secret opens. Four small contracts stand around it: `contracts/tab` (many small purchases, two transactions), `contracts/allowance` (a key that can only pay bills, up to a limit), `contracts/price` (a price that three oracles agree on) and `contracts/quantum` (a second, quantum-safe key for an account).
 
 ## Check it without trusting us
 
 ```bash
-node scripts/judge.mjs   # 4 min: installs, runs every test, checks the evidence, makes three payments, prints one table
+node scripts/judge.mjs   # 6 min: installs, runs every test, checks the evidence, makes new payments, prints one table
 ```
 
 In a clean box: `docker build -f sandbox/Dockerfile -t leyden . && docker run --rm leyden`. Without a network: `docker run --rm --network none leyden --offline`. Or one step at a time:
 
 ```bash
 pnpm install
-pnpm verify          # 5 s: every on-chain claim in docs/evidence.json, against public networks only
+pnpm verify          # 20 s: every on-chain claim in docs/evidence.json, against public networks only
 pnpm demo            # 30 s: a new account pays a real test invoice through the live provider
 pnpm demo:receive    # 30 s: a new account receives a Lightning payment as dollars
 pnpm demo --refund   # 2.5 min: the provider stays silent and the dollars come home
 pnpm demo:allowance  # 1 min: a key with $1.50 a day pays a bill, and is refused everything else
+pnpm demo:tab        # 1 min: one tab, 25 Lightning payments, two transactions
+pnpm demo:attacks    # 1.5 min: eight thefts, sent for real. The ledger keeps the failed transactions
+pnpm survey          # real invoices of paid web services, read by the contract. Nothing is paid
 ```
 
 Nothing to fill in, no keys, no wallet. Node 24 and pnpm 10.
@@ -27,7 +30,8 @@ Nothing to fill in, no keys, no wallet. Node 24 and pnpm 10.
 pnpm dev                                  # the site on http://localhost:5190, with the live provider
 pnpm typecheck && pnpm lint && pnpm test  # TypeScript: about a minute
 cd contracts/jar && cargo test            # the contract that holds the money
-cd contracts/allowance && cargo test      # the contract that limits a key
+cd contracts/tab && cargo test            # and the same in allowance, price and quantum
+python contracts/mutants.py tab           # breaks a contract in small ways and counts what its tests notice
 ```
 
 `lightning/` is a Rust program that CI builds and runs against a private Bitcoin network. Locally: `cargo build` there, then `node test/regtest.mjs target/debug/leyden-lightning` with `bitcoind` on the PATH (Linux).
@@ -38,6 +42,11 @@ cd contracts/allowance && cargo test      # the contract that limits a key
 |---|---|
 | Who can take the dollars, and when? | `contracts/jar/src/lib.rs` |
 | How does a contract read a Lightning invoice? | `contracts/jar/src/bill.rs` |
+| How can a hundred purchases need two transactions? | `contracts/tab/src/lib.rs`, `packages/pay/src/tab.ts` (payer), `apps/provider/src/tabs.ts` (provider) |
+| Where does the price come from? | `contracts/price/src/lib.rs` |
+| How does one touch give two signatures? | `contracts/quantum/src/lib.rs`, `packages/pay/src/quantum.ts`, `apps/web/src/lib/passkey.ts` |
+| How does an agent pay a web service (L402, MPP)? | `packages/pay/src/l402.ts`, `packages/agent/src/wallet.ts`; a shop to try it on: `apps/provider/src/richard.ts` |
+| What did we get wrong? | `docs/FOUND.md` |
 | What can a key with an allowance do? | `contracts/allowance/src/lib.rs`, `packages/pay/src/allowance.ts` |
 | How can a provider pay without a Lightning node? | `apps/provider/src/light.ts`, `ecash.ts` |
 | What does the app check before it signs? | `packages/pay/src/quote.ts`, `receive.ts`, `address.ts`, `bolt11.ts` |

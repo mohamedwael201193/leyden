@@ -1320,13 +1320,13 @@
 .tab__slate .tally {
   max-height: none;
 }
-.tab__slate dd {
+.slate.tab__slate dd {
   font-size: clamp(24px, 2.6vw, 38px);
 }
-.tab__slate dl {
+.slate.tab__slate dl {
   grid-template-columns: 1.3fr 1fr 1fr;
 }
-.tab__slate dt {
+.slate.tab__slate dt {
   font-size: 16px;
 }
 .tab__slate figcaption {
@@ -1345,7 +1345,7 @@
   }
 }
 @media (max-width: 560px) {
-  .tab__slate dl {
+  .slate.tab__slate dl {
     grid-template-columns: 1fr 1fr;
   }
 }

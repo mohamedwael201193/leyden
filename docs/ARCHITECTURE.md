@@ -74,9 +74,43 @@ The code is in [`apps/web/src/lib/passkey.ts`](../apps/web/src/lib/passkey.ts) a
 
 That costs about 4 million of the 400 million instructions that a transaction may use, and `pay` as a whole about 5 million. A bill has 300 to 500 letters. The longest one it reads has 4,096, and costs about 24 million.
 
-Knowing the amount in satoshis and the amount in dollars, the contract can judge the price. It asks a price oracle (SEP-40, Reflector on both networks) and refuses more than the payer allows.
+Knowing the amount in satoshis and the amount in dollars, the contract can judge the price. It asks [the price guard](#the-price-of-bitcoin) and refuses more than the payer allows.
 
 `receipt(hash, node)` returns the secret of a bill that has opened the jar, so that other contracts can act on it. What it proves and what it does not: [SECURITY.md](../SECURITY.md#known-limits).
+
+## The price of bitcoin
+
+One price feed can stop, be wrong or be bought. [`contracts/price`](../contracts/price) asks three that do not know each other, each in its own language: Reflector, RedStone and Chainlink. It drops every answer that is too old, takes the middle one of the rest, and answers only if a second feed is within one percent of it. So one liar changes nothing, and when all of them disagree there is no price. The guard speaks SEP-40 like any oracle, so the jar did not have to change for it. Its feeds are fixed for ever.
+
+Reflector writes every five minutes and may be fifteen minutes old. The other two write when the price has moved, and at least once a day, so they may be 25 hours old.
+
+## A tab
+
+One payment through the jar takes three transactions, about ten seconds and nearly a cent of network fees. [`contracts/tab`](../contracts/tab) is for everything that costs less than that. It is the first hop of a Lightning payment, made of a Stellar contract:
+
+1. `open` puts dollars on a tab with one provider and names a fresh key.
+2. For each purchase that key signs a voucher: "I have spent this much before, and this much more if you show the secret behind this hash." The hash is the one in the shop's bill.
+3. The provider saves the voucher, pays the bill and gives the secret back. The next voucher counts that purchase as spent. The purchases go one after the other.
+4. `close` pays the provider what the last voucher says and sends the rest back, in one transaction.
+
+| If | Then |
+|---|---|
+| The provider does not pay the shop | It has no secret, and its voucher is worth nothing more than the one before |
+| The payer's program forgets everything | The provider gives back the last voucher. The payer's own signature under it proves how much was spent |
+| The provider hides a voucher | It loses that purchase itself |
+| The payer wants the rest back at once | `hurry` gives the provider one hour to close. After that `refund` sends everything back |
+| A Lightning payment is still on its way when the tab closes | Its dollars stay in the contract for two days. `claim` brings the secret, `give_back` says that the payment failed |
+| The provider stops in the middle | It continues from its database. The node pays a bill once, however often it is asked |
+
+The contract never sees the bills of a tab, only their hashes. So here the payer's own program has to read each bill before it signs, and the library does. The provider's side is in [`tabs.ts`](../apps/provider/src/tabs.ts), the payer's in [`tab.ts`](../packages/pay/src/tab.ts).
+
+## A second key that is quantum-safe
+
+A passkey signs with a curve. Its public key is on the ledger, and a large quantum computer could work out the private one. So the owner can add a key of another kind, ML-DSA-65, to the same rule of the account. OpenZeppelin's account then asks for both signatures. [`contracts/quantum`](../contracts/quantum) checks the second one with a function that Stellar has had since Protocol 30.
+
+The key is made from 32 bytes that the passkey itself computes (the WebAuthn PRF extension), in the same touch that signs. It is never stored, and it is there on every device that shares the passkey. The account keeps only the 32 bytes of its SHA-256.
+
+Not protected: open tabs and allowances (their own keys are of the old kind, and at risk is what is on them), the account that pays the fee, the issuer of the dollar, Stellar's validators and Lightning.
 
 ## Providers, bonds and the list
 

@@ -4,7 +4,8 @@ import { ArrowUpRight, ShieldCheck, ShieldX } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { config, contractLink, hasReal, provider, txLink } from '../../lib/config';
+import evidence from '../../../../../docs/evidence.json';
+import { config, hasReal, provider, txLink } from '../../lib/config';
 import { jar } from '../../lib/jar';
 import { useLatest, useStatus } from '../../lib/live';
 import { marketPrice } from '../../lib/market';
@@ -48,14 +49,12 @@ const oneLetter = (bill: string) => {
 
 type Try = { title: string; text: string; /** The same theft, sent for real once. */ sent?: string; /** This one is no theft, and has to be allowed. */ honest?: boolean; run: () => Promise<{ stopped: boolean; answer: string }> };
 
-/** Five calls that went out although they could not work (`pnpm demo:attacks`). The ledger keeps them, and `pnpm verify` checks them. */
-const SENT = {
-  letter: '722995131ea0c31fe3428d4377231d1ca36088701938deee3c80fea7e70b1321',
-  price: '55a41a76136a6a7af3704eb5ab7b333eba70b7f71ed1c7abff0329bb91cbbe45',
-  guess: 'e7b5c24efd5a97dcbf8939ed51f759ba2b7fc79237accd83c66af70e92e6458f',
-  again: '6079d2dc35e0a25089b6ea97d5e9add03f7c3f491d33db3113b5d557c8f4224c',
-  refund: 'c1d6c3068a87db05742d1d4fcc12f337af0624919b10f36d3dfd34def25a2a24',
-};
+/** The same thefts, sent once although they could not work (`pnpm demo:attacks`). The ledger keeps them, and `pnpm verify` checks them. */
+const sentFor = (call: string, error: number) => evidence.thefts.find((x) => x.at === 'the jar' && x.call === call && x.error === error)?.tx;
+const SENT = { letter: sentFor('pay', 41), price: sentFor('pay', 26), guess: sentFor('claim', 6), again: sentFor('claim', 5), refund: sentFor('refund', 5) };
+
+/** Where the source of each contract is. */
+const SOURCE: Record<string, string> = { 'the jar': 'jar', 'the tab': 'tab', 'the allowance': 'allowance', 'the price guard': 'price', 'the second key': 'quantum' };
 
 export function ProofPage() {
   const latest = useLatest(20).data;
@@ -69,7 +68,7 @@ export function ProofPage() {
       ? [
           { title: 'First an honest one: the right bill, at the right price', text: 'A contract that refuses everything would look just as safe. This one has to pass.', honest: true, run: () => pay(us, (b) => b, 1.01) },
           { title: 'Change one letter of the shop’s bill', text: 'A thief on the way changes the bill, so that the money goes somewhere else. The contract reads the bill itself.', sent: SENT.letter, run: () => pay(us, oneLetter, 1.01) },
-          { title: 'Charge a tenth too much', text: 'The contract knows what the shop gets, and asks a price oracle on Stellar what that is worth.', sent: SENT.price, run: () => pay(us, (b) => b, 1.1) },
+          { title: 'Charge a tenth too much', text: 'The contract knows what the shop gets, and asks three price oracles on Stellar what that is worth.', sent: SENT.price, run: () => pay(us, (b) => b, 1.1) },
         ]
       : []),
     ...(done && secret
@@ -140,21 +139,26 @@ export function ProofPage() {
         <h2>
           <span className="num">{hasReal ? 5 : 4}</span> Read and run the code
         </h2>
-        <p>The contract has no owner, no fee and no way to change its code. The tests cover every way money can leave it.</p>
+        <p>Five small contracts. None of them has an owner, a fee or a way to change its code.</p>
+        <ul className="sources">
+          {evidence.contracts.map((c) => (
+            <li key={c.address}>
+              <b>{c.name.replace(/^the /, '').replace(/^./, (x) => x.toUpperCase())}</b>
+              <a className="link" href={`https://stellar.expert/explorer/testnet/contract/${c.address}`} target="_blank" rel="noreferrer">
+                On Stellar
+              </a>
+              <a className="link" href={`${config.repo}/blob/main/contracts/${SOURCE[c.name]}/src/lib.rs`} target="_blank" rel="noreferrer">
+                Source
+              </a>
+              <a className="link" href={`${config.repo}/blob/main/contracts/${SOURCE[c.name]}/src/test.rs`} target="_blank" rel="noreferrer">
+                Tests
+              </a>
+            </li>
+          ))}
+        </ul>
         <pre className="cmd" tabIndex={0}>
-          <code>{`git clone ${config.repo}\ncd leyden/contracts/jar && cargo test`}</code>
+          <code>{`git clone ${config.repo}\ncd leyden && node scripts/judge.mjs`}</code>
         </pre>
-        <div className="row">
-          <a className="link" href={contractLink} target="_blank" rel="noreferrer">
-            The contract on Stellar
-          </a>
-          <a className="link" href={`${config.repo}/blob/main/contracts/jar/src/lib.rs`} target="_blank" rel="noreferrer">
-            Its source
-          </a>
-          <a className="link" href={`${config.repo}/actions`} target="_blank" rel="noreferrer">
-            Automatic checks
-          </a>
-        </div>
       </section>
     </div>
   );

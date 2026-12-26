@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Bot, ChevronDown, Eye, KeyRound, ReceiptText, ScanSearch, Send, ShieldAlert, Wallet } from 'lucide-react';
+import { Bot, ChevronDown, Eye, Globe, KeyRound, ReceiptText, ScanSearch, Send, ShieldAlert, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
@@ -156,12 +156,13 @@ function HandOver({ held, done }: { held: Held; done: () => void }) {
       </div>
       {agent ? (
         <>
-          <p>For any agent that speaks the Model Context Protocol. It gets four tools:</p>
+          <p>For any agent that speaks the Model Context Protocol. It gets five tools:</p>
           <p className="chips">
             <Chip icon={Wallet}>What is left</Chip>
             <Chip icon={ScanSearch}>Read a bill</Chip>
             <Chip icon={ReceiptText}>Pay a bill</Chip>
             <Chip icon={Send}>Pay an address</Chip>
+            <Chip icon={Globe}>Buy from the web</Chip>
           </p>
           <pre className="cmd given__setup" tabIndex={0}>
             <code>{setup.replace(held.secret, `${held.secret.slice(0, 5)}…`)}</code>

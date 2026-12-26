@@ -19,12 +19,20 @@ The app checks what the provider says before anything is signed: the invoice's o
 
 - Dollars can leave a lock in two ways only: to the payee with the secret before the deadline, or back to the payer.
 - The contract reads the shop's bill itself. The payer signs for the bill, and nobody can tell the contract another amount, another shop or another date than the shop's own Lightning node has signed.
-- With a limit from the payer it refuses a price too far above the market, which it works out from the bill and a public price oracle on Stellar. The app always sets that limit, and says so when the oracle has no fresh price.
+- With a limit from the payer it refuses a price too far above the market, which it works out from the bill and three public price oracles on Stellar. The app always sets that limit, and says so when they have no fresh price.
 - Nobody can stand in the way of a payment. Any number of people can have dollars in the jar for one bill, each with a provider of their own.
 - A provider can collect only after it has promised on the ledger, and only for exactly the dollars it has seen. A tenth of the payment is tied from its bond meanwhile. If the promise is still open when the deadline comes, the payer gets the payment back and that tenth on top, whoever sends it. A provider that gives the dollars back before the deadline loses nothing, however long it took: a shop can hold a Lightning payment for hours, and the provider cannot help it.
 - No payer can hold a provider to a promise. If the payer's account takes no dollars, the provider lets go with `release`, and the dollars wait in the jar until the account takes them.
 - Once the jar has seen the secret of a shop's bill, nobody can promise for that bill any more. The limits of this are [below](#known-limits).
 - One dollar of every bond stands behind nothing and stays until the provider leaves the list, so the list cannot be filled for nothing.
+- No owner, no fee, no upgrade, no pause.
+
+## What a tab guarantees
+
+- The provider gets what the payer's key has signed for, and for the last purchase only together with the shop's secret. Everything else goes back to the payer.
+- A voucher is good for one tab, one contract and one network. A key opens one tab and never a second, so an old voucher is never worth anything again.
+- The payer never needs the provider to get the rest back: `hurry`, one hour, `refund`.
+- A shop that holds a payment back gains nothing: its dollars stay in the contract until the secret is known or two days are over.
 - No owner, no fee, no upgrade, no pause.
 
 ## What an allowance guarantees
@@ -42,8 +50,8 @@ What a stolen key can cost is the limit, and around the end of a period up to tw
 
 - Every example of the Lightning specification, 2,000 random bills against another implementation, 300 bills with the other form of the signature, and one bill with every single letter changed in turn: [`bills.rs`](contracts/jar/src/test/bills.rs).
 - 36,000 random calls in 600 short lives, checked after every single one against a small model, so that nobody has a cent too much or too little: [`random.rs`](contracts/jar/src/test/random.rs).
-- One test for each rule and one for each attack that we know of: [the jar](contracts/jar/src/test.rs) and [the allowance](contracts/allowance/src/test.rs), which is also tested with real signatures that the ledger's own code checks.
-- AI reviewers that had no part in writing it attacked both contracts, the provider and the library. They found real holes, among them a payer who could make an honest provider break its promise. Each one was closed, and each has a test now. That is not an audit.
+- One test for each rule and one for each attack that we know of: [the jar](contracts/jar/src/test.rs), [the tab](contracts/tab/src/test.rs), [the price guard](contracts/price/src/test.rs), [the second key](contracts/quantum/src/test.rs) and [the allowance](contracts/allowance/src/test.rs), which is also tested with real signatures that the ledger's own code checks.
+- AI reviewers that had no part in writing it attacked the jar, the allowance, the provider and the library. They found real holes. [What they found](docs/FOUND.md), and the test that guards each one now. That is not an audit, and the tab, the price guard and the second key are younger than those reviews.
 
 ## Known limits
 
@@ -57,7 +65,10 @@ What a stolen key can cost is the limit, and around the end of a period up to tw
 - **A receiver's last minute.** The claim shows the secret to the public. The library ends it before the deadline and asks for 45 seconds at least, so that it cannot fail with the secret in plain sight. The public server that passes it on sees the secret a few seconds before the ledger does.
 - **Long bills.** The contract reads bills of up to 4,096 letters. Longer ones, with more than about forty private routes, are valid on Lightning and are refused here.
 - **A held payment.** A shop that is also the payer can hold a Lightning payment open for up to 2.4 hours. A provider's bond covers ten times its size in open payments, $250 today. So somebody with test money can make a provider busy. See [what the provider risks](docs/ARCHITECTURE.md#what-the-provider-risks).
-- **The price oracle** is Reflector's public feed. If it has no fresh price, the app says so and compares the price only by itself, with two exchanges.
+- **The price oracles** are Reflector, RedStone and Chainlink. Two of them have to agree within one percent. If they do not, the app says so and compares the price only by itself, with two exchanges. Two that lie together could make the contract accept a wrong price, and the app would still notice.
+- **A tab is with one provider.** If it goes offline, nothing more can be bought from that tab, and the rest comes back an hour after the payer asks the contract for it. The contract does not see the bills of a tab, so the payer's own program has to read them. One purchase at a time.
+- **The key of a tab** lies in the browser, or with the agent that got it. Whoever has it can spend what is on the tab, and nothing else.
+- **The second key** is made by the passkey. Some devices cannot do that, and on them it cannot be added. If a passkey ever stops giving the same bytes, the account cannot be opened any more, just as when the passkey is lost.
 - **The site's own reader.** Some Lightning addresses do not answer browsers, so the site fetches those public pages for the app ([`apps/web/api/ask.ts`](apps/web/api/ask.ts)). Whoever controls the site could swap an invoice there. They could also change the app itself, so this adds nobody new to trust.
 - **The fingerprint account** is as safe as the passkey behind it. Lose every device that has the passkey, and the account is lost: there is no recovery contact yet. The account's contract comes from OpenZeppelin and has been audited in an earlier version. The kit that drives it has not been audited.
 - **The fee account** of a fingerprint account keeps its key in the browser's storage. Whoever steals it can spend its test XLM and nothing else.

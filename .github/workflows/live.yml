@@ -32,6 +32,8 @@ jobs:
           pnpm demo:receive
       - name: a key with an allowance pays a bill and is refused everything else
         run: pnpm demo:allowance
+      - name: one tab, twenty Lightning payments, two transactions
+        run: pnpm demo:tab 20
 
   browser:
     runs-on: ubuntu-latest

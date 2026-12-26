@@ -58,7 +58,7 @@ export function Hero() {
         <div id="hero-title">
           <Rise as="h1" now text="Pay any Lightning code with Stellar dollars." />
         </div>
-        <p>Your dollars wait in a jar on Stellar. Only the shop&rsquo;s own receipt can open it.</p>
+        <p>Your dollars wait in a jar on Stellar. The jar reads the shop&rsquo;s own bill, and only the shop&rsquo;s receipt opens it.</p>
         <div className="hero__doors">
           <Link className="btn" to="/app?start=guest">
             Try it, no wallet

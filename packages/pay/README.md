@@ -15,7 +15,7 @@ const provider = new ProviderClient('https://leyden-provider.onrender.com');
 const jar = new Jar({
   rpcUrl: 'https://soroban-testnet.stellar.org',
   networkPassphrase: 'Test SDF Network ; September 2015',
-  contract: 'CAWO4MCPBKCAT5A36EIZLIGHKCR3DGFIHS5ZVH5LFBFQXJPXA7DKUKKP',
+  contract: 'CC72MEWFYJXWQIO6KEWVJXTQTYXHLL3BK4HCUQBLD5SQHOY2JHBHLSOV',
   token: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA', // Circle's test USDC
 });
 ```
@@ -42,9 +42,26 @@ for await (const payment of provider.follow(quote.hash)) {
 }
 ```
 
-The payer signs for the shop's own bill, and the contract reads it again. `buildLock` also lets the contract compare the price with an oracle on Stellar, at most 2.5% above the market. Its answer has `fair: false` when the oracle had no fresh price.
+The payer signs for the shop's own bill, and the contract reads it again. `buildLock` also lets the contract compare the price with three oracles on Stellar, at most 2.5% above the market. Its answer has `fair: false` when they had no fresh price.
 
 If the provider never promises, `jar.refund(hash, payer, caller)` sends the dollars back once the deadline has passed. Anyone may send it, and the dollars can only go to the payer, who can then give the same bill to another provider.
+
+### Many small purchases from a tab
+
+```ts
+import { newTabSecret, TabDesk, tabId, TabWallet } from '@leyden/pay';
+
+const desk = new TabDesk({ rpcUrl, networkPassphrase, token, contract: 'CCEZOD7P7N5K6ZWB3QGPSU3ZT7Y2CSRKFX2CYXPSZ4G7DLZJCVDA2VPJ' });
+const secret = newTabSecret();                              // the tab's own key. Keep it until the tab is closed
+const { xdr } = await desk.open(wallet.address, providerAddress, tabId(secret), 10_000_000n, 86_400); // $1 for a day
+await desk.send(await wallet.sign(xdr));                    // the only transaction of the payer
+
+const tab = new TabWallet({ contract, networkPassphrase, url: providerUrl, secret });
+const { secret: receipt, seconds } = await tab.buy(invoiceText, 500_000n, marketPrice); // at most 5 cents
+await tab.finish();                                         // the provider is paid, and the rest comes back
+```
+
+`buy` signs a voucher that counts only together with the secret of that invoice, checks the secret that comes back, and pays one purchase after the other. It needs no memory: `look` gets the last voucher from the provider and checks the payer's own signature under it. If the provider is gone, `desk.hurry` and, an hour later, `desk.refund` bring everything back.
 
 ### Ask everybody on the ledger
 

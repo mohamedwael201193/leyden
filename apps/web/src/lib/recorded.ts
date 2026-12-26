@@ -9,10 +9,10 @@ export const RECORDED = {
 export const RECORDED_TAB = {
   count: 100,
   sats: 10,
-  middle: 0.5,
-  spent: '5868000',
-  openTx: '0ae6c6a45823a7b20b19ec3b5fa5cbabaeb2463f56a47471475b88a6b5b985c6',
-  closeTx: '6b58289ce2e95f1773be0f92a3801d470d00d0ac973599765b93a995cf1016d0',
+  middle: 0.6,
+  spent: '5868628',
+  openTx: '2c6a17fe5b30b15761b05b2fd39b32650861b08c9086a950ee82438d926d9044',
+  closeTx: '8ea920da483bedd488559aa00ea71a7cd75c34eb56fee1d567499a1c68225df4',
 };
 /** The bill of that payment. It belongs to the test network's own faucet and is paid. */
 export const RECORDED_BILL =

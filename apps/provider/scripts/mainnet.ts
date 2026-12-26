@@ -1,6 +1,6 @@
 // Puts the jar on the Stellar main network and proves it with real money: one refund and one payment.
 //   pnpm mainnet:proof                 shows the address to fund, what is there and what comes next
-//   pnpm mainnet:proof deploy          uploads the contract, byte for byte the one that was tested, and creates the jar
+//   pnpm mainnet:proof deploy          uploads two contracts, byte for byte the ones that were tested, and creates the price guard and the jar
 //   pnpm mainnet:proof open            puts the provider on the list, with a bond of $1.20
 //   pnpm mainnet:proof fill 3000       an invoice over 3,000 sats. Pay it from any Lightning wallet: it fills the purse
 //   pnpm mainnet:proof refund          locks some cents, promises nothing, waits two minutes and takes it back
@@ -10,8 +10,7 @@
 // The two keys and the purse are made on this computer, in ~/.leyden, and never leave it.
 import { accountArg, amountArg, hashArg, invoiceFrom, Jar, openAddress, prepareCall, readCode, sendAndWait, timeArg } from "@leyden/pay";
 import type { Quote } from "@leyden/pay";
-import { Address, Asset, Contract, Horizon, Keypair, nativeToScVal, Networks, Operation, rpc, scValToNative, TransactionBuilder } from "@stellar/stellar-sdk";
-import type { xdr } from "@stellar/stellar-sdk";
+import { Address, Asset, Contract, Horizon, Keypair, nativeToScVal, Networks, Operation, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,11 +21,18 @@ import { sqlite } from "../src/databases.ts";
 import { LightNode } from "../src/light.ts";
 import { realClock } from "../src/tools.ts";
 
-/** The file that is on the test network too. GitHub's own build and a build on this computer are both exactly this one. */
-const CODE = "8ec4a913d827e542086c3e0d6464c2a431479473398b361a3d835af2908c8f8b";
-const RELEASE = "https://github.com/mohamedwael201193/leyden/releases/download/jar-v2.1.0_contracts_jar_jar_pkg2.1.0_cli30.1.0/jar_v2.1.0.wasm";
-/** The ledger names its price before anything is paid. Above these, nothing is sent. */
-const MOST = { upload: 50, create: 6 };
+const RELEASES = "https://github.com/mohamedwael201193/leyden/releases/download";
+/**
+ * The files that are on the test network too. GitHub's own build and a build on this computer are both exactly these.
+ * The ledger names its price before anything is paid. Above `most` XLM nothing is sent.
+ */
+const CODES = {
+  guard: { name: "the price guard", hash: "7c1df27776d99a9c3a464fcd33e185697db6baae22f27a48c3683b1bc001dcb8", release: `${RELEASES}/price-v1.0.0_contracts_price_price_pkg1.0.0_cli30.1.0/price_v1.0.0.wasm`, most: 16 },
+  jar: { name: "the jar", hash: "8ec4a913d827e542086c3e0d6464c2a431479473398b361a3d835af2908c8f8b", release: `${RELEASES}/jar-v2.1.0_contracts_jar_jar_pkg2.1.0_cli30.1.0/jar_v2.1.0.wasm`, most: 50 },
+} as const;
+const MOST_FOR_CREATING = 6;
+/** Chainlink's number for the price of bitcoin in dollars, on both networks. */
+const CHAINLINK_BITCOIN = "01a0b4d920000332000000000000000000000000000000000000000000000000";
 /** One dollar keeps the place on the list, and the rest stands behind payments of up to two dollars. */
 const BOND = "1.2000000";
 const PLACES = {
@@ -38,8 +44,9 @@ const PLACES = {
     explorer: "public",
     payTo: "bitcoinbeach@blink.sv",
     invoices: "mainnet",
-    /** Reflector, the price oracle on Stellar, and the number of this bitcoin network in the contract. */
-    oracle: "CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN",
+    /** The price oracles that the guard asks: Reflector, RedStone and Chainlink. */
+    oracles: ["CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN", "CBLEPHLNPTCW3DY2NF5BYCZVECIP2K6YWBA3JDTU3HMQV6AKXB5GKTXA", "CDQBHEUGLDHMSUHG4IH33RJBUTMNCZOT4JIAQR4WZFRDZW6DR6S32ZLZ"],
+    /** The number of this bitcoin network in the contract. */
     bitcoin: 0,
     /** Keeps the few sats of the purse. */
     mint: "https://mint.minibits.cash/Bitcoin",
@@ -52,7 +59,7 @@ const PLACES = {
     explorer: "testnet",
     payTo: "refund@lnurl.mutinynet.com",
     invoices: "signet",
-    oracle: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+    oracles: ["CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63", "CA4ANRUJLWRNEY6JT46LP2O7YM2R7HJWYWWIQUPW3WQEYXTV7GHIPC3L", "CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4"],
     bitcoin: 1,
     mint: "https://cashu.mutinynet.com",
   },
@@ -60,12 +67,13 @@ const PLACES = {
 const network = z.enum(["mainnet", "testnet"]).parse(process.env.NETWORK ?? "mainnet");
 const place = PLACES[network];
 const rpcUrl = process.env.STELLAR_RPC_URL ?? place.rpc;
-const NEED_XLM = 65;
+const NEED_XLM = 80;
 const DOLLAR = "1.0000000";
 
 const Kept = z.object({
   provider: z.string(),
   payer: z.string(),
+  guard: z.string().nullable().default(null),
   contract: z.string().nullable().default(null),
   /** A lock that is still open, so that a stopped run can be picked up. */
   open: z
@@ -164,11 +172,36 @@ async function asProvider(what: string, name: "accept" | "give_back" | "open" | 
 }
 
 /** The very bytes that run on the test network, or GitHub's public build of them. Anything else is refused. */
-async function testedCode(): Promise<Buffer> {
-  const fromTestnet = await new rpc.Server(PLACES.testnet.rpc).getContractWasmByHash(CODE, "hex").catch(() => null);
-  const wasm = Buffer.from(fromTestnet ?? new Uint8Array(await (await fetch(RELEASE)).arrayBuffer()));
-  if (createHash("sha256").update(wasm).digest("hex") !== CODE) throw new Error("This file is not the one that was tested.");
+async function testedCode({ hash, release }: Code): Promise<Buffer> {
+  const fromTestnet = await new rpc.Server(PLACES.testnet.rpc).getContractWasmByHash(hash, "hex").catch(() => null);
+  const wasm = Buffer.from(fromTestnet ?? new Uint8Array(await (await fetch(release)).arrayBuffer()));
+  if (createHash("sha256").update(wasm).digest("hex") !== hash) throw new Error("This file is not the one that was tested.");
   return wasm;
+}
+type Code = (typeof CODES)[keyof typeof CODES];
+
+/** Uploads one contract if it is not there yet, and makes one of it. */
+async function create(code: Code, wasm: Buffer, constructorArgs: xdr.ScVal[]): Promise<string> {
+  // An upload that already happened is not paid twice.
+  const known = await server.getContractWasmByHash(code.hash, "hex").catch(() => null);
+  if (!known) await host(`The code of ${code.name} is on the network`, Operation.uploadContractWasm({ wasm }), code.most);
+  const operation = Operation.createCustomContract({ address: new Address(provider.publicKey()), wasmHash: Buffer.from(code.hash, "hex"), salt: randomBytes(32), constructorArgs });
+  const made = z.string().regex(/^C[A-Z2-7]{55}$/).parse(await host(`${code.name} exists`, operation, MOST_FOR_CREATING));
+  console.log(`${code.name}: ${made}`);
+  return made;
+}
+
+/** The three feeds as the guard wants them: who is asked, in which language, and how old an answer may be. */
+function feeds(): xdr.ScVal {
+  const [reflector, redstone, chainlink] = place.oracles;
+  const word = (s: string): xdr.ScVal => xdr.ScVal.scvSymbol(s);
+  const feed = (seconds: number, ...source: xdr.ScVal[]): xdr.ScVal =>
+    xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: word("oldest"), val: timeArg(seconds) }), new xdr.ScMapEntry({ key: word("source"), val: xdr.ScVal.scvVec(source) })]);
+  return xdr.ScVal.scvVec([
+    feed(900, word("Sep40"), accountArg(reflector)),
+    feed(90_000, word("RedStone"), accountArg(redstone)),
+    feed(90_000, word("Chainlink"), accountArg(chainlink), hashArg(CHAINLINK_BITCOIN)),
+  ]);
 }
 
 async function deploy(): Promise<void> {
@@ -176,22 +209,14 @@ async function deploy(): Promise<void> {
     console.log(`The jar is already there: ${kept.contract}`);
     return;
   }
-  const wasm = await testedCode();
+  const [guard, jarCode] = [await testedCode(CODES.guard), await testedCode(CODES.jar)];
   const have = await balance(provider.publicKey());
-  if (!have || have.xlm < 55) throw new Error(`Send XLM to ${provider.publicKey()} first.`);
-  await agree(`Uploading the contract (${String(wasm.length)} bytes, about 40 XLM) and creating the jar.`);
-  // An upload that already happened is not paid twice.
-  const known = await server.getContractWasmByHash(CODE, "hex").catch(() => null);
-  if (!known) await host("The code is on the network", Operation.uploadContractWasm({ wasm }), MOST.upload);
-  const create = Operation.createCustomContract({
-    address: new Address(provider.publicKey()),
-    wasmHash: Buffer.from(CODE, "hex"),
-    salt: randomBytes(32),
-    constructorArgs: [accountArg(token), nativeToScVal(place.bitcoin, { type: "u32" }), accountArg(place.oracle)],
-  });
-  kept.contract = z.string().regex(/^C[A-Z2-7]{55}$/).parse(await host("The jar exists", create, MOST.create));
+  if (!have || have.xlm < (kept.guard === null ? 68 : 55)) throw new Error(`Send XLM to ${provider.publicKey()} first.`);
+  await agree(`Uploading two contracts (${String(guard.length + jarCode.length)} bytes, about 55 XLM), and creating the price guard and the jar.`);
+  kept.guard ??= await create(CODES.guard, guard, [feeds()]);
   save();
-  console.log(`the jar: ${kept.contract}`);
+  kept.contract = await create(CODES.jar, jarCode, [accountArg(token), nativeToScVal(place.bitcoin, { type: "u32" }), accountArg(kept.guard)]);
+  save();
 }
 
 type Path = Horizon.ServerApi.PaymentPathRecord;

@@ -1,5 +1,5 @@
 // One command that checks Leyden from a fresh clone: `node scripts/judge.mjs`.
-// It needs nothing but Node 24. It installs the rest, runs every test, checks the public evidence, makes three live
+// It needs nothing but Node 24. It installs the rest, runs every test, checks the public evidence, makes live
 // payments with new accounts and prints one table. A tool or a network that is missing is named and skipped,
 // never counted as passed. `--offline` leaves out everything that needs the network after the installation.
 import { spawnSync } from 'node:child_process';
@@ -56,6 +56,9 @@ step('tests of the library, the providers, the agent, the site', `${pnpm} test`,
 const cargo = (folder) => ({ cwd: join(root, 'contracts', folder), needs: rust, why: 'rustup is not installed (https://rustup.rs)', read: (t) => `${sum(plain(t), /(\d+) passed/g)} tests` });
 step('tests of the jar, with 36,000 random calls', 'cargo test --locked', cargo('jar'));
 step('tests of the allowance', 'cargo test --locked', cargo('allowance'));
+step('tests of the tab', 'cargo test --locked', cargo('tab'));
+step('tests of the price guard', 'cargo test --locked', cargo('price'));
+step('tests of the quantum-safe key', 'cargo test --locked', cargo('quantum'));
 const net = !offline && (await reaches('https://horizon-testnet.stellar.org'));
 const no = { needs: net, why: offline ? 'asked to stay offline' : 'Stellar cannot be reached from here' };
 step('every claim in docs/evidence.json, on the public networks', `${pnpm} verify`, { ...no, read: (t) => (/(\d+ checks passed)/.exec(plain(t)) ?? [])[1] ?? '' });
@@ -64,6 +67,7 @@ const quiet = { needs: live, why: net ? 'the live provider cannot be reached fro
 step('a new account pays a real test invoice', `${pnpm} demo`, { ...quiet, read: links });
 step('a new account receives a Lightning payment', `${pnpm} demo:receive`, { ...quiet, read: links });
 step('a key with an allowance pays, and is refused the rest', `${pnpm} demo:allowance`, { ...quiet, read: links });
+step('one tab, ten Lightning payments, two transactions', `${pnpm} demo:tab 10`, { ...quiet, read: links });
 if (existsSync(join(root, '.git'))) step('no key or settings file is tracked', 'git ls-files .env "*.pem" "*.key" "**/.env"', { read: (t) => (t.trim() ? `found ${t.trim()}` : 'none') });
 
 const wide = Math.max(...rows.map((r) => r[1].length));
