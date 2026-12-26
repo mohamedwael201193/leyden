@@ -8,7 +8,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { Pins } from '../../figures/Pins';
 import { txLink } from '../../lib/config';
-import { jar } from '../../lib/jar';
+import { jarOf } from '../../lib/jar';
 import { ago, clock, day, dollars, sats, short } from '../../lib/format';
 import { paidMs, stepOf, useLatest } from '../../lib/live';
 import { allMine, findMine, keep, type Mine } from '../../lib/memory';
@@ -76,16 +76,16 @@ function MineList() {
 function Sign({ tone }: { tone: string }) {
   return (
     <span className={`list__sign ${tone}`} aria-hidden>
-      {tone === 'is-ok' ? <Check size={21} strokeWidth={3} /> : tone === 'is-back' ? <Undo2 size={20} strokeWidth={2.6} /> : <Hourglass size={19} strokeWidth={2.4} />}
+      {tone === 'is-ok' ? <Check size={21} strokeWidth={3} /> : tone === 'is-back' ? <Undo2 size={20} strokeWidth={2.6} /> : tone === 'is-none' ? <X size={20} strokeWidth={2.8} /> : <Hourglass size={19} strokeWidth={2.4} />}
     </span>
   );
 }
 
-const useLock = (hash: string, payer: string) => useQuery({ queryKey: ['lock', hash, payer], queryFn: () => jar.readLock(hash, payer), refetchInterval: (q) => (q.state.data && ['paid', 'returned'].includes(q.state.data.state) ? false : 6_000) });
+const useLock = (mine: Mine) => useQuery({ queryKey: ['lock', mine.quote.hash, mine.payer], queryFn: () => jarOf(mine).readLock(mine.quote.hash, mine.payer), refetchInterval: (q) => (q.state.data && ['paid', 'returned'].includes(q.state.data.state) ? false : 6_000) });
 
 function MineRow({ mine }: { mine: Mine }) {
-  const { data: lock, isLoading, isError } = useLock(mine.quote.hash, mine.payer);
-  const [word, tone] = lock ? WORD[lock.state] : [isLoading ? 'Reading' : isError ? 'No answer' : 'Not found', ''];
+  const { data: lock, isLoading, isError } = useLock(mine);
+  const [word, tone] = lock ? WORD[lock.state] : [isLoading ? 'Reading' : isError ? 'No answer' : 'Never sent', lock === null ? 'is-none' : ''];
   return (
     <li>
       <Link to={`/app/payments/${mine.quote.hash}`}>
@@ -154,9 +154,9 @@ export function ReceiptPage() {
   const payment = { data: found.data?.payment };
   // Several people can have dollars in the jar for one invoice, so the ledger wants to know whose.
   const payer = mine?.payer ?? payment.data?.payer ?? null;
-  const lock = useQuery({ queryKey: ['lock', hash, payer], queryFn: () => jar.readLock(hash, payer!), enabled: ok && !!payer, refetchInterval: 6_000 });
+  const lock = useQuery({ queryKey: ['lock', hash, payer], queryFn: () => jarOf(mine).readLock(hash, payer!), enabled: ok && !!payer, refetchInterval: 6_000 });
   const node = lock.data?.bill?.node;
-  const proof = useQuery({ queryKey: ['proof', hash, node], queryFn: () => jar.receipt(hash, node!), enabled: !!node && lock.data?.state === 'paid' });
+  const proof = useQuery({ queryKey: ['proof', hash, node], queryFn: () => jarOf(mine).receipt(hash, node!), enabled: !!node && lock.data?.state === 'paid' });
   const secret = payment.data && stepOf(payment.data, 'shop_paid')?.secret;
   const fits = useQuery({ queryKey: ['fits', hash, secret], queryFn: () => checkReceipt(secret!, hash), enabled: !!secret });
   if (!ok || (found.isFetched && !payment.data && (!payer || (lock.isFetched && !lock.data)))) {
@@ -299,8 +299,8 @@ function TakeBack({ lock, hash, mine, done }: { lock: Lock; hash: string; mine: 
     setBusy(true);
     setProblem(null);
     try {
-      const { xdr } = await jar.refund(hash, lock.payer, wallet.sender!);
-      const tx = await jar.sendRefund(await wallet.sign(xdr));
+      const { xdr } = await jarOf(mine).refund(hash, lock.payer, wallet.sender!);
+      const tx = await jarOf(mine).sendRefund(await wallet.sign(xdr));
       if (mine) keep({ ...mine, refundTx: tx });
       done();
       void wallet.refresh();

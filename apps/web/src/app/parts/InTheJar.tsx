@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 
 import { nowSeconds } from '../../lib/clock';
 import { dollars } from '../../lib/format';
-import { jar } from '../../lib/jar';
+import { jarOf } from '../../lib/jar';
 import { followed, keep, openOnes, type Mine } from '../../lib/memory';
 import { useWallet } from '../wallet';
 import { useNow } from './Ring';
@@ -20,7 +20,7 @@ async function leftInJar(address: string): Promise<Left[]> {
   const found: Left[] = [];
   for (const mine of openOnes(address, nowSeconds())) {
     if (followed.has(mine.quote.hash)) continue;
-    const lock = await jar.readLock(mine.quote.hash, mine.payer).catch(() => undefined);
+    const lock = await jarOf(mine).readLock(mine.quote.hash, mine.payer).catch(() => undefined);
     if (followed.has(mine.quote.hash) || lock === undefined || (lock === null && nowSeconds() - mine.at < 180)) continue;
     if (lock === null || lock.state === 'paid' || lock.state === 'returned') keep({ ...mine, over: true });
     else found.push({ mine, amount: lock.amount, promised: lock.state === 'accepted', backAt: lock.state === 'waiting' ? lock.acceptBy : lock.state === 'accepted' ? lock.refundAt : 0 });
@@ -49,14 +49,14 @@ export function InTheJar() {
     busy.current.add(hash);
     setTrouble(null);
     try {
-      const { xdr } = await jar.refund(hash, l.mine.payer, w.sender);
-      const refundTx = await jar.sendRefund(await w.sign(xdr));
+      const { xdr } = await jarOf(l.mine).refund(hash, l.mine.payer, w.sender);
+      const refundTx = await jarOf(l.mine).sendRefund(await w.sign(xdr));
       keep({ ...l.mine, refundTx, over: true });
       setHome({ hash, amount: l.amount });
       void w.refresh();
     } catch (e) {
       // Anyone may send them home, so somebody else can have been faster.
-      if ((await jar.readLock(hash, l.mine.payer).catch(() => null))?.state === 'returned') {
+      if ((await jarOf(l.mine).readLock(hash, l.mine.payer).catch(() => null))?.state === 'returned') {
         keep({ ...l.mine, over: true });
         setHome({ hash, amount: l.amount });
         void w.refresh();

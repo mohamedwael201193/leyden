@@ -8,9 +8,10 @@ import { Slate } from '../../figures/Slate';
 import { TabWire } from '../../figures/TabWire';
 import { nowSeconds } from '../../lib/clock';
 import { txLink } from '../../lib/config';
-import { clock, day, dollars } from '../../lib/format';
+import { clock, day, dollars, plain } from '../../lib/format';
 import { useStatus } from '../../lib/live';
 import { askLine, buyLine, desk, earlierTab, keepTab, openTab, passOf, savedTab, shopSize, walletOf, type Bought, type MyTab } from '../../lib/tab';
+import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Borrowed } from '../parts/Borrowed';
 import { Chip, Note } from '../parts/Note';
 import { Printer } from '../parts/Printer';
@@ -20,7 +21,6 @@ import { useWallet } from '../wallet';
 import { Problem } from './Pay';
 import './tab.css';
 
-const AMOUNTS = ['10000000', '20000000', '50000000'];
 const say = (e: unknown) => (e instanceof Error ? e.message : 'That did not work. Please try again.');
 /** Small prices need more places: a line costs about a cent. */
 const cents = (stroops: string | bigint) => dollars(stroops, 4);
@@ -47,14 +47,18 @@ function NoTab({ onOpen }: { onOpen: (t: MyTab) => void }) {
   const w = useWallet();
   const offer = useStatus().data?.tab;
   const [before] = useState(earlierTab);
-  const [amount, setAmount] = useState(AMOUNTS[0]!);
+  const [text, setText] = useState('1');
+  const { stroops } = useAmount(text, offer);
+  const have = w.balance?.usdc;
+  const short = !!stroops && have != null && Number(stroops) > have * 1e7;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const go = async () => {
+    if (!stroops) return;
     setBusy(true);
     setProblem(null);
     try {
-      onOpen(await openTab({ address: w.address!, smart: w.smart, sign: w.sign }, amount));
+      onOpen(await openTab({ address: w.address!, smart: w.smart, sign: w.sign }, stroops));
       void w.refresh();
     } catch (e) {
       setProblem(say(e));
@@ -69,21 +73,22 @@ function NoTab({ onOpen }: { onOpen: (t: MyTab) => void }) {
         ) : w.kind === 'allowance' ? (
           <Borrowed />
         ) : (
-          <div className="stack">
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void go();
+            }}
+          >
             <h2>How much on the tab?</h2>
-            <div className="amounts" role="group" aria-label="Amount for the tab">
-              {AMOUNTS.map((a) => (
-                <button key={a} type="button" aria-pressed={amount === a} className={amount === a ? 'is-on' : ''} onClick={() => setAmount(a)}>
-                  <b className="num">{dollars(a, 0)}</b>
-                </button>
-              ))}
-            </div>
-            <button type="button" className="btn" disabled={busy || !offer} onClick={() => void go()}>
-              {busy ? 'Waiting for the ledger' : offer ? `Put ${dollars(amount, 0)} on a tab` : 'Asking the provider'}
+            <AmountPicker text={text} onText={setText} label="Or type any amount in dollars" limits={offer} what="A tab" />
+            <button className="btn" disabled={busy || !offer || !stroops || short}>
+              {busy ? 'Waiting for the ledger' : !offer ? 'Asking the provider' : stroops ? `Put ${plain(stroops)} on a tab` : 'Put it on a tab'}
             </button>
+            {short && <Problem text={`Your wallet has ${dollars(BigInt(Math.floor(have! * 1e7)))}. Choose less than that.`} />}
             <Problem text={problem} />
             {before && (
-              <Note icon={Hourglass} name={`Your tab of ${dollars(before.amount, 0)} from before is closing.`}>
+              <Note icon={Hourglass} name={`Your tab of ${plain(before.amount)} from before is closing.`}>
                 It is in an earlier version of the contract. The provider closes it by {clock(before.until)}, and what is left comes back by itself.{' '}
                 <a className="link" href={txLink(before.openTx)} target="_blank" rel="noreferrer">
                   See it on Stellar
@@ -93,7 +98,7 @@ function NoTab({ onOpen }: { onOpen: (t: MyTab) => void }) {
             <Note icon={Undo2} name="What you do not spend comes back.">
               Close the tab whenever you like. If the provider is gone, a contract gives everything back an hour after you ask.
             </Note>
-          </div>
+          </form>
         )}
       </section>
       <section className="card receipt__proof tab-how">

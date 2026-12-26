@@ -688,6 +688,10 @@
   background: var(--dollar-soft);
   color: var(--dollar);
 }
+.list__sign.is-none {
+  background: var(--mist);
+  color: var(--grey);
+}
 
 /* The provider: a channel, a strip of totals, and the pace of the last payments */
 .channel {

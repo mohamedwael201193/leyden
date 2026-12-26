@@ -160,9 +160,13 @@ test('a reload in the middle of a payment ends at the receipt', async ({ page })
 test('an open tab pays an ordinary address in a moment, and the slate counts it', async ({ page }) => {
   await page.goto('/app/tab');
   await page.getByRole('button', { name: /Just try it/ }).click();
-  await page.getByRole('button', { name: '$2', exact: true }).click();
-  await page.getByRole('button', { name: 'Put $2 on a tab' }).click();
-  await expect(page.getByText('left of $2')).toBeVisible();
+  // Not one of the three buttons, and too much is said before it is sent.
+  const amount = page.getByLabel('Or type any amount in dollars');
+  await amount.fill('26');
+  await expect(page.getByText('A tab can be from $0.50 to $25.')).toBeVisible();
+  await amount.fill('2.50');
+  await page.getByRole('button', { name: 'Put $2.50 on a tab' }).click();
+  await expect(page.getByText('left of $2.50')).toBeVisible();
 
   await page.getByRole('link', { name: 'Pay', exact: true }).filter({ visible: true }).click();
   await page.getByRole('button', { name: 'refund@lnurl.mutinynet.com' }).click();
