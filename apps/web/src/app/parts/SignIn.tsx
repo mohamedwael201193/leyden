@@ -9,19 +9,19 @@ import { useWallet, walletChoices, type Choice } from '../wallet';
 import { Note } from './Note';
 import { Stages } from './Stages';
 
-const STEPS: { at: Step; name: string }[] = [
+export const STEPS: { at: Step; name: string }[] = [
   { at: 'touch', name: 'Your device checks that it is you' },
   { at: 'open', name: 'Your account opens on Stellar' },
   { at: 'dollars', name: 'Test dollars move in' },
 ];
 /** What the guest's wallet says while it is made. */
-const GUEST = ['Opening an account', 'Getting test dollars'];
-const ORDER: Step[] = ['touch', 'open', 'dollars', 'ready'];
+export const GUEST = ['Opening an account', 'Getting test dollars'];
+export const ORDER: Step[] = ['touch', 'open', 'dollars', 'ready'];
 
 const words = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: string })?.message) || 'That did not work. Please try again.';
 
 /** Runs one way in and keeps its problem in plain words. */
-function useDoor() {
+export function useDoor() {
   const [problem, setProblem] = useState<string | null>(null);
   const go = (job: () => Promise<void>) => async () => {
     setProblem(null);
@@ -34,20 +34,10 @@ function useDoor() {
   return { problem, go };
 }
 
-/** Three ways in. The first gives a real account of one's own, the second costs nothing, the third brings a wallet. */
-export function WalletStep() {
-  const wallet = useWallet();
-  const { problem, go } = useDoor();
+/** "Try it, no wallet" on the landing page means exactly that: no second question. */
+export function useGuestStart(start: () => Promise<void>) {
   const [params, setParams] = useSearchParams();
   const started = useRef(false);
-  const [picking, setPicking] = useState(false);
-  const can = passkeysWork();
-  useEffect(() => {
-    // The fingerprint prompt must open right after the press, so its code has to be here before.
-    if (can) void loadKit();
-  }, [can]);
-  // "Try it, no wallet" on the landing page means exactly that: no second question.
-  const { makeTest, busy } = wallet;
   useEffect(() => {
     if (params.get('start') !== 'guest' || started.current) return;
     started.current = true;
@@ -55,8 +45,22 @@ export function WalletStep() {
       p.delete('start');
       return p;
     }, { replace: true });
-    void go(makeTest)();
+    void start();
   }, [params]);
+}
+
+/** Three ways in. The first gives a real account of one's own, the second costs nothing, the third brings a wallet. */
+export function WalletStep() {
+  const wallet = useWallet();
+  const { problem, go } = useDoor();
+  const [picking, setPicking] = useState(false);
+  const can = passkeysWork();
+  useEffect(() => {
+    // The fingerprint prompt must open right after the press, so its code has to be here before.
+    if (can) void loadKit();
+  }, [can]);
+  const { busy } = wallet;
+  useGuestStart(go(wallet.makeTest));
 
   if (wallet.step) return <Opening step={wallet.step} />;
   if (busy) {
@@ -140,7 +144,7 @@ export function WalletStep() {
 }
 
 /** The wallets by name and mark. Those this browser has can be used now, the others link to where they come from. */
-function Pick({ onPick, onBack }: { onPick: (w: Choice) => void; onBack: () => void }) {
+export function Pick({ onPick, onBack }: { onPick: (w: Choice) => void; onBack: () => void }) {
   const [list, setList] = useState<Choice[] | null>(null);
   const [broken, setBroken] = useState(false);
   useEffect(() => {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-import { drawReceipt, drawSeal } from './textures';
+import { drawReceipt } from './textures';
 
 /** One payment on the first screen, in seconds after the lock has clicked. */
 export const WHEN = { spark: 1.5, paid: 2, print: 2.5, printed: 3.35, fly: 3.6, open: 4.7, leave: 5.15, next: 6.9, shut: 8.15, end: 8.8 } as const;
@@ -20,12 +20,15 @@ export class Padlock {
   private bow = new THREE.Group();
   private ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
 
-  constructor(sign: CanvasImageSource, brass: THREE.Material) {
+  /** What is on its face. A picture that changes says so with `needsUpdate`. */
+  readonly face: THREE.CanvasTexture;
+
+  constructor(face: HTMLCanvasElement, brass: THREE.Material, metal?: THREE.Material) {
     const ink = new THREE.MeshPhysicalMaterial({ color: '#17202b', roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.25 });
     const steel = new THREE.MeshStandardMaterial({ color: '#dfe5ea', metalness: 1, roughness: 0.22, envMapIntensity: 1.2 });
-    const block = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.72, 0.24, 6, 0.11), ink);
+    const block = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.72, 0.24, 6, 0.11), metal ?? ink);
     block.position.y = -0.36;
-    const map = new THREE.CanvasTexture(drawSeal(sign));
+    const map = (this.face = new THREE.CanvasTexture(face));
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     const seal = new THREE.Mesh(new THREE.CircleGeometry(0.285, 48), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
@@ -55,11 +58,15 @@ export class Padlock {
   /** `u` is the time in the payment, and `lean` keeps the lock hanging straight while the jar tilts. */
   show(u: number, lean: number) {
     const open = u < WHEN.shut ? smooth(part(u, WHEN.open, WHEN.open + 0.22)) : 1 - smooth(part(u, WHEN.shut + 0.35, WHEN.end - 0.1));
+    const since = u >= WHEN.end - 0.1 ? u - WHEN.end + 0.1 : u >= WHEN.open ? u - WHEN.open : u + 0.1;
+    this.pose(open, lean + Math.sin(since * 11) * 0.1 * Math.exp(-since * 2.6), part(u, WHEN.open, WHEN.open + 0.75));
+  }
+
+  /** How far it is open, how it hangs, and how far the green ring has run. */
+  pose(open: number, hang: number, pulse: number) {
     this.bow.position.y = open * 0.17;
     this.bow.rotation.y = -open * 0.75;
-    const since = u >= WHEN.end - 0.1 ? u - WHEN.end + 0.1 : u >= WHEN.open ? u - WHEN.open : u + 0.1;
-    this.group.rotation.z = lean + Math.sin(since * 11) * 0.1 * Math.exp(-since * 2.6);
-    const pulse = part(u, WHEN.open, WHEN.open + 0.75);
+    this.group.rotation.z = hang;
     this.ring.scale.setScalar(1 + pulse * 1.5);
     this.ring.material.opacity = pulse > 0 && pulse < 1 ? (1 - pulse) * 0.9 : 0;
   }

@@ -1,3 +1,5 @@
+import { ridge } from '../figures/ridges';
+
 export type ScreenState = 'code' | 'paid';
 
 const FONT = '"Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif';
@@ -30,8 +32,8 @@ export function drawCoinFace(mark: CanvasImageSource) {
   return c;
 }
 
-/** The tin band around the foot of the jar, with the name pressed into it. */
-export function drawFoil() {
+/** The tin band around the foot of the jar. Three words are pressed into it, each a third of the way round. */
+export function drawFoil(words: string[]) {
   const { c, x } = sheet(4096, 256);
   x.fillStyle = '#dfe5ea';
   x.fillRect(0, 0, 4096, 256);
@@ -43,13 +45,13 @@ export function drawFoil() {
   x.font = `800 150px ${FONT}`;
   x.textBaseline = 'middle';
   x.textAlign = 'center';
-  for (let i = 0; i < 3; i++) {
-    const at = 4096 * ((i + 0.5) / 3);
+  words.forEach((word, i) => {
+    const at = 4096 * ((i + 0.5) / words.length);
     x.fillStyle = 'rgba(255,255,255,.95)';
-    x.fillText('Leyden', at + 3, 136);
+    x.fillText(word, at + 3, 136);
     x.fillStyle = '#17202b';
-    x.fillText('Leyden', at, 132);
-  }
+    x.fillText(word, at, 132);
+  });
   return c;
 }
 
@@ -138,5 +140,58 @@ export function drawReceipt(coin: CanvasImageSource) {
   x.textAlign = 'center';
   x.font = `600 44px ${FONT}`;
   x.fillText('opens the jar', W / 2, 616);
+  return c;
+}
+
+const GROOVES: [number, number, number][] = [
+  [9, 34, 14],
+  [26, 12, 46],
+  [43, 40, 26],
+  [60, 16, 30],
+];
+/** The visitor's own fingerprint on a lock. Every filled ridge is a step that is really done. */
+export function drawFinger(x: CanvasRenderingContext2D, filled: number, ink: string) {
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.fillStyle = '#17202b';
+  x.fillRect(0, 0, 512, 512);
+  x.setTransform(2.7, 0, 0, 2.7, 256 - 80 * 2.7, 256 - 82 * 2.7);
+  x.lineWidth = 8;
+  x.lineCap = 'round';
+  // Fewer ridges than in the drawing of the app: this one is only as large as a coin.
+  GROOVES.forEach((r, i) => {
+    x.strokeStyle = i * 1.5 < filled ? ink : '#93a3b3';
+    x.stroke(new Path2D(ridge(r)));
+  });
+}
+
+/** The second key is of another kind. It hides in a lattice, so a lattice is its sign. */
+export function drawLattice() {
+  const { c, x } = sheet(512, 512);
+  x.fillStyle = '#17202b';
+  x.fillRect(0, 0, 512, 512);
+  const at = (a: number, b: number): [number, number] => [256 + a * 78 + b * 39, 256 - b * 68];
+  for (let a = -4; a <= 4; a++) {
+    for (let b = -3; b <= 3; b++) {
+      const [px, py] = at(a, b);
+      if (Math.hypot(px - 256, py - 256) > 214) continue;
+      x.fillStyle = '#e3a63a';
+      x.beginPath();
+      x.arc(px, py, 13, 0, 7);
+      x.fill();
+    }
+  }
+  x.strokeStyle = '#ffffff';
+  x.lineWidth = 15;
+  x.lineCap = 'round';
+  x.beginPath();
+  x.moveTo(...at(-1, -1));
+  x.lineTo(...at(1, 1));
+  x.stroke();
+  for (const [a, b] of [[-1, -1], [1, 1]] as const) {
+    x.fillStyle = '#ffffff';
+    x.beginPath();
+    x.arc(...at(a, b), 23, 0, 7);
+    x.fill();
+  }
   return c;
 }

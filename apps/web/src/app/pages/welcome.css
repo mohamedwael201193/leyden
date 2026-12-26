@@ -1,0 +1,202 @@
+/* The jar stands on the page itself: the wall is yellow, and the counter is the white of everything below it. */
+.welcome {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100svh;
+  background: var(--paper);
+}
+.welcome__top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: min(100% - 2 * var(--gut), var(--wrap));
+  margin: 22px auto 0;
+  pointer-events: none;
+}
+.welcome__top > * {
+  pointer-events: auto;
+}
+.welcome__top a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.welcome__top p {
+  font-weight: 600;
+}
+.welcome__stage {
+  position: relative;
+  height: clamp(270px, 55svh, 640px);
+  overflow: clip;
+  background: linear-gradient(var(--charge) 78%, var(--paper) 78%);
+}
+.welcome__stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+.welcome__stage canvas.is-live {
+  opacity: 1;
+}
+.welcome__do {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding: 6px var(--gut) 40px;
+  text-align: center;
+}
+.welcome__do > div {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 720px);
+}
+.welcome__do > div > div {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+.welcome h1 {
+  font-size: clamp(34px, 3.6vw, 54px);
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.welcome__do p {
+  margin-top: 14px;
+  max-width: 34em;
+  text-wrap: balance;
+  font-size: 19px;
+  line-height: 1.45;
+}
+.welcome__do .welcome__next {
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--charge-soft);
+  font-size: 17px;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.welcome__doors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: min(100%, 520px);
+  margin-top: 26px;
+}
+.welcome__doors .btn:first-child {
+  grid-column: 1 / -1;
+  min-height: 64px;
+  font-size: 20px;
+}
+.welcome__do .doors__back {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.welcome__do .stages {
+  margin-top: 24px;
+  text-align: left;
+}
+.welcome__do .btn--line:not(.welcome__doors .btn) {
+  margin-top: 22px;
+}
+.welcome__pick {
+  text-align: left;
+}
+.welcome__do .problem {
+  margin-top: 18px;
+}
+
+/* Hairlines from the words to the thing they are about */
+.notes {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.notes li {
+  position: absolute;
+  display: grid;
+  gap: 3px;
+  width: 262px;
+  margin-top: -12px;
+  text-wrap: balance;
+  font-size: 16px;
+  line-height: 1.38;
+}
+.notes b {
+  font: 750 18px/1.25 var(--display);
+  letter-spacing: -0.02em;
+}
+.notes .is-left {
+  margin-right: clamp(70px, 8vw, 150px);
+  text-align: right;
+}
+.notes .is-right {
+  margin-left: clamp(70px, 8vw, 150px);
+}
+.notes li::before,
+.notes li::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  background: var(--ink);
+}
+.notes li::before {
+  width: calc(clamp(70px, 8vw, 150px) - 14px);
+  height: 2px;
+}
+.notes li::after {
+  top: 7px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.notes .is-left::before {
+  left: calc(100% + 14px);
+}
+.notes .is-left::after {
+  left: calc(100% + clamp(70px, 8vw, 150px) - 5px);
+}
+.notes .is-right::before {
+  right: calc(100% + 14px);
+}
+.notes .is-right::after {
+  right: calc(100% + clamp(70px, 8vw, 150px) - 5px);
+}
+@media (max-width: 1199px) {
+  .notes {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .welcome__stage {
+    height: clamp(250px, 44svh, 420px);
+  }
+  .welcome__do p {
+    font-size: 17px;
+  }
+  .welcome__doors .btn {
+    padding-inline: 12px;
+  }
+  .welcome__doors .btn:not(:first-child) svg {
+    display: none;
+  }
+  .welcome__doors .btn:first-child {
+    min-height: 60px;
+    font-size: 18px;
+  }
+}

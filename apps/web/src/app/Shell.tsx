@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { ArrowDownToLine, History, KeyRound, Radio, ScanLine, ShieldCheck, ShieldPlus, Store, Tally5 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { syncClock } from '../lib/clock';
@@ -11,6 +11,8 @@ import './app.css';
 import './parts.css';
 import { Purse } from './parts/Account';
 import { InTheJar } from './parts/InTheJar';
+import { Welcome } from './pages/Welcome';
+import { useWallet } from './wallet';
 
 type Place = { to: string; label: string; /** For the narrow bar of a phone. */ short?: string; title: string; icon: typeof ScanLine; end: boolean; /** The bar of a phone has room for six. The others stand below the page there. */ below?: boolean };
 const PLACES: Place[] = [
@@ -29,13 +31,18 @@ export function Shell() {
   const { pathname } = useLocation();
   const here = [...PLACES].reverse().find((p) => (p.end ? pathname === p.to : pathname.startsWith(p.to))) ?? PLACES[0]!;
   const status = useStatus();
+  const { address } = useWallet();
+  /** Somebody has just opened a wallet on the first page, and its last picture is still playing. */
+  const [arriving, setArriving] = useState(false);
+  const welcome = pathname === '/app' && (!address || arriving);
   useEffect(() => {
     void syncClock();
   }, []);
   useEffect(() => {
-    document.title = `${here.title} | Leyden`;
+    document.title = `${welcome ? 'Open your account' : here.title} | Leyden`;
     scrollTo(0, 0);
-  }, [here.title, pathname]);
+  }, [here.title, pathname, welcome]);
+  if (welcome) return <Welcome onStay={() => setArriving(true)} onIn={() => setArriving(false)} />;
   const ready = status.data?.ready;
   // Everything else in the app is test money. This one page is not, so nothing around it may say otherwise.
   const main = pathname === '/app/real' && real.money === 'real';
