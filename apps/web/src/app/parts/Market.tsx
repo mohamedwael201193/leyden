@@ -3,10 +3,8 @@ import { useState } from 'react';
 
 import { config } from '../../lib/config';
 import { dollars, short } from '../../lib/format';
-import { askOthers, isOurs } from '../../lib/providers';
+import { askOthers, isOurs, isOurSecond, placeOf } from '../../lib/providers';
 import type { Pay } from '../usePay';
-
-const place = (url: string) => new URL(url).host;
 
 /**
  * Everybody on the ledger can offer a price for the same invoice. The list opens only when somebody wants to see it:
@@ -35,7 +33,7 @@ export function Market({ flow }: { flow: Pay }) {
       <ul aria-label="Prices of all providers">
         <li className={isOurs(by) ? 'is-on' : ''}>
           <div>
-            <b>{place(config.api)}</b>
+            <b>{placeOf(config.api)}</b>
             <span>{own ? 'The provider we run' : (instead ?? 'It gave no price')}</span>
           </div>
           {own && <b className="num">{dollars(own.stroops)}</b>}
@@ -44,8 +42,9 @@ export function Market({ flow }: { flow: Pay }) {
         {state.bids.map((b) => (
           <li key={b.provider.address} className={by === b.provider.url ? 'is-on' : ''}>
             <div>
-              <b>{place(b.provider.url)}</b>
+              <b>{placeOf(b.provider.url)}</b>
               <span>
+                {isOurSecond(b.provider.url) && 'Also ours, without a Lightning node. '}
                 {dollars(String(b.provider.bond))} bond, {b.provider.broken === 0 ? 'no broken promise' : `${b.provider.broken} broken promises`}
               </span>
             </div>
@@ -56,7 +55,7 @@ export function Market({ flow }: { flow: Pay }) {
         {state.others.map((o) => (
           <li key={o.provider.address}>
             <div>
-              <b>{o.provider.url.startsWith('http') ? place(o.provider.url) : short(o.provider.address, 5, 5)}</b>
+              <b>{o.provider.url.startsWith('http') ? placeOf(o.provider.url) : short(o.provider.address, 5, 5)}</b>
               <span>{o.reason}</span>
             </div>
           </li>

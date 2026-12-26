@@ -7,6 +7,14 @@ import { jar } from './jar';
 export const isOurs = (url: string | undefined) => !url || url === config.api;
 export const clientOf = (url: string | undefined) => (isOurs(url) ? provider : new ProviderClient(url!));
 
+/** Our second one, which pays from ecash and has no Lightning node. It is on the ledger like everybody else. */
+export const isOurSecond = (url: string) => url === `${config.api}/light`;
+/** Where a provider answers, short enough to read. */
+export const placeOf = (url: string) => {
+  const { host, pathname } = new URL(url);
+  return host + pathname.replace(/\/$/, '');
+};
+
 let kept: { at: number; list: Promise<Listed[]> } | null = null;
 /** Everybody who can pay, as the contract lists them right now. */
 export function listed(): Promise<Listed[]> {

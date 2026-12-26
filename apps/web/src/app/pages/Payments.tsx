@@ -9,7 +9,7 @@ import { jar } from '../../lib/jar';
 import { ago, clock, day, dollars, sats, short } from '../../lib/format';
 import { stepOf, useLatest } from '../../lib/live';
 import { allMine, findMine, keep, type Mine } from '../../lib/memory';
-import { findPayment, isOurs } from '../../lib/providers';
+import { findPayment, isOurs, placeOf } from '../../lib/providers';
 import { useNow } from '../parts/Ring';
 import { Sales } from '../parts/Sales';
 import { useWallet } from '../wallet';
@@ -256,7 +256,7 @@ export function ReceiptPage() {
               {found.data && !isOurs(found.data.url) && (
                 <div>
                   <dt>Paid by</dt>
-                  <dd>{new URL(found.data.url).host}</dd>
+                  <dd className="wrap-any">{placeOf(found.data.url)}</dd>
                 </div>
               )}
             </dl>

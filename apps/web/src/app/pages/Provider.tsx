@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { config, contractLink } from '../../lib/config';
 import { ago, dollars, sats, seconds, short } from '../../lib/format';
 import { paidMs, useLatest, useStatus } from '../../lib/live';
-import { listed } from '../../lib/providers';
+import { isOurSecond, listed, placeOf } from '../../lib/providers';
 import { Count } from '../../ui/Count';
 
 const useHeld = (address: string | undefined) =>
@@ -161,11 +161,11 @@ function Everybody({ ours }: { ours: string }) {
         {(data ?? []).map((p) => (
           <li key={p.address}>
             <div>
-              <b>{/^https?:/.test(p.url) ? new URL(p.url).host : short(p.address, 6, 6)}</b>
+              <b>{/^https?:/.test(p.url) ? placeOf(p.url) : short(p.address, 6, 6)}</b>
               <a className="link" href={`https://stellar.expert/explorer/testnet/account/${p.address}`} target="_blank" rel="noreferrer">
                 {short(p.address, 5, 5)}
               </a>
-              {p.address === ours && <em>This one</em>}
+              {p.address === ours ? <em>This one</em> : isOurSecond(p.url) && <em>Also ours, without a Lightning node</em>}
             </div>
             <span className="num">{dollars(p.bond)} bond</span>
             <span className="num">{dollars(p.tied)} tied to open promises</span>
