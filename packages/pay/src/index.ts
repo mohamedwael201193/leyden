@@ -13,4 +13,5 @@ export * from "./quote.ts";
 export * from "./receipt.ts";
 export * from "./receive.ts";
 export * from "./schemas.ts";
+export * from "./tab-wire.ts";
 export * from "./tab.ts";

@@ -12,8 +12,8 @@ import {
 import type { ErrorCode, Payment, Quote, ShopInvoice, ShopRequest, Status } from "./schemas.ts";
 import { isReceiptFinal, OfferSchema, ReceiptSchema } from "./receive.ts";
 import type { Offer, Receipt, ReceiveRequest } from "./receive.ts";
-import { PurchaseSchema, TabPriceSchema, TabViewSchema } from "./tab.ts";
-import type { Purchase, TabPrice, TabView, Voucher } from "./tab.ts";
+import { PurchaseSchema, TabPriceSchema, TabViewSchema } from "./tab-wire.ts";
+import type { Purchase, TabPrice, TabView, Voucher } from "./tab-wire.ts";
 
 export class ProviderError extends Error {
   readonly code: ErrorCode | "unreachable" | "bad_answer";
