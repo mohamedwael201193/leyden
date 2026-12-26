@@ -27,7 +27,7 @@ const HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z
 const ADDRESS = /^([a-z0-9._+-]{1,64})@([a-z0-9.-]+)$/;
 
 /** Only https and only a real host name, so a code can never point at a machine on the payer's own network. */
-function safeUrl(text: string): URL {
+export function safeUrl(text: string): URL {
   let url: URL;
   try {
     url = new URL(text);

@@ -62,7 +62,7 @@ export function useReceive() {
         const why = whyNotTake(lock, k.offer, ledgerNow);
         if (why) throw new Error(why);
         setPhase('claiming');
-        const built = await jar.claim(k.secret, k.offer.provider, purse.current.sender ?? k.offer.payee);
+        const built = await jar.claim(k.secret, k.offer.provider, purse.current.sender ?? k.offer.payee, lock?.acceptBy);
         const signed = await purse.current.sign(built.xdr);
         const claimTx = toHex(TransactionBuilder.fromXDR(signed, config.passphrase).hash());
         const next = { ...k, claimTx };
@@ -127,7 +127,8 @@ export function useReceive() {
 
   const ask = useCallback(
     async (stroops: string) => {
-      if (!wallet.address) return;
+      // With somebody's allowance open, the address is theirs, and so would be everything that comes in.
+      if (!wallet.address || wallet.kind === 'allowance') return;
       setProblem(null);
       setPhase('asking');
       try {
@@ -148,7 +149,7 @@ export function useReceive() {
         setPhase('amount');
       }
     },
-    [wallet.address, follow],
+    [wallet.address, wallet.kind, follow],
   );
 
   // A closed tab picks up where it was: the secret is still here, and so may be the dollars in the jar.

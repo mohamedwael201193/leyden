@@ -11,7 +11,8 @@
 //  * The node uses the payment hash as its payment id, so asking it twice never pays twice.
 //  * accept, claim and give_back each move the lock forward once. After a crash or a lost answer we
 //    read the lock first, and it tells us whether our transaction arrived.
-import { checkReceipt, isFinal } from "@leyden/pay";
+//  * A payer whose account takes no dollars cannot hold us to a promise: `release` ends it without sending anything.
+import { checkReceipt, isFinal, LedgerError } from "@leyden/pay";
 import type { Lock, Step } from "@leyden/pay";
 import { EventEmitter } from "node:events";
 import type { JarEvent, Ledger } from "./chain.ts";
@@ -28,6 +29,8 @@ export interface EngineConfig {
   paymentRoom: number;
   /** The most that all promised and unsettled payments may hold together. */
   maxOpenStroops: number;
+  /** The most that the way to the shop may cost, in hundredths of a percent. Small payments may cost ten sats. */
+  wayBps: number;
   /** Our own account that pays for visitors, and so may have several payments open. */
   house?: string;
 }
@@ -57,7 +60,11 @@ type Next = number | null;
 /** Trouble that solves itself. The worker waits and tries again. */
 class NotYet extends Error {}
 
-export const maxFeeMsat = (msat: bigint): number => Number(msat / 200n > 10_000n ? msat / 200n : 10_000n);
+export function maxFeeMsat(msat: bigint, bps: number): number {
+  const share = (msat * BigInt(bps)) / 10_000n;
+  // In whole sats, because that is how a mint counts.
+  return Math.max(10_000, Math.ceil(Number(share) / 1000) * 1000);
+}
 
 export class Engine {
   /** Emits the payment hash after each saved change. */
@@ -97,7 +104,7 @@ export class Engine {
 
   /**
    * Looks for the lock on the ledger and opens the payment. Safe to repeat.
-   * Null means that the lock is not on the ledger yet.
+   * Null means that no open lock is on the ledger, because it is not there yet or its dollars have left already.
    */
   async begin(quote: QuoteRow, payer: string): Promise<PaymentRow | null> {
     const { store, ledger, clock } = this.#p;
@@ -109,7 +116,7 @@ export class Engine {
       if (lock.payee !== this.#p.config.provider || lock.bill === null) throw foreign();
       // One payment for each bill is remembered here. Only dollars that we would promise for may take that place, or a
       // stranger could take it from the real payer with a crumb, or with dollars that leave again at once.
-      if (lock.state === "paid" || lock.state === "returned") return null;
+      if (isOver(lock)) return null;
       const problem = lock.amount < BigInt(quote.stroops) ? "They are less than the quote asked for." : this.#whyNot({ ...quote, quoteExpiresAt: quote.expiresAt }, lock);
       if (lock.state === "waiting" && problem !== null) throw notTaken(problem);
       const seen = await ledger.findEvent("locked", quote.hash, payer, quote.createdAt).catch(() => null);
@@ -117,6 +124,7 @@ export class Engine {
       const fresh: PaymentRow = {
         hash: quote.hash,
         invoice: quote.invoice,
+        node: quote.node,
         msat: quote.msat,
         sats: quote.sats,
         memo: quote.memo,
@@ -201,7 +209,7 @@ export class Engine {
   async #locked(row: PaymentRow): Promise<Next> {
     const { node, config, store, ledger } = this.#p;
     const lock = await this.#lockOf(row);
-    if (lock.state === "paid" || lock.state === "returned") return this.#closedBy(row, lock);
+    if (isOver(lock)) return this.#closedBy(row, lock);
     if (row.silent) return this.#rehearsal(row);
     // A crash between our accept and saving it. The promise stands, so continue from there.
     if (lock.state === "accepted") return this.#promised(row, await this.#txOf(row, "accept", "accepted"));
@@ -216,7 +224,7 @@ export class Engine {
     if ((await ledger.room()) < BigInt(row.stroops)) throw new NotYet("the bond is tied to other promises");
     // Promise only what the node can do right now. Its trouble throws, and we ask again until it is too late.
     const info = await node.info();
-    const need = BigInt(row.msat) + BigInt(maxFeeMsat(BigInt(row.msat)));
+    const need = BigInt(row.msat) + BigInt(maxFeeMsat(BigInt(row.msat), config.wayBps));
     if (!info.running || BigInt(info.can_send_msat) < need) throw new NotYet("the node cannot send this amount now");
     // A hash that the node already knows would never be paid again.
     if ((await node.payment(row.hash)).status !== "none") {
@@ -232,10 +240,11 @@ export class Engine {
   }
 
   /** What is wrong with the lock, in one sentence for the payer. Null means it is good. */
-  #whyNot(row: Pick<PaymentRow, "msat" | "quoteExpiresAt" | "invoiceExpiresAt">, lock: Lock): string | null {
+  #whyNot(row: Pick<PaymentRow, "msat" | "node" | "quoteExpiresAt" | "invoiceExpiresAt">, lock: Lock): string | null {
     const now = seconds(this.#p.clock.now());
-    // The contract has read the bill that the payer signed for. It has to be the one that we would pay.
-    if (lock.bill?.msat !== BigInt(row.msat)) return "The lock is for another bill with the same hash.";
+    // The contract has read the bill that the payer signed for. It has to be the one that we would pay. Anybody can sign
+    // another one with the same hash, so the shop's node has to be the same as well.
+    if (lock.bill?.msat !== BigInt(row.msat) || lock.bill.node !== row.node) return "The lock is for another bill with the same hash.";
     if (now > row.quoteExpiresAt + LATE_SECONDS) return "The lock came too late for its quote.";
     if (lock.acceptBy - now < ACCEPT_MARGIN) return "There was not enough time left to accept the lock.";
     return this.#tooLateToPay(row, lock.refundAt);
@@ -272,7 +281,7 @@ export class Engine {
     const { node, config } = this.#p;
     const answer = await node.pay({
       invoice: row.invoice,
-      max_fee_msat: maxFeeMsat(BigInt(row.msat)),
+      max_fee_msat: maxFeeMsat(BigInt(row.msat), config.wayBps),
       max_blocks: config.maxBlocks,
     });
     if (answer !== "refused") return this.#learn(row, answer);
@@ -293,7 +302,7 @@ export class Engine {
     if (this.#hasRoom(row.refundAt)) return this.#ask(row);
     if (seconds(this.#p.clock.now()) >= row.refundAt) {
       const lock = await this.#lockOf(row);
-      if (lock.state === "returned" || lock.state === "paid") return this.#closedBy(row, lock);
+      if (isOver(lock)) return this.#closedBy(row, lock);
     }
     this.#p.log("the node does not know a payment that we asked for", { hash: row.hash, askedAt });
     return LONGEST_WAIT;
@@ -317,7 +326,7 @@ export class Engine {
   /** The shop has its money and we have the secret. Only our repayment is left. */
   async #shopPaid(row: PaymentRow): Promise<Next> {
     const lock = await this.#lockOf(row);
-    if (lock.state === "paid" || lock.state === "returned") return this.#closedBy(row, lock);
+    if (isOver(lock)) return this.#closedBy(row, lock);
     return this.#claimed(row, await this.#call(row, "claim"));
   }
 
@@ -335,21 +344,32 @@ export class Engine {
 
   async #returning(row: PaymentRow): Promise<Next> {
     const lock = await this.#lockOf(row);
-    if (lock.state === "paid" || lock.state === "returned") return this.#closedBy(row, lock);
-    return this.#returned(row, await this.#call(row, "give_back"));
+    if (isOver(lock)) return this.#closedBy(row, lock);
+    let tx: string;
+    try {
+      tx = await this.#call(row, "give_back");
+    } catch (e) {
+      // No answer says nothing. But when the ledger itself refuses, the payer's account does not take the dollars: it has
+      // closed its line for them, or somebody has frozen it. Then they wait in the jar, and our promise ends all the same.
+      if (!(e instanceof LedgerError) || e.code === "expired" || e.code === "unknown") throw e;
+      const fresh = await this.#fresh(row);
+      return this.#returned(fresh, await this.#call(fresh, "release"), NOT_TAKEN);
+    }
+    return this.#returned(row, tx);
   }
 
-  async #returned(row: PaymentRow, tx: string | undefined): Promise<Next> {
+  async #returned(row: PaymentRow, tx: string | undefined, error = row.error): Promise<Next> {
     const fresh = await this.#fresh(row);
-    await this.#save(fresh, { state: "returned" }, { name: "returned", ...(tx === undefined ? {} : { tx }) });
+    await this.#save(fresh, { state: "returned", error }, { name: "returned", ...(tx === undefined ? {} : { tx }) });
     return DONE;
   }
 
   /** The jar is already empty: by our own earlier transaction, or by somebody else's. */
   async #closedBy(row: PaymentRow, lock: Lock): Promise<Next> {
     if (lock.state === "paid") return this.#claimed(row, await this.#txOf(row, "claim", "claimed"));
-    const tx = await this.#txOf(row, "give_back", "returned");
-    if (row.secret === null) return this.#returned(row, tx);
+    const owed = lock.state === "owed";
+    const tx = owed ? await this.#txOf(row, "release", "released") : await this.#txOf(row, "give_back", "returned");
+    if (row.secret === null) return this.#returned(row, tx, owed ? NOT_TAKEN : row.error);
     // The honest worst case: we paid the shop and stayed away for two days. The loss is ours, not the payer's.
     this.#p.log("the shop was paid but the claim came too late", { hash: row.hash });
     const error = "The shop was paid, but the provider was too late to collect. The dollars went back to the payer.";
@@ -398,6 +418,11 @@ export class Engine {
     return saved;
   }
 }
+
+const NOT_TAKEN = "Your account does not take USDC right now. The dollars wait for you in the jar, and you can send them home as soon as it does.";
+
+/** Nothing of the lock's dollars is ours to move any more. */
+const isOver = (lock: Lock): boolean => lock.state === "paid" || lock.state === "returned" || lock.state === "owed";
 
 /** A lock that came while the same payer had another payment open. It never held the payer's slot. */
 export const turnedAway = (row: PaymentRow): boolean => row.state === "returning" && row.slot === null;

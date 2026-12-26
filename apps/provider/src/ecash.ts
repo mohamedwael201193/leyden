@@ -4,7 +4,8 @@
 // The mint keeps the bitcoin, so a purse should never hold more than its owner can lose.
 //
 // Why no coin gets lost: every request that makes the mint sign something writes down first what we asked for. If the
-// answer never arrives, the mint can be asked again (NUT-09) for exactly those signatures.
+// answer never arrives, the mint can be asked again (NUT-09) for exactly those signatures. The mint may also be slow and
+// sign only later, so what it does not know yet is kept and asked for again.
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -30,7 +31,8 @@ const Melted = z.object({ state: z.string(), payment_preimage: z.string().nullis
 export type Order = z.infer<typeof Order>;
 export type Melted = z.infer<typeof Melted>;
 
-interface Coin {
+/** One coin of the purse. Only the purse itself looks inside. */
+export interface Coin {
   secret: string;
   amount: number;
   id: string;
@@ -69,6 +71,11 @@ export function hashToCurve(secret: Uint8Array): P {
   }
   throw new Error("no point found");
 }
+
+/** A request that the mint has not signed after a week never reached it. */
+const FORGET_MS = 7 * 86_400_000;
+/** What a request is remembered under, with the moment in which it was made. */
+const jobName = (what: string): string => `${what} ${String(Date.now())} ${randomBytes(8).toString("hex")}`;
 
 const scalar = (): bigint => (BigInt(`0x${randomBytes(32).toString("hex")}`) % (ORDER - 1n)) + 1n;
 const inputFee = (set: Keyset, coins: number): number => Math.ceil((coins * set.fee) / 1000);
@@ -133,7 +140,7 @@ export class Purse {
   /** Turns a paid bill into coins. */
   async collect(quote: string, sats: number): Promise<void> {
     const set = await this.#keyset();
-    const blanks = await this.#prepare(`bill ${quote}`, set, split(sats), null);
+    const blanks = await this.#prepare(jobName("bill"), set, split(sats), null);
     const { signatures } = await this.#ask(Signatures, "/v1/mint/bolt11", { quote, outputs: blanks.map(output) });
     await this.#sign(set, blanks, signatures);
   }
@@ -143,8 +150,8 @@ export class Purse {
     return this.#ask(Order, "/v1/melt/quote/bolt11", { request: invoice, unit: "sat" });
   }
 
-  /** Sets coins of exactly the needed amount aside under this tag. All others stay free. */
-  async setAside(order: Order, tag: string): Promise<void> {
+  /** Sets coins of exactly the needed amount aside under this tag, and returns them. All others stay free. */
+  async setAside(order: Order, tag: string): Promise<Coin[]> {
     const set = await this.#keyset();
     let target = order.amount + order.fee_reserve;
     // The mint charges for each coin, and more to pay can mean more coins.
@@ -152,35 +159,41 @@ export class Purse {
     const have = await this.#read("sent_for IS NULL");
     const rest = sum(have) - inputFee(set, have.length) - target;
     if (rest < 0) throw new PurseEmpty("there are not enough coins in the purse");
-    await this.#swap(set, have, split(target), tag, split(rest));
+    return this.#swap(set, have, split(target), tag, split(rest));
   }
 
   /**
    * Trades the coins of this tag for new, free ones. After that nobody can spend the old ones any more, so a payment
    * that was sent with them can never happen, however late the mint gets to it.
+   *
+   * Coins that are spent already are forgotten: perhaps an earlier try of this very trade went through and only its
+   * answer got lost. Or the payment has happened, so whoever asks has to look at the payment again afterwards.
+   * False means that the mint is still at work with the coins, and nothing was done.
    */
-  async takeBack(tag: string): Promise<void> {
+  async takeBack(tag: string): Promise<boolean> {
+    const states = await this.#states(await this.#read("sent_for = $1", [tag]));
+    if (states.some(([, state]) => state !== "SPENT" && state !== "UNSPENT")) return false;
+    await this.#drop(states.filter(([, state]) => state === "SPENT").map(([c]) => c.secret));
+    const have = states.filter(([, state]) => state === "UNSPENT").map(([c]) => c);
+    if (have.length === 0) return true;
     const set = await this.#keyset();
-    const have = await this.#read("sent_for = $1", [tag]);
     const rest = sum(have) - inputFee(set, have.length);
-    if (rest <= 0) return this.#drop(have.map((c) => c.secret));
-    await this.#swap(set, have, [], null, split(rest));
+    if (rest <= 0) await this.#drop(have.map((c) => c.secret));
+    else await this.#swap(set, have, [], null, split(rest));
+    return true;
   }
 
   /** Coins of a payment that nobody waits for any more: the spent ones are gone, the others become free again. */
   async reclaim(tag: string): Promise<void> {
-    const states = await this.#states(await this.#read("sent_for = $1", [tag]));
-    // The mint is still at work with them.
-    if (states.some(([, state]) => state !== "SPENT" && state !== "UNSPENT")) return;
-    await this.#drop(states.filter(([, state]) => state === "SPENT").map(([c]) => c.secret));
-    await this.takeBack(tag);
-    await this.forget(tag);
+    if (await this.takeBack(tag)) await this.forget(tag);
   }
 
-  /** Pays an invoice with the coins that were set aside for it. The answer comes when the payment has ended. */
-  async melt(order: Order, tag: string, timeout: number): Promise<Melted> {
+  /**
+   * Pays an invoice with the coins that `setAside` returned for it. The answer comes when the payment has ended.
+   * Exactly those: others with the same tag can turn up from an earlier try, and what is paid too much is lost.
+   */
+  async melt(order: Order, tag: string, coins: Coin[], timeout: number): Promise<Melted> {
     const set = await this.#keyset();
-    const coins = await this.#read("sent_for = $1", [tag]);
     // Empty outputs, so that the mint can give back what the network did not cost. It writes the amounts.
     const count = Math.max(1, Math.ceil(Math.log2(order.fee_reserve + 1)));
     const job = `melt ${tag}`;
@@ -196,11 +209,13 @@ export class Purse {
 
   /** The payment is done: its coins are gone, and the change is ours. Returns the change. */
   async settle(tag: string, answer: Melted): Promise<number> {
-    const set = await this.#keyset();
-    const blanks = await this.#blanksOf(`melt ${tag}`);
-    await this.#sign(set, blanks, answer.change ?? []);
-    await this.#drop((await this.#read("sent_for = $1", [tag])).map((c) => c.secret));
-    return sum(answer.change ?? []);
+    const job = `melt ${tag}`;
+    let change = sum(answer.change ?? []);
+    if (answer.change) await this.#sign(await this.#keyset(), await this.#blanksOf(job), answer.change);
+    // Some mints tell about the change only once. Then the signatures themselves are asked for.
+    else change = await this.#restore(job);
+    await this.reclaim(tag);
+    return change;
   }
 
   /** Forgets the empty outputs of a payment that never happened. */
@@ -208,17 +223,29 @@ export class Purse {
     await this.#db.run(`DELETE FROM ${this.#blanks} WHERE job = $1`, [`melt ${tag}`]);
   }
 
-  /** After a stop at a bad moment: asks the mint for the signatures that never reached us. */
+  /** Asks the mint for the signatures that never reached us. Safe to repeat, and costs nothing when none are missing. */
   async recover(): Promise<void> {
-    const rows = await this.#db.all(`SELECT DISTINCT job, sent_for FROM ${this.#blanks} WHERE job NOT LIKE 'melt %'`);
-    for (const row of rows) {
-      const blanks = await this.#blanksOf(String(row.job));
-      const { outputs, signatures } = await this.#ask(Restored, "/v1/restore", { outputs: blanks.map(output) });
-      const known = new Map(outputs.map((o, i) => [o.B_, signatures[i]]));
-      const pairs = blanks.map((b) => [b, known.get(blinded(b))] as const).filter((p): p is readonly [Blank, Signature] => p[1] !== undefined);
-      await this.#sign(await this.#keyset(blanks[0]?.id), blanks, pairs.map((p) => p[1]), pairs.map((p) => p[0]));
+    const rows = await this.#db.all(`SELECT DISTINCT job FROM ${this.#blanks} WHERE job NOT LIKE 'melt %'`);
+    if (rows.length === 0) return;
+    for (const { job } of rows) {
+      await this.#restore(String(job));
+      // Whatever the mint does not know is kept: it may still be at work, for us or for another copy of this program.
+      const madeAt = Number(String(job).split(" ")[1]);
+      if (Date.now() - madeAt > FORGET_MS) await this.#db.run(`DELETE FROM ${this.#blanks} WHERE job = $1`, [String(job)]);
     }
     await this.weed();
+  }
+
+  /** Coins from the signatures that the mint has given for one request. Returns what they are worth. */
+  async #restore(job: string): Promise<number> {
+    const blanks = await this.#blanksOf(job);
+    if (blanks.length === 0) return 0;
+    const { outputs, signatures } = await this.#ask(Restored, "/v1/restore", { outputs: blanks.map(output) });
+    const known = new Map(outputs.map((o, i) => [o.B_, signatures[i]]));
+    const pairs = blanks.map((b) => [b, known.get(blinded(b))] as const).filter((p): p is readonly [Blank, Signature] => p[1] !== undefined);
+    if (pairs.length === 0) return 0;
+    await this.#sign(await this.#keyset(blanks[0]?.id), pairs.map((p) => p[0]), pairs.map((p) => p[1]));
+    return sum(pairs.map((p) => p[1]));
   }
 
   /** Asks the mint about free coins, and forgets those that were spent. */
@@ -233,21 +260,23 @@ export class Purse {
     return coins.map((c, i) => [c, states[i]?.state ?? "UNKNOWN"]);
   }
 
-  /** Gives old coins to the mint and gets new ones: some for the tag, the others free. */
-  async #swap(set: Keyset, old: Coin[], tagged: number[], tag: string | null, free: number[]): Promise<void> {
-    const job = `swap ${randomBytes(8).toString("hex")}`;
+  /** Gives old coins to the mint and gets new ones: some for the tag, which are returned, and the others free. */
+  async #swap(set: Keyset, old: Coin[], tagged: number[], tag: string | null, free: number[]): Promise<Coin[]> {
+    const job = jobName("swap");
     const blanks = [...(await this.#prepare(job, set, tagged, tag)), ...(await this.#prepare(job, set, free, null))];
     const inputs = old.map(proof);
     let signatures: Signature[];
     try {
       ({ signatures } = await this.#ask(Signatures, "/v1/swap", { inputs, outputs: blanks.map(output) }));
     } catch (e) {
-      // Perhaps the mint did it and only the answer got lost, or one of the coins was spent without our knowing.
+      // Perhaps the mint did it and only the answer got lost, or one of the coins was spent without our knowing. If it has
+      // not done it yet, the next `recover` finds it.
       await this.recover().catch(() => undefined);
       throw e;
     }
-    await this.#sign(set, blanks, signatures);
+    const coins = await this.#sign(set, blanks, signatures);
     await this.#drop(old.map((c) => c.secret));
+    return coins.slice(0, tagged.length);
   }
 
   async #prepare(job: string, set: Keyset, amounts: number[], tag: string | null): Promise<Blank[]> {
@@ -266,10 +295,11 @@ export class Purse {
   }
 
   /** Turns the mint's signatures into coins, and then forgets everything that was asked for with them. */
-  async #sign(set: Keyset, asked: Blank[], signatures: Signature[], signed: Blank[] = asked): Promise<void> {
+  async #sign(set: Keyset, asked: Blank[], signatures: Signature[]): Promise<Coin[]> {
+    const coins: Coin[] = [];
     for (const [i, s] of signatures.entries()) {
       const key = set.keys[String(s.amount)];
-      const blank = signed[i];
+      const blank = asked[i];
       if (key === undefined || !blank) throw new Error("the mint signed something that we did not ask for");
       const C = Point.fromHex(s.C_).subtract(Point.fromHex(key).multiply(blank.r)).toHex(true);
       await this.#db.run(
@@ -278,8 +308,10 @@ export class Purse {
          ON CONFLICT DO NOTHING`,
         [blank.secret, s.amount, s.id, C],
       );
+      coins.push({ secret: blank.secret, amount: s.amount, id: s.id, C });
     }
     for (const b of asked) await this.#db.run(`DELETE FROM ${this.#blanks} WHERE secret = $1`, [b.secret]);
+    return coins;
   }
 
   async #read(where: string, values: string[] = []): Promise<Coin[]> {

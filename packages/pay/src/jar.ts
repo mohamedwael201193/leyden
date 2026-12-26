@@ -5,12 +5,13 @@ import { readAllowance } from "./allowance.ts";
 import type { AllowanceKey, AllowanceState } from "./allowance.ts";
 import { toHex } from "./hex.ts";
 import { LedgerError, prepareCall, readContractError, sendAndWait } from "./ledger.ts";
-import type { SignAuth } from "./ledger.ts";
+import type { CallShape, SignAuth } from "./ledger.ts";
 import { MAX_PERCENT } from "./quote.ts";
 import type { Quote } from "./schemas.ts";
 
-export type LockState = "waiting" | "accepted" | "paid" | "returned";
-const STATES: readonly LockState[] = ["waiting", "accepted", "paid", "returned"];
+/** "owed": the provider has let go of the dollars, and they wait in the jar until the payer's account takes them. */
+export type LockState = "waiting" | "accepted" | "paid" | "returned" | "owed";
+const STATES: readonly LockState[] = ["waiting", "accepted", "paid", "returned", "owed"];
 
 /** What the contract itself has read in the shop's bill. */
 export interface LockedBill {
@@ -87,6 +88,13 @@ export const amountArg = (stroops: bigint | string): xdr.ScVal => nativeToScVal(
 export const timeArg = (seconds: number): xdr.ScVal => nativeToScVal(BigInt(seconds), { type: "u64" });
 export const countArg = (n: number): xdr.ScVal => nativeToScVal(n, { type: "u32" });
 export const billArg = (text: string): xdr.ScVal => nativeToScVal(utf8ToBytes(text), { type: "bytes" });
+
+/** The one transfer that belongs to a call of the jar: these dollars, from this account, into the jar. */
+export const intoTheJar = (token: string, from: string, jar: string, amount: bigint | string): CallShape => ({
+  contract: token,
+  function: "transfer",
+  args: [accountArg(from), accountArg(jar), amountArg(amount)],
+});
 
 type RawShop = { node: Uint8Array; msat: bigint; about: Uint8Array };
 
@@ -217,7 +225,7 @@ export class Jar {
         networkPassphrase: this.#config.networkPassphrase,
         // Past this moment the provider would refuse the lock, so the ledger should too.
         validUntil: quote.expiresAt,
-        permission: { contract, function: "pay", inside: [{ contract: token, function: "transfer" }] },
+        permission: { contract, function: "pay", inside: [intoTheJar(token, payer, contract, quote.stroops)] },
       });
     const checked = await build(Math.round(MAX_PERCENT * 100)).catch((e: unknown) => {
       if (e instanceof LedgerError && e.code === "no_price") return null;
@@ -241,9 +249,14 @@ export class Jar {
     return this.#send(signedXdr);
   }
 
-  /** Opens the lock of this payer with its secret. The dollars go to the lock's payee, whoever sends it. */
-  async claim(secret: string, payer: string, caller: string): Promise<Unsigned> {
-    return this.#open(caller, this.#contract.call("claim", accountArg(payer), hashArg(secret)));
+  /**
+   * Opens the lock of this payer with its secret. The dollars go to the lock's payee, whoever sends it.
+   *
+   * The secret is public from the moment in which this is sent. So a receiver names the lock's deadline in `before`, and
+   * the ledger drops the transaction when it comes too late for it, instead of failing with the secret in plain sight.
+   */
+  async claim(secret: string, payer: string, caller: string, before = Infinity): Promise<Unsigned> {
+    return this.#open(caller, this.#contract.call("claim", accountArg(payer), hashArg(secret)), before - 1);
   }
 
   async sendClaim(signedXdr: string): Promise<string> {
@@ -251,12 +264,12 @@ export class Jar {
   }
 
   /** A call that anybody may send, so it must not ask for any permission. */
-  async #open(caller: string, operation: xdr.Operation): Promise<Unsigned> {
+  async #open(caller: string, operation: xdr.Operation, latest = Infinity): Promise<Unsigned> {
     const transaction = await prepareCall(this.server, {
       source: await this.#account(caller),
       operation,
       networkPassphrase: this.#config.networkPassphrase,
-      validUntil: (await this.now()) + SIGNING_SECONDS,
+      validUntil: Math.min((await this.now()) + SIGNING_SECONDS, latest),
       permission: null,
     });
     return { transaction, xdr: transaction.toXdr() };

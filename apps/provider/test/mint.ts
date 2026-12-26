@@ -49,6 +49,9 @@ export class Mint {
   readonly melts: string[] = [];
   /** Does the work, but the answer to this path never arrives. */
   loses: string | null = null;
+  /** Is slow with this path: the caller hears nothing or an error, and the work is done only at `catchUp`. */
+  slow: { path: string; answers: boolean } | null = null;
+  readonly #waiting: (() => void)[] = [];
   #server: Server | null = null;
   #count = 0;
 
@@ -58,6 +61,15 @@ export class Mint {
       let text = "";
       req.on("data", (c: Buffer) => (text += c.toString()));
       req.on("end", () => {
+        const path = req.url ?? "";
+        if (mint.slow?.path === path) {
+          // Either the line is cut now and the work comes later, or both come later.
+          if (!mint.slow.answers) res.destroy();
+          mint.#waiting.push(work);
+          mint.slow = null;
+        } else work();
+      });
+      const work = (): void => {
         const path = req.url ?? "";
         try {
           const answer = JSON.stringify(mint.answer(path, JSON.parse(text || "{}") as Record<string, never>));
@@ -69,7 +81,7 @@ export class Mint {
           res.statusCode = 400;
           res.end(String(e));
         }
-      });
+      };
     });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     mint.#server = server;
@@ -80,6 +92,14 @@ export class Mint {
   stop(): void {
     this.#server?.closeAllConnections();
     this.#server?.close();
+  }
+
+  get behind(): number {
+    return this.#waiting.length;
+  }
+  /** The slow mint gets to the work that was left. */
+  catchUp(): void {
+    for (const work of this.#waiting.splice(0)) work();
   }
 
   /** The Lightning side comes to an end for a payment that was on its way. */

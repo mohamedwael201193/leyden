@@ -24,7 +24,7 @@ async function main(): Promise<void> {
   const { stellar, lightning, limits } = config;
   const database = config.databaseUrl === undefined ? sqlite(config.sqlitePath) : postgres(config.databaseUrl, log);
   const store = await SqlStore.open(database);
-  await checkContract(store, stellar.contract);
+  await checkContract(store, stellar.contract, stellar.key.publicKey());
   const ledger = new Chain(stellar);
   await ledger.checkNetwork();
 
@@ -46,6 +46,7 @@ async function main(): Promise<void> {
       maxBlocks: lightning.maxBlocks,
       paymentRoom: lightning.paymentRoom,
       maxOpenStroops: limits.maxOpenStroops,
+      wayBps: lightning.wayBps,
       ...(config.house ? { house: config.house.key.publicKey() } : {}),
     },
   });
@@ -98,6 +99,19 @@ async function main(): Promise<void> {
   const open = await engine.resume();
   const receiving = await receiver.resume();
   scanner.start();
+  // The contract and its code live on the ledger for as long as somebody pays for their place.
+  const stay = (): void => {
+    ledger.stay().then(
+      (tx) => {
+        if (tx !== null) log("paid for two more months of the contract", { tx });
+      },
+      (e: unknown) => {
+        log("the contract's place on the ledger could not be looked at", { reason: reasonOf(e) });
+      },
+    );
+  };
+  stay();
+  setInterval(stay, 12 * 3_600_000).unref();
   if (house) setInterval(() => void house.sweep(), 60_000).unref();
   await http.listen({ host: config.host, port: config.port });
   log("the provider is running", {

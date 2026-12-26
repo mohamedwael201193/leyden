@@ -89,7 +89,7 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   if (!silent && (await ledger.room()) < stroops) {
     throw new Refusal("not_ready", "This provider has too little free bond for this payment right now. Try again in a few minutes.");
   }
-  if (health && health.canSendMsat < invoice.msat + BigInt(maxFeeMsat(invoice.msat))) {
+  if (health && health.canSendMsat < invoice.msat + BigInt(maxFeeMsat(invoice.msat, lightning.wayBps))) {
     throw new Refusal("too_large", "The provider cannot send this much over Lightning right now.");
   }
 
@@ -114,6 +114,7 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
     memo: cleanMemo(invoice.description),
     silent,
     invoice: invoice.text,
+    node: invoice.payee,
     msat: invoice.msat.toString(),
     invoiceExpiresAt: invoice.expiresAt,
     createdAt: now,

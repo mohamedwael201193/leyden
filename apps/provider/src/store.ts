@@ -5,16 +5,20 @@ import { isFinal, isReceiptFinal } from "@leyden/pay";
 export interface QuoteRow extends Quote {
   silent: boolean;
   invoice: string;
+  /** The Lightning node that signed the invoice. */
+  node: string;
   msat: string;
   invoiceExpiresAt: number;
   createdAt: number;
 }
 
-export type Call = "accept" | "claim" | "give_back";
+export type Call = "accept" | "claim" | "give_back" | "release";
 
 export interface PaymentRow {
   hash: string;
   invoice: string;
+  /** The Lightning node that signed the invoice. */
+  node: string;
   msat: string;
   sats: number;
   memo: string;
@@ -125,7 +129,13 @@ export interface Store {
  * Open payments belong to the contract that held them. With another contract they could never be claimed,
  * so a change waits until they are finished. The search for new locks starts again on the new contract.
  */
-export async function checkContract(store: Store, contract: string): Promise<void> {
+export async function checkContract(store: Store, contract: string, account: string): Promise<void> {
+  // Two providers on one memory would pay for each other's promises, and only one of them would be repaid.
+  const owner = await store.note("provider_account");
+  if (owner !== null && owner !== account) {
+    throw new Error(`Wrong settings. This memory belongs to the provider ${owner}. Use a database of its own for ${account}.`);
+  }
+  if (owner === null) await store.setNote("provider_account", account);
   const before = await store.note("jar_contract");
   if (before === contract) return;
   if (before !== null) {

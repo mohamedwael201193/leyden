@@ -1,5 +1,5 @@
 // Stand-ins for the ledger, the Lightning node and the clock. They keep the same rules as the real ones.
-import { decodeInvoice } from "@leyden/pay";
+import { decodeInvoice, LedgerError } from "@leyden/pay";
 import type { Lock } from "@leyden/pay";
 import { createHash, randomBytes } from "node:crypto";
 import type { Dollars, JarEvent, Ledger, Remember, Seen } from "../src/chain.ts";
@@ -10,6 +10,7 @@ import type { LightningNode, NodeInfo, Outcome, PayOrder } from "../src/node.ts"
 import { SqlStore } from "../src/store.ts";
 import type { Call, QuoteRow } from "../src/store.ts";
 import type { Clock } from "../src/tools.ts";
+import { shopNodeId } from "./invoice.ts";
 
 export const US = `G${"U".repeat(55)}`;
 export const PAYER = `G${"P".repeat(55)}`;
@@ -17,7 +18,7 @@ export const TOKEN = `C${"T".repeat(55)}`;
 export const START = 1_798_100_000;
 const HOUR = 3600;
 /** What the contract has read in the bill of every quote below. */
-export const BILL = { node: "02".padEnd(66, "a"), msat: 8_262_000n, about: "ab".repeat(32) };
+export const BILL = { node: shopNodeId(), msat: 8_262_000n, about: "ab".repeat(32) };
 /** Each payer has dollars of their own under a hash. */
 const at = (hash: string, payer: string): string => `${hash} ${payer}`;
 
@@ -41,6 +42,8 @@ export class FakeLedger implements Ledger {
   readonly calls: Call[] = [];
   /** Somebody always uses the permissionless refund as soon as it opens. */
   strangerRefunds = false;
+  /** Accounts that take no dollars. */
+  readonly blocked = new Set<string>();
   /** What the bond still allows us to promise. */
   bondRoom = 10_000_000_000n;
   /** Something that happens while a call of ours is on its way to the ledger. */
@@ -84,18 +87,19 @@ export class FakeLedger implements Ledger {
     this.onWay?.();
     // The ledger looks at what is there when the call arrives, not when it was written.
     const lock = this.of(hash, payer) ?? before;
+    if (call === "give_back" && this.blocked.has(payer)) throw new LedgerError("no_trustline", "This account cannot hold USDC yet.");
     if (!this.#open(lock) || (call === "accept" && lock.state !== "waiting")) throw new Error("closed");
     if (call === "accept" && (lock.amount !== BigInt(dollars.stroops) || lock.refundAt !== dollars.refundAt)) throw new Error("changed");
     if (call === "claim" && lock.state !== "accepted") throw new Error("not accepted");
     if (call === "claim" && (secret === null || sha(secret) !== hash)) throw new Error("wrong secret");
-    if (call !== "give_back" && this.clock.seconds() >= (call === "accept" ? lock.acceptBy : this.#opens(lock))) {
+    if ((call === "accept" || call === "claim") && this.clock.seconds() >= (call === "accept" ? lock.acceptBy : this.#opens(lock))) {
       throw new Error("too late");
     }
     if (call === "accept" && this.bondRoom < lock.amount) throw new Error("bond too small");
     this.calls.push(call);
     this.clock.ms += 5000;
-    lock.state = call === "accept" ? "accepted" : call === "claim" ? "paid" : "returned";
-    this.#record(call === "accept" ? "accepted" : call === "claim" ? "claimed" : "returned", hash, payer, tx);
+    lock.state = ({ accept: "accepted", claim: "paid", give_back: "returned", release: "owed" } as const)[call];
+    this.#record(({ accept: "accepted", claim: "claimed", give_back: "returned", release: "released" } as const)[call], hash, payer, tx);
     return tx;
   }
 
@@ -175,7 +179,7 @@ export async function makeWorld() {
   const parts: EngineParts = {
     store, ledger, node, clock,
     log: () => undefined,
-    config: { provider: US, maxBlocks: 1008, paymentRoom: 49_000, maxOpenStroops: 1_000_000_000 },
+    config: { provider: US, maxBlocks: 1008, paymentRoom: 49_000, maxOpenStroops: 1_000_000_000, wayBps: 50 },
   };
   return {
     clock, ledger, node, store, parts,
@@ -188,7 +192,7 @@ export async function makeWorld() {
       const quote: QuoteRow = {
         id: `q_${hash.slice(0, 8)}`, hash, sats: 8262, stroops: "40400000", feeStroops: "400000", usdPerBtc: "48411.20",
         expiresAt: now + 60, acceptSeconds: 120, refundSeconds: 172_800, contract: TOKEN, provider: US, token: TOKEN,
-        memo: "Two flat whites", silent: false, invoice: `invoice:${hash}`, msat: "8262000", invoiceExpiresAt: now + HOUR,
+        memo: "Two flat whites", silent: false, invoice: `invoice:${hash}`, node: BILL.node, msat: "8262000", invoiceExpiresAt: now + HOUR,
         createdAt: now, ...change,
       };
       await store.addQuote(quote);

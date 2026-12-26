@@ -1,5 +1,6 @@
 import { Asset, Keypair, Networks } from "@stellar/stellar-sdk";
 import { z } from "zod";
+import { RESERVE } from "./light.ts";
 
 /** Circle's own USDC on each network. */
 const USDC = {
@@ -124,6 +125,9 @@ export function readConfig(env: Record<string, string | undefined>) {
   check(e.BOND_STROOPS >= e.MAX_STROOPS / 10, "BOND_STROOPS must be at least a tenth of MAX_STROOPS");
   const ecash = e.LIGHTNING_WALLET === "ecash" ? (e.ECASH_MINT_URL ?? null) : null;
   check(e.LIGHTNING_WALLET === "node" || ecash !== null, "LIGHTNING_WALLET=ecash needs ECASH_MINT_URL");
+  // The mint sets a part aside for the way. What it keeps of it has to be paid for by the fee.
+  const wayBps = ecash === null ? 50 : RESERVE.percent * 100;
+  check(ecash === null || e.FEE_BPS >= wayBps, `FEE_BPS must be at least ${String(wayBps)} with ecash, because the mint may keep that much for the way`);
   check(ecash !== null || e.LN_TOKEN !== undefined, "LN_TOKEN is needed for an own Lightning node");
   check(e.HOUSE_SECRET === undefined || e.HOUSE_SECRET !== e.PROVIDER_SECRET, "HOUSE_SECRET must be another account than PROVIDER_SECRET");
   check(e.HOUSE_MAX_SATS > 0 && e.HOUSE_MAX_SATS <= 5000, "HOUSE_MAX_SATS must be between 1 and 5000");
@@ -153,6 +157,8 @@ export function readConfig(env: Record<string, string | undefined>) {
       nodeNetwork: line.node,
       /** Set when there is no own node, and shops are paid from ecash. */
       ecash,
+      /** The most that the way to the shop may cost, in hundredths of a percent. */
+      wayBps,
       url: e.LN_URL,
       token: e.LN_TOKEN ?? "",
       maxBlocks,

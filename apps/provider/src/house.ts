@@ -101,7 +101,7 @@ export class House {
       try {
         const lock = await jar.readLock(name, this.payer);
         if (lock?.state === "accepted") continue;
-        if (lock?.state === "waiting") {
+        if (lock?.state === "waiting" || lock?.state === "owed") {
           await this.#alone(async () => jar.sendRefund(this.#sign(await jar.refund(name, this.payer, this.payer))));
           log("dollars of the house came back", { hash: name });
         }

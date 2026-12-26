@@ -54,6 +54,11 @@ test("a third one can be on another network, and never gets the first one's memo
   expect(settingsOf(env).guests[0]?.env.HOUSE_SECRET).toBeUndefined();
   expect(() => settingsOf({ ...env, THIRD_DATABASE_URL: "b" })).toThrow(/THIRD_DATABASE_URL/);
   expect(() => settingsOf({ ...env, THIRD_PROVIDER_SECRET: "S2" })).toThrow(/THIRD_PROVIDER_SECRET/);
+  // Without Postgres each one has a file of its own.
+  const files = { ...env, DATABASE_URL: undefined, SECOND_DATABASE_URL: undefined, THIRD_DATABASE_URL: undefined };
+  const paths = settingsOf(files).guests.map((g) => g.env.SQLITE_PATH);
+  expect(new Set([...paths, undefined]).size).toBe(3);
+  expect(() => settingsOf({ ...files, SQLITE_PATH: "a", SECOND_SQLITE_PATH: "a" })).toThrow(/SECOND_SQLITE_PATH/);
 });
 
 test("the door sends each request to the right program, streams included, and says who asked", async () => {

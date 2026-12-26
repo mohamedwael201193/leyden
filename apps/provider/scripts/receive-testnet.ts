@@ -42,9 +42,10 @@ for await (const r of provider.followReceipt(hash)) {
       console.log("the receiver stays silent on purpose");
       continue;
     }
-    const why = whyNotTake(await jar.readLock(hash, offer.provider), offer, await jar.now());
+    const held = await jar.readLock(hash, offer.provider);
+    const why = whyNotTake(held, offer, await jar.now());
     if (why) throw new Error(why);
-    const claim = await jar.claim(secret, offer.provider, receiver.key.publicKey());
+    const claim = await jar.claim(secret, offer.provider, receiver.key.publicKey(), held?.acceptBy);
     claim.transaction.sign(receiver.key);
     const tx = await jar.sendClaim(claim.transaction.toXdr());
     console.log(`the receiver opened the jar${started ? ` ${((Date.now() - started) / 1000).toFixed(1)} s after the payment arrived` : ""}: ${link(tx)}`);

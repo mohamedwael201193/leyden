@@ -32,6 +32,12 @@ describe("the scanner's choice of quote", () => {
     expect(quoteFor(quotes, { at: 130, amount: 40_000_000n })?.id).toBe("payer");
   });
 
+  test("a stranger's own bill with the same hash does not get the payer's lock", () => {
+    const quotes = [{ ...q("stranger", 120, "40000000"), node: "03" }, { ...q("payer", 100, "40000000"), node: "02" }];
+    expect(quoteFor(quotes, { at: 130, amount: 40_000_000n, node: "02" })?.id).toBe("payer");
+    expect(quoteFor(quotes, { at: 130, amount: 40_000_000n, node: "04" })).toBeUndefined();
+  });
+
   test("a quote that came after the lock or ran out long before it is not chosen", () => {
     const quotes = [q("after", 200, "1"), q("fits", 100, "1"), q("old", 10, "1")];
     expect(quoteFor(quotes, { at: 150, amount: 5n })?.id).toBe("fits");

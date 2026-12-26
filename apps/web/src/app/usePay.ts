@@ -201,7 +201,10 @@ export function usePay() {
             setPhase('stopped');
           }
         } else if (secret) setVerified(await checkReceipt(secret, quote.hash));
-        if (p.state === 'returned') {
+        if (p.state === 'returned' && (await jar.readLock(quote.hash, payer).catch(() => null))?.state === 'owed') {
+          setProblem(p.error ?? 'Your account did not take the dollars back. Open the payment to send them home.');
+          setPhase('stopped');
+        } else if (p.state === 'returned') {
           setHomeTx(stepOf(p, 'returned')?.tx ?? null);
           setEnded(Date.now());
           setPhase('returned');

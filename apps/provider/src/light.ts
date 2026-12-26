@@ -2,11 +2,12 @@
 // server that has to stay up, only a few coins. It can pay and cannot receive.
 //
 // The engine asks this door the same questions as a real node, and the same promises have to hold:
-//  * Asking twice never pays twice: each hash has one order at the mint, and the mint pays an order once.
+//  * Asking twice never pays twice: each hash has one row here and one order at the mint, and the mint pays an order once.
 //  * "failed" is final. Before we say it, the coins of that payment are traded for new ones, so that even a request that
 //    is still on its way somewhere can no longer pay the shop.
 import { checkReceipt, decodeInvoice } from "@leyden/pay";
 import { Purse, PurseEmpty } from "./ecash.ts";
+import type { Coin } from "./ecash.ts";
 import type { HoldNode, Incoming, LightningNode, NodeInfo, Outcome, PayOrder } from "./node.ts";
 import type { Database } from "./store.ts";
 import { reasonOf, seconds } from "./tools.ts";
@@ -20,8 +21,10 @@ const TABLES = [
 ];
 /** The mint answers when the payment has ended. After this long we look for ourselves. */
 const PATIENCE_MS = 120_000;
-/** The mint sets this much more aside than the engine allows as a fee, and gives back what was not needed. */
-const RESERVE = { sats: 20, percent: 2 };
+/** What a mint may set aside for the way, and what the fee of a provider with a purse has to cover. It gives back the rest. */
+export const RESERVE = { sats: 10, percent: 1 };
+/** Setting coins aside takes a few seconds. After this long, whoever began has stopped. */
+const BEGIN_SECONDS = 90;
 /** Bills for filling the purse are watched for a day. */
 const BILL_SECONDS = 86_400;
 
@@ -30,9 +33,11 @@ interface Row {
   quote: string;
   sats: number;
   reserve: number;
-  state: "ready" | "paid" | "failed";
+  /** "new" until its coins are set aside. Nothing has left before it is "ready". */
+  state: "new" | "ready" | "paid" | "failed";
   secret: string | null;
   fee: number | null;
+  createdAt: number;
 }
 
 export class LightNode implements LightningNode, HoldNode {
@@ -92,18 +97,30 @@ export class LightNode implements LightningNode, HoldNode {
         if (await this.#row(hash)) return "known";
         const price = await this.#purse.price(order.invoice);
         const sats = Number((msat + 999n) / 1000n);
-        if (price.amount !== sats || price.fee_reserve > Math.max(RESERVE.sats, Math.ceil((sats * RESERVE.percent) / 100))) return "refused";
+        // What the way may cost is what the engine allows, or a payer with a node on that way could earn from us.
+        if (price.amount !== sats || price.fee_reserve * 1000 > order.max_fee_msat) return "refused";
+        // The row comes first. Another copy of this program may be at the same invoice, and only one of them gets it.
+        const mine = await this.#db.run(
+          "INSERT INTO light_payments (hash, quote, sats, reserve, state, created_at) VALUES ($1, $2, $3, $4, 'new', $5) ON CONFLICT DO NOTHING",
+          [hash, price.quote, price.amount, price.fee_reserve, seconds(this.#clock.now())],
+        );
+        if (mine === 0) return "known";
+        let coins: Coin[];
         try {
-          await this.#purse.setAside(price, hash);
+          coins = await this.#purse.setAside(price, hash);
         } catch (e) {
+          await this.#db.run("DELETE FROM light_payments WHERE hash = $1 AND state = 'new'", [hash]);
           if (e instanceof PurseEmpty) return "refused";
           throw e;
         }
-        await this.#db.run("INSERT INTO light_payments (hash, quote, sats, reserve, state, created_at) VALUES ($1, $2, $3, $4, 'ready', $5)", [
-          hash, price.quote, price.amount, price.fee_reserve, seconds(this.#clock.now()),
-        ]);
+        const go = await this.#db.run("UPDATE light_payments SET state = 'ready' WHERE hash = $1 AND state = 'new'", [hash]);
+        // It took so long that a look at this payment has given it up. Then it stays given up.
+        if (go === 0) {
+          await this.#purse.reclaim(hash);
+          return "known";
+        }
         // Before anybody else gets a turn, or a look at this payment could take its coins back.
-        this.#send(hash);
+        this.#send(hash, coins);
         return "sent";
       });
       if (ready === "refused") return "refused";
@@ -114,7 +131,7 @@ export class LightNode implements LightningNode, HoldNode {
   async payment(hash: string): Promise<Outcome> {
     const row = await this.#row(hash);
     if (!row) return { status: "none" };
-    if (row.state !== "ready") return outcome(row);
+    if (row.state === "paid" || row.state === "failed") return outcome(row);
     if (this.#running.has(hash)) return { status: "pending" };
     return this.#purse.alone(() => this.#look(hash));
   }
@@ -150,11 +167,11 @@ export class LightNode implements LightningNode, HoldNode {
   }
 
   /** Starts the payment. Its coins are set aside and written down already. */
-  #send(hash: string): void {
+  #send(hash: string, coins: Coin[]): void {
     const run = async (): Promise<void> => {
       const row = await this.#row(hash);
       if (row?.state !== "ready") return;
-      const answer = await this.#purse.melt({ quote: row.quote, amount: row.sats, fee_reserve: row.reserve }, hash, PATIENCE_MS);
+      const answer = await this.#purse.melt({ quote: row.quote, amount: row.sats, fee_reserve: row.reserve }, hash, coins, PATIENCE_MS);
       if (answer.state === "PAID") await this.#purse.alone(() => this.#paid(row, answer));
     };
     const running = run()
@@ -170,12 +187,20 @@ export class LightNode implements LightningNode, HoldNode {
   async #look(hash: string): Promise<Outcome> {
     const row = await this.#row(hash);
     if (!row) return { status: "none" };
+    if (row.state === "new") {
+      if (seconds(this.#clock.now()) - row.createdAt < BEGIN_SECONDS) return { status: "pending" };
+      const gone = await this.#db.run("UPDATE light_payments SET state = 'failed' WHERE hash = $1 AND state = 'new'", [hash]);
+      return { status: gone === 1 ? "failed" : "pending" };
+    }
     if (row.state !== "ready") return outcome(row);
     const answer = await this.#purse.melted(row.quote);
     if (answer.state === "PAID") return outcome(await this.#paid(row, answer));
     if (answer.state !== "UNPAID") return { status: "pending" };
-    // This fails while the mint still works with the coins, and then we ask again later.
-    await this.#purse.takeBack(hash);
+    if (!(await this.#purse.takeBack(hash))) return { status: "pending" };
+    // Its coins are gone now, so the mint can never pay it later. What it says from here on is final.
+    const last = await this.#purse.melted(row.quote);
+    if (last.state === "PAID") return outcome(await this.#paid(row, last));
+    if (last.state !== "UNPAID") return { status: "pending" };
     await this.#purse.forget(hash);
     await this.#db.run("UPDATE light_payments SET state = 'failed' WHERE hash = $1 AND state = 'ready'", [hash]);
     return { status: "failed" };
@@ -194,15 +219,17 @@ export class LightNode implements LightningNode, HoldNode {
     return { ...row, state: "paid", secret, fee };
   }
 
-  /** After a start: fetches coins that never reached us, and frees those set aside for a payment that was never ordered. */
+  /** Fetches coins that never reached us, and frees those that no payment is waiting for any more. */
   async #tidy(): Promise<void> {
     await this.#purse.recover();
     for (const tag of await this.#purse.tags()) {
-      if (!(await this.#row(tag))) await this.#purse.takeBack(tag);
+      const state = (await this.#row(tag))?.state;
+      if (state !== "new" && state !== "ready") await this.#purse.reclaim(tag);
     }
   }
 
   async #fill(): Promise<void> {
+    await this.#tidy();
     const now = seconds(this.#clock.now());
     for (const b of await this.#db.all("SELECT quote, sats, created_at FROM light_bills ORDER BY created_at DESC LIMIT 20")) {
       const quote = String(b.quote);
@@ -225,6 +252,7 @@ export class LightNode implements LightningNode, HoldNode {
       state: r.state as Row["state"],
       secret: typeof r.secret === "string" ? r.secret : null,
       fee: r.fee_sats === null ? null : Number(r.fee_sats),
+      createdAt: Number(r.created_at),
     };
   }
 }

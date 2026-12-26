@@ -30,6 +30,7 @@ export function settingsOf(env: Env): { first: Env; guests: Guest[] } {
   const base = (env.PUBLIC_URL ?? "").replace(/\/+$/, "");
   const accounts = new Set([shared.PROVIDER_SECRET]);
   const databases = new Set([shared.DATABASE_URL]);
+  const files = new Set([shared.SQLITE_PATH]);
   const guests = GUESTS.flatMap((mine, i) => {
     const own: Env = Object.fromEntries(Object.entries(env).flatMap(([k, v]) => (k.startsWith(mine) ? [[k.slice(mine.length), v]] : [])));
     // The first guest is why this program was started. The others are only there if they have a path.
@@ -37,9 +38,15 @@ export function settingsOf(env: Env): { first: Env; guests: Guest[] } {
     if (own.PROVIDER_SECRET === undefined || accounts.has(own.PROVIDER_SECRET)) {
       throw new Error(`Wrong settings. Every provider needs an account of its own, here in ${mine}PROVIDER_SECRET`);
     }
-    if (shared.DATABASE_URL !== undefined && (own.DATABASE_URL === undefined || databases.has(own.DATABASE_URL))) {
+    if (own.DATABASE_URL === undefined ? shared.DATABASE_URL !== undefined : databases.has(own.DATABASE_URL)) {
       throw new Error(`Wrong settings. Every provider needs a memory of its own, here in ${mine}DATABASE_URL`);
     }
+    // Without Postgres the memory is a file, and each one gets its own.
+    if (own.DATABASE_URL === undefined) own.SQLITE_PATH ??= `data/${mine.toLowerCase()}provider.sqlite`;
+    if (own.SQLITE_PATH !== undefined && files.has(own.SQLITE_PATH)) {
+      throw new Error(`Wrong settings. Every provider needs a memory of its own, here in ${mine}SQLITE_PATH`);
+    }
+    files.add(own.SQLITE_PATH);
     accounts.add(own.PROVIDER_SECRET);
     databases.add(own.DATABASE_URL);
     const { PATH = "second", ...rest } = own;

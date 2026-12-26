@@ -1,14 +1,14 @@
 import { Contract, xdr } from "@stellar/stellar-sdk";
 import { expect, test } from "vitest";
-import { checkPermission, errorsIn, readContractError } from "../src/index.ts";
+import { accountArg, amountArg, checkPermission, errorsIn, intoTheJar, readContractError } from "../src/index.ts";
 
 const JAR = new Contract("CAOQNMXES6T6AZJ7WZRT3IIPFR7QQDLBL2HRZVK22CKVE77NWKJRLN4E");
 const TOKEN = new Contract("CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
 
-function call(contract: Contract, name: string, inside: xdr.SorobanAuthorizedInvocation[] = []) {
+function call(contract: Contract, name: string, inside: xdr.SorobanAuthorizedInvocation[] = [], args: xdr.ScVal[] = []) {
   return new xdr.SorobanAuthorizedInvocation({
     function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
-      new xdr.InvokeContractArgs({ contractAddress: contract.address().toScAddress(), functionName: name, args: [] }),
+      new xdr.InvokeContractArgs({ contractAddress: contract.address().toScAddress(), functionName: name, args }),
     ),
     subInvocations: inside,
   });
@@ -21,21 +21,40 @@ const entry = (rootInvocation: xdr.SorobanAuthorizedInvocation) =>
 
 const giveBack = { contract: JAR.contractId(), function: "give_back" };
 const lock = { contract: JAR.contractId(), function: "lock", inside: [{ contract: TOKEN.contractId(), function: "transfer" }] };
+const [toGiveBack, toLock] = [JAR.call("give_back"), JAR.call("lock")];
 
 test("the exact call passes", () => {
-  expect(() => { checkPermission([entry(call(JAR, "give_back"))], giveBack); }).not.toThrow();
-  expect(() => { checkPermission([entry(call(JAR, "lock", [call(TOKEN, "transfer")]))], lock); }).not.toThrow();
-  expect(() => { checkPermission([], null); }).not.toThrow();
+  expect(() => { checkPermission([entry(call(JAR, "give_back"))], toGiveBack, giveBack); }).not.toThrow();
+  expect(() => { checkPermission([entry(call(JAR, "lock", [call(TOKEN, "transfer")]))], toLock, lock); }).not.toThrow();
+  expect(() => { checkPermission([], toGiveBack, null); }).not.toThrow();
 });
 
 test("a hidden transfer is refused", () => {
   const hidden = entry(call(JAR, "give_back", [call(TOKEN, "transfer")]));
-  expect(() => { checkPermission([hidden], giveBack); }).toThrow(/more permission/);
+  expect(() => { checkPermission([hidden], toGiveBack, giveBack); }).toThrow(/more permission/);
   const second = [entry(call(JAR, "give_back")), entry(call(TOKEN, "transfer"))];
-  expect(() => { checkPermission(second, giveBack); }).toThrow(/more permission/);
+  expect(() => { checkPermission(second, toGiveBack, giveBack); }).toThrow(/more permission/);
   const deeper = entry(call(JAR, "lock", [call(TOKEN, "transfer", [call(TOKEN, "approve")])]));
-  expect(() => { checkPermission([deeper], lock); }).toThrow(/more permission/);
-  expect(() => { checkPermission([entry(call(TOKEN, "transfer"))], null); }).toThrow(/more permission/);
+  expect(() => { checkPermission([deeper], toLock, lock); }).toThrow(/more permission/);
+  expect(() => { checkPermission([entry(call(TOKEN, "transfer"))], toGiveBack, null); }).toThrow(/more permission/);
+});
+
+test("a server that proposes the right call with other arguments gets no signature", () => {
+  const [us, thief] = ["GDPK37RFGQ3OBYYM7D5CFB5IIBV7VZR3C232SQKBKMOEPOX4YGQ3BL4C", "GAAH4OT36RRCCAGKARGPN2HLHT2NOBVFHO4GUHA6CF7UKQ4MMV24WQ4N"];
+  const args = (provider: string, amount: bigint): xdr.ScVal[] => [accountArg(us), accountArg(provider), amountArg(amount)];
+  const transfer = (to: string, amount: bigint) => call(TOKEN, "transfer", [], [accountArg(us), accountArg(to), amountArg(amount)]);
+  const ours = JAR.call("pay", ...args(us, 10n));
+  const wanted = { contract: JAR.contractId(), function: "pay", inside: [intoTheJar(TOKEN.contractId(), us, JAR.contractId(), 10n)] };
+  const check = (root: xdr.SorobanAuthorizedInvocation) => () => { checkPermission([entry(root)], ours, wanted); };
+  expect(check(call(JAR, "pay", [transfer(JAR.contractId(), 10n)], args(us, 10n)))).not.toThrow();
+  for (const bad of [
+    call(JAR, "pay", [transfer(JAR.contractId(), 10n)], args(thief, 10n)),
+    call(JAR, "pay", [transfer(JAR.contractId(), 1000n)], args(us, 1000n)),
+    call(JAR, "pay", [transfer(JAR.contractId(), 10n)], args(us, 10n).slice(0, 2)),
+    call(JAR, "pay", [transfer(thief, 10n)], args(us, 10n)),
+    call(JAR, "pay", [transfer(JAR.contractId(), 11n)], args(us, 10n)),
+    call(JAR, "pay", [call(TOKEN, "transfer")], args(us, 10n)),
+  ]) expect(check(bad)).toThrow(/more permission/);
 });
 
 test("contract errors read as plain sentences", () => {

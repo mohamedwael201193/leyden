@@ -78,6 +78,7 @@ test("a signer that hands back another permission is caught", async () => {
 });
 
 test("an ordinary payer never signs for a contract account by accident", () => {
-  expect(() => { checkPermission([entry(OWNER, wanted())], lock); }).toThrow(/more permission/);
-  expect(() => { checkPermission([entry(OWNER, wanted())], lock, OWNER); }).not.toThrow();
+  const operation = JAR.call("lock");
+  expect(() => { checkPermission([entry(OWNER, wanted())], operation, lock); }).toThrow(/more permission/);
+  expect(() => { checkPermission([entry(OWNER, wanted())], operation, lock, OWNER); }).not.toThrow();
 });

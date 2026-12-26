@@ -1,4 +1,5 @@
 // Asking every provider on the ledger for its price. Nobody has to know a provider in advance.
+import { safeUrl } from "./address.ts";
 import type { Invoice } from "./bolt11.ts";
 import { ProviderClient, ProviderError } from "./client.ts";
 import type { Listed } from "./jar.ts";
@@ -22,21 +23,28 @@ const MOST_ASKED = 12;
 /** A provider loses this part of a payment when it breaks its promise, so it needs that much of its bond free. */
 const STAKE = 10n;
 
+/** Of those, this many are picked by chance, so that nobody can push all others off the list with a few large bonds. */
+const BY_CHANCE = 4;
+
+/** Strangers wrote these addresses. Only real web addresses, so that none points into the payer's own network. */
 const isWeb = (url: string): boolean => {
   try {
-    const { protocol, hostname } = new URL(url);
-    return protocol === "https:" || (protocol === "http:" && (hostname === "localhost" || hostname === "127.0.0.1"));
+    safeUrl(url);
+    return true;
   } catch {
     return false;
   }
 };
 
-/** The providers worth asking: a web address, a free bond, fewer broken promises first and then the larger bond. */
-export function worthAsking(listed: readonly Listed[]): Listed[] {
-  return listed
+/** The providers worth asking: a web address and a free bond, fewer broken promises first and then the larger bond. */
+export function worthAsking(listed: readonly Listed[], chance: () => number = Math.random): Listed[] {
+  const good = listed
     .filter((p) => isWeb(p.url) && p.bond > p.tied)
-    .sort((a, b) => a.broken - b.broken || Number(b.bond - b.tied - (a.bond - a.tied)))
-    .slice(0, MOST_ASKED);
+    .sort((a, b) => a.broken - b.broken || Number(b.bond - b.tied - (a.bond - a.tied)));
+  if (good.length <= MOST_ASKED) return good;
+  const rest = good.slice(MOST_ASKED - BY_CHANCE);
+  const lucky = Array.from({ length: BY_CHANCE }, () => rest.splice(Math.floor(chance() * rest.length), 1)[0] as Listed);
+  return [...good.slice(0, MOST_ASKED - BY_CHANCE), ...lucky];
 }
 
 /**

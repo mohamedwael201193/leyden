@@ -142,6 +142,9 @@ export function checkOffer(
   return { ok: true, percent };
 }
 
+/** A person has to approve the transaction, and a busy ledger may take some rounds until it is in. */
+const TAKE_SECONDS = 45;
+
 /** Why the receiver should not open this lock yet, or null when it is safe to take the dollars now. */
 export function whyNotTake(
   lock: { payer: string; payee: string; amount: bigint; acceptBy: number; state: string } | null,
@@ -153,6 +156,6 @@ export function whyNotTake(
   if (lock.amount < BigInt(offer.stroops)) return "The jar holds less than the offer said.";
   if (lock.state !== "waiting") return "The jar is no longer open for you.";
   // The secret becomes public with the transaction, so it must land well before the deadline.
-  if (lock.acceptBy - ledgerNow < 20) return "Too little time is left to take the dollars safely.";
+  if (lock.acceptBy - ledgerNow < TAKE_SECONDS) return "Too little time is left to take the dollars safely.";
   return null;
 }

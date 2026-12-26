@@ -1,12 +1,12 @@
 // The provider's side of the jar on Stellar.
-import { accountArg, amountArg, hashArg, Jar, LedgerError, prepareCall, sendAndWait, timeArg, toHex } from "@leyden/pay";
+import { accountArg, amountArg, hashArg, intoTheJar, Jar, LedgerError, prepareCall, sendAndWait, timeArg, toHex } from "@leyden/pay";
 import type { CallShape, Lock } from "@leyden/pay";
-import { Account, Address, Contract, nativeToScVal, rpc, scValToNative, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Address, Contract, nativeToScVal, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import type { Keypair } from "@stellar/stellar-sdk";
 import type { Call, PaymentRow } from "./store.ts";
 import { realClock, remember as keepFor } from "./tools.ts";
 
-export type JarEvent = "locked" | "accepted" | "claimed" | "returned";
+export type JarEvent = "locked" | "accepted" | "claimed" | "returned" | "released";
 export interface Seen {
   hash: string;
   payer: string;
@@ -14,6 +14,8 @@ export interface Seen {
   at: number;
   /** What the lock holds, when the event says it. */
   amount?: bigint;
+  /** The Lightning node of the bill that the contract has read. */
+  node?: string;
 }
 /** The dollars that the provider puts in the jar for a receiver. */
 export interface LockOrder {
@@ -71,6 +73,8 @@ const PAGE = 100;
 const SCAN_LEDGERS = 10_000;
 /** Ledgers close about every five seconds. Four leaves some room. */
 const LEDGER_SECONDS = 4;
+/** In ledgers. */
+const TWO_WEEKS = 14 * 17_280;
 
 export class Chain implements Ledger, ReceiveLedger {
   readonly #config: ChainConfig;
@@ -104,9 +108,25 @@ export class Chain implements Ledger, ReceiveLedger {
     if (us && us.url === url && missing <= 0n) return null;
     const more = missing > 0n ? missing : 0n;
     const { contract, token } = this.#config;
-    const permission: CallShape = { contract, function: "open", inside: more > 0n ? [{ contract: token, function: "transfer" }] : [] };
+    const permission: CallShape = { contract, function: "open", inside: more > 0n ? [intoTheJar(token, this.#us, contract, more)] : [] };
     const operation = this.#contract.call("open", accountArg(this.#us), nativeToScVal(url, { type: "string" }), amountArg(more));
     return this.#line.add(true, () => this.#sign(operation, permission, () => Promise.resolve()));
+  }
+
+  /**
+   * Pays for two more months of the contract and its code on the ledger, once less than two weeks are left.
+   * Returns the transaction, or null when it is not time yet.
+   */
+  async stay(): Promise<string | null> {
+    const instance = this.#contract.getFootprint();
+    const { entries, latestLedger } = await this.#server.getLedgerEntries(instance);
+    const data = entries[0]?.val;
+    const executable = data?.type === "contractData" && data.contractData.val.type === "scvContractInstance" ? data.contractData.val.instance.executable : null;
+    if (executable?.type !== "contractExecutableWasm") throw new Error("the ledger does not show the contract");
+    const code = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: executable.wasmHash }));
+    const ends = [...entries, ...(await this.#server.getLedgerEntries(code)).entries].map((e) => e.liveUntilLedgerSeq ?? 0);
+    if (Math.min(...ends) - latestLedger > TWO_WEEKS) return null;
+    return this.#line.add(false, () => this.#sign(this.#contract.call("stay"), null, () => Promise.resolve()));
   }
 
   readonly #bond = keepFor(3000, realClock, () => this.#jar.provider(this.#us));
@@ -135,6 +155,7 @@ export class Chain implements Ledger, ReceiveLedger {
       accept: () => this.#contract.call("accept", hash, payer, amountArg(dollars.stroops), timeArg(dollars.refundAt)),
       claim: () => this.#contract.call("claim", payer, hashArg(secret ?? "")),
       give_back: () => this.#contract.call("give_back", hash, payer),
+      release: () => this.#contract.call("release", hash, payer),
     }[call]();
     const permission = call === "claim" ? null : { contract: this.#config.contract, function: call };
     return this.#line.add(call === "accept", () => this.#sign(operation, permission, remember));
@@ -159,7 +180,7 @@ export class Chain implements Ledger, ReceiveLedger {
       timeArg(order.until),
     );
     // Only this exact transfer of our own token may be signed for.
-    const permission = { contract, function: "hold", inside: [{ contract: token, function: "transfer" }] };
+    const permission = { contract, function: "hold", inside: [intoTheJar(token, this.#us, contract, order.stroops)] };
     return this.#line.add(true, () => this.#sign(operation, permission, remember));
   }
 
@@ -256,13 +277,14 @@ export class Chain implements Ledger, ReceiveLedger {
     } catch {
       // An event that cannot be read only loses its amount.
     }
-    const { amount, payer } = (typeof data === "object" && data !== null ? data : {}) as { amount?: unknown; payer?: unknown };
+    const { amount, payer, node } = (typeof data === "object" && data !== null ? data : {}) as { amount?: unknown; payer?: unknown; node?: unknown };
     return {
       hash: toHex(scValToNative(topic) as Uint8Array),
       payer: typeof payer === "string" ? payer : "",
       tx: e.txHash,
       at: Math.floor(Date.parse(e.ledgerClosedAt) / 1000),
       ...(typeof amount === "bigint" ? { amount } : {}),
+      ...(node instanceof Uint8Array ? { node: toHex(node) } : {}),
     };
   }
 

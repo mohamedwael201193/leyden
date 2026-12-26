@@ -14,7 +14,7 @@ import { useNow } from '../parts/Ring';
 import { Sales } from '../parts/Sales';
 import { useWallet } from '../wallet';
 
-const WORD: Record<Lock['state'], [string, string]> = { waiting: ['Waiting', 'is-wait'], accepted: ['Being paid', 'is-wait'], paid: ['Paid', 'is-ok'], returned: ['Came back', 'is-back'] };
+const WORD: Record<Lock['state'], [string, string]> = { waiting: ['Waiting', 'is-wait'], accepted: ['Being paid', 'is-wait'], paid: ['Paid', 'is-ok'], returned: ['Came back', 'is-back'], owed: ['Waits for you', 'is-wait'] };
 
 export function PaymentsPage() {
   const [params, setParams] = useSearchParams();
@@ -272,8 +272,10 @@ function TakeBack({ lock, hash, mine, done }: { lock: Lock; hash: string; mine: 
   const now = useNow(1000);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  if (lock.state !== 'waiting' && lock.state !== 'accepted') return null;
-  const opens = (lock.state === 'waiting' ? lock.acceptBy : lock.refundAt) + 4;
+  if (lock.state === 'paid' || lock.state === 'returned') return null;
+  // The provider let go of them, but the payer's account did not take them. They can go home at any time.
+  const owed = lock.state === 'owed';
+  const opens = owed ? 0 : (lock.state === 'waiting' ? lock.acceptBy : lock.refundAt) + 4;
   const open = now >= opens;
   const go = async () => {
     setBusy(true);
@@ -292,7 +294,7 @@ function TakeBack({ lock, hash, mine, done }: { lock: Lock; hash: string; mine: 
   };
   return (
     <div className="takeback">
-      <p>{open ? 'The wait is over. Anyone can send these dollars back to the payer.' : `The dollars can come back from ${new Date(opens * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.`}</p>
+      <p>{owed ? 'The payer’s account did not take these dollars. Once it can hold USDC again, anyone can send them home.' : open ? 'The wait is over. Anyone can send these dollars back to the payer.' : `The dollars can come back from ${new Date(opens * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.`}</p>
       <button type="button" className="btn" disabled={!open || busy || !wallet.address} onClick={() => void go()}>
         <Undo2 size={20} aria-hidden /> {busy ? 'Sending it back' : 'Send it back'}
       </button>

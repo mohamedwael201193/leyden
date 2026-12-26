@@ -20,7 +20,8 @@ export type QuoteCheck =
 
 /** The furthest a quote may be from the market, with every fee inside. */
 export const MAX_PERCENT = 2.5;
-export const MAX_ACCEPT_SECONDS = 600;
+/** A provider that stays silent holds the dollars for this long. */
+export const MAX_ACCEPT_SECONDS = 180;
 export const MAX_REFUND_SECONDS = 48 * 3600;
 
 /** How far the quote is from the market in percent. Above zero means the payer pays more. */

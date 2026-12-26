@@ -51,4 +51,16 @@ test("only providers with a web address and a free bond are asked, the ones that
   ]);
   expect(asked.map((p) => p.address)).toEqual([G("D"), G("F"), G("A")]);
   expect(worthAsking(Array.from({ length: 100 }, () => listed("A")))).toHaveLength(12);
+  // Nor one inside the payer's own network.
+  expect(worthAsking(["https://localhost", "https://192.168.1.1", "https://a.example:8080", "http://127.0.0.1"].map((url) => listed("A", { url })))).toEqual([]);
+});
+
+test("twelve large bonds cannot hide everybody else", () => {
+  const large = Array.from({ length: 12 }, (_, i) => listed("L", { address: `L${String(i)}`, bond: 900_000_000n }));
+  const honest = listed("H");
+  const seen = Array.from({ length: 40 }, () => worthAsking([...large, honest]).includes(honest)).filter(Boolean);
+  expect(seen.length).toBeGreaterThan(5);
+  const asked = worthAsking([...large, honest], () => 0.999);
+  expect(new Set(asked).size).toBe(12);
+  expect(asked).toContain(honest);
 });

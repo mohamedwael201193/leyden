@@ -8,6 +8,7 @@ import { txLink } from '../../lib/config';
 import { dollars, sats, short } from '../../lib/format';
 import { useStatus } from '../../lib/live';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
+import { Borrowed } from '../parts/Borrowed';
 import { DemoPay } from '../parts/DemoPay';
 import { Printer } from '../parts/Printer';
 import { CopyButton, QrCode } from '../parts/Qr';
@@ -33,7 +34,7 @@ const SEE: Partial<Record<Phase, string>> = {
 export function ReceivePage() {
   const wallet = useWallet();
   const flow = useReceive();
-  const view = !wallet.address ? 'wallet' : wallet.balance?.usdc === null ? 'line' : flow.phase === 'asking' ? 'amount' : flow.phase;
+  const view = !wallet.address ? 'wallet' : wallet.kind === 'allowance' ? 'borrowed' : wallet.balance?.usdc === null ? 'line' : flow.phase === 'asking' ? 'amount' : flow.phase;
   return (
     <div className="pay">
       <header className="head">
@@ -44,7 +45,7 @@ export function ReceivePage() {
         <section className="card pay__do" aria-live="polite">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={['held', 'locked', 'claiming'].includes(view) ? 'move' : view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
-              {view === 'wallet' ? <WalletStep /> : view === 'line' ? <Line /> : view === 'amount' ? <Amount flow={flow} /> : view === 'invoice' ? <Offer flow={flow} /> : ['held', 'locked', 'claiming'].includes(view) ? <Moving flow={flow} /> : <Finish flow={flow} />}
+              {view === 'wallet' ? <WalletStep /> : view === 'borrowed' ? <Borrowed /> : view === 'line' ? <Line /> : view === 'amount' ? <Amount flow={flow} /> : view === 'invoice' ? <Offer flow={flow} /> : ['held', 'locked', 'claiming'].includes(view) ? <Moving flow={flow} /> : <Finish flow={flow} />}
             </motion.div>
           </AnimatePresence>
         </section>

@@ -17,11 +17,11 @@ function localPostgres(): Database {
 
 const quote = (id: string, hash: string, change: Partial<QuoteRow> = {}): QuoteRow => ({
   id, hash, sats: 1, stroops: "1", feeStroops: "0", usdPerBtc: "1", expiresAt: 10, acceptSeconds: 120, refundSeconds: 1,
-  contract: TOKEN, provider: US, token: TOKEN, memo: "ナ", silent: false, invoice: "i", msat: "1000", invoiceExpiresAt: 1,
+  contract: TOKEN, provider: US, token: TOKEN, memo: "ナ", silent: false, invoice: "i", node: "n", msat: "1000", invoiceExpiresAt: 1,
   createdAt: 5, ...change,
 });
 const payment = (hash: string, change: Partial<PaymentRow> = {}): PaymentRow => ({
-  hash, invoice: "i", msat: "1000", sats: 1, memo: "m", silent: false, invoiceExpiresAt: 1, quoteExpiresAt: 1, quoteStroops: "1",
+  hash, invoice: "i", node: "n", msat: "1000", sats: 1, memo: "m", silent: false, invoiceExpiresAt: 1, quoteExpiresAt: 1, quoteStroops: "1",
   stroops: "40000000", payer: PAYER, acceptBy: 1, refundAt: 1, state: "locked", askedAt: null, sent: null, secret: null,
   steps: [], error: null, slot: PAYER, createdAt: 1, updatedAt: 1, seenMs: 1, tookMs: null, version: 1, ...change,
 });
@@ -120,16 +120,22 @@ describe.each([
 
   test("another contract waits until the open payments are finished", async () => {
     await open();
-    await checkContract(store, "CA");
+    await checkContract(store, "CA", US);
     await store.setNote("events_cursor", "77");
-    await checkContract(store, "CA");
+    await checkContract(store, "CA", US);
     expect(await store.note("events_cursor")).toBe("77");
     await store.addPayment(payment("open"));
-    await expect(checkContract(store, "CB")).rejects.toThrow(/still open/);
+    await expect(checkContract(store, "CB", US)).rejects.toThrow(/still open/);
     await store.savePayment({ ...payment("open"), state: "claimed" });
-    await checkContract(store, "CB");
+    await checkContract(store, "CB", US);
     expect(await store.note("jar_contract")).toBe("CB");
     expect(await store.note("events_cursor")).toBe("");
+  });
+
+  test("another provider cannot use the same memory", async () => {
+    await open();
+    await checkContract(store, "CA", US);
+    await expect(checkContract(store, "CA", PAYER)).rejects.toThrow(/belongs to the provider/);
   });
 });
 

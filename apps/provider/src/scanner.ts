@@ -19,12 +19,16 @@ const CURSOR = "events_cursor";
 
 /** After its quote ends the payer still has this long to sign. The engine uses the same margin. */
 const LATE_SECONDS = 60;
+/** A server of the ledger may show a new lock later than its event. After this long it is not late but gone. */
+const LAG_SECONDS = 20;
 
 /**
- * The newest quote that the lock can belong to: it existed when the lock closed, was still in time,
- * and asks no more than the lock holds. A stranger's later quote for the same invoice cannot spoil it.
+ * The newest quote that the lock can belong to: it is for the bill that the contract has read, it existed when the lock
+ * closed, was still in time, and asks no more than the lock holds. A stranger's later quote for the same invoice, or for
+ * a bill of their own with the same hash, cannot spoil it.
  */
-export function quoteFor(quotes: readonly QuoteRow[], seen: Pick<Seen, "at" | "amount">): QuoteRow | undefined {
+export function quoteFor(all: readonly QuoteRow[], seen: Pick<Seen, "at" | "amount" | "node">): QuoteRow | undefined {
+  const quotes = seen.node === undefined ? all : all.filter((q) => q.node === seen.node);
   const fits = (q: QuoteRow): boolean =>
     q.createdAt <= seen.at &&
     seen.at <= q.expiresAt + LATE_SECONDS &&
@@ -50,23 +54,28 @@ export class Scanner {
     await this.#loop;
   }
 
-  /** One page. The cursor moves only after every lock on the page is safely stored. */
+  /** One page. The cursor moves only after every lock on the page is safely stored, or gone. */
   async look(): Promise<boolean> {
-    const { feed, store, engine, log } = this.#parts;
+    const { feed, store, engine, clock, log } = this.#parts;
     // An empty cursor means: start again from recent ledgers.
     const before = (await store.note(CURSOR)) || null;
     const page = await feed.newLocks(before);
+    let late = 0;
     for (const seen of page.locks) {
       const quote = quoteFor(await store.quotesFor(seen.hash), seen);
       if (!quote) continue;
       try {
-        if (!(await engine.begin(quote, seen.payer))) throw new Error("the ledger does not show a new lock yet");
+        if (await engine.begin(quote, seen.payer)) continue;
+        // Not there yet, or gone already. The others on this page do not have to wait until we know.
+        if (clock.now() / 1000 - seen.at < LAG_SECONDS) late++;
+        else log("a lock was gone before we looked", { hash: seen.hash });
       } catch (e) {
         // One lock that is not ours must not stop the search for everybody else's.
         if (!(e instanceof Refusal)) throw e;
         log("a lock was skipped", { hash: seen.hash, reason: e.message });
       }
     }
+    if (late > 0) throw new Error("the ledger does not show a new lock yet");
     if (page.cursor !== before) await store.setNote(CURSOR, page.cursor);
     return page.more;
   }

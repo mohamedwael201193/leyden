@@ -34,14 +34,15 @@ describe("one payment", () => {
     expect(row.steps.every((s) => s.name === "shop_paid" || s.tx !== undefined)).toBe(true);
     expect(row.steps[2]).toMatchObject({ secret: w.node.secrets.get(quote.hash), routingFeeMsat: 1000 });
     expect(row.tookMs).toBeGreaterThan(0);
-    expect(w.node.orders).toEqual([{ invoice: quote.invoice, max_fee_msat: 41_310, max_blocks: 1008 }]);
+    expect(w.node.orders).toEqual([{ invoice: quote.invoice, max_fee_msat: 42_000, max_blocks: 1008 }]);
     expect(jar(quote)).toBe("paid");
   });
 
   test("the fee limit is ten sats or half a percent", () => {
-    expect(maxFeeMsat(100_000n)).toBe(10_000);
-    expect(maxFeeMsat(2_000_000n)).toBe(10_000);
-    expect(maxFeeMsat(8_262_000n)).toBe(41_310);
+    expect(maxFeeMsat(100_000n, 50)).toBe(10_000);
+    expect(maxFeeMsat(2_000_000n, 50)).toBe(10_000);
+    expect(maxFeeMsat(8_262_000n, 50)).toBe(42_000);
+    expect(maxFeeMsat(8_262_000n, 100)).toBe(83_000);
   });
 
   test("a failed Lightning payment sends the dollars back", async () => {
@@ -129,6 +130,7 @@ describe("a lock that does not fit", () => {
   const cases: [string, object, RegExp][] = [
     ["too few dollars", { amount: 40_399_999n }, /less than the quote/],
     ["another bill with the same hash", { bill: { ...BILL, msat: 1n } }, /another bill/],
+    ["a stranger's own bill with the same hash", { bill: { ...BILL, node: "03".padEnd(66, "b") } }, /another bill/],
     ["a refund that opens too early", { refundAt: 1_798_100_000 + 48_000 }, /too early/],
     ["no time left to accept", { acceptBy: 1_798_100_000 + 14 }, /not enough time/],
   ];
@@ -173,6 +175,40 @@ describe("a lock that does not fit", () => {
     w.ledger.lock(quote.hash);
     await expect(w.engine.begin(quote, PAYER)).rejects.toThrow(/too late for its quote/);
     expect(w.node.orders).toEqual([]);
+  });
+});
+
+describe("a payer whose account takes no dollars", () => {
+  test("cannot hold us to a promise: the dollars wait in the jar and the bond is free", async () => {
+    w.node.result = "failed";
+    w.ledger.blocked.add(PAYER);
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    const row = await finish(quote);
+    expect(row).toMatchObject({ state: "returned", error: expect.stringMatching(/does not take USDC/) as string });
+    expect(w.ledger.calls).toEqual(["accept", "release"]);
+    expect(w.ledger.of(quote.hash)?.state).toBe("owed");
+    expect(row.steps.at(-1)).toMatchObject({ name: "returned", tx: w.ledger.events.at(-1)?.tx });
+  });
+
+  test("a stop right after that call changes nothing", async () => {
+    w.node.result = "failed";
+    w.ledger.blocked.add(PAYER);
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    // The call arrives, and its answer does not.
+    const call = w.ledger.call.bind(w.ledger);
+    let lost = false;
+    w.ledger.call = async (...args) => {
+      const tx = await call(...args);
+      if (args[0] === "release" && !lost) {
+        lost = true;
+        throw new Error("the line is dead");
+      }
+      return tx;
+    };
+    expect(await finish(quote)).toMatchObject({ state: "returned", error: expect.stringMatching(/does not take USDC/) as string });
+    expect(w.ledger.calls).toEqual(["accept", "release"]);
   });
 });
 
@@ -379,4 +415,32 @@ test("a lock that is not for us does not stop the search for other locks", async
   await w.engine.settled(good.hash);
   expect((await w.store.payment(good.hash))?.state).toBe("claimed");
   expect(await w.store.payment(bad.hash)).toBeNull();
+});
+
+test("locks that were gone before we looked do not stop the search, and a new one is waited for", async () => {
+  const [gone, good, late] = [await w.quote(), await w.quote(), await w.quote()];
+  w.ledger.lock(gone.hash, { payer: `G${"Q".repeat(55)}`, state: "returned" });
+  w.clock.ms += 30_000;
+  w.ledger.lock(good.hash);
+  let cursor = 0;
+  const feed = {
+    newLocks: (from: string | null) => {
+      cursor = Number(from || 0);
+      const locks = w.ledger.events.slice(cursor).filter((e) => e.event === "locked");
+      return Promise.resolve({ locks, cursor: String(w.ledger.events.length), more: false });
+    },
+  };
+  const scanner = new Scanner({ feed, store: w.store, engine: w.engine, clock: w.clock, log: () => undefined });
+  await scanner.look();
+  await w.engine.settled(good.hash);
+  expect((await w.store.payment(good.hash))?.state).toBe("claimed");
+  // The event is there, and the ledger's server does not show the lock yet.
+  w.ledger.lock(late.hash, { payer: `G${"L".repeat(55)}` });
+  const lock = w.ledger.locks.get(`${late.hash} G${"L".repeat(55)}`);
+  w.ledger.locks.delete(`${late.hash} G${"L".repeat(55)}`);
+  await expect(scanner.look()).rejects.toThrow(/not show a new lock/);
+  if (lock) w.ledger.locks.set(`${late.hash} G${"L".repeat(55)}`, lock);
+  await scanner.look();
+  await w.engine.settled(late.hash);
+  expect((await w.store.payment(late.hash))?.state).toBe("claimed");
 });

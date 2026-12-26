@@ -2,8 +2,7 @@ import { endAllowance, giveAllowance, type AllowanceKey, type AllowanceState } f
 import { Keypair } from '@stellar/stellar-sdk';
 
 import { config } from './config';
-import { jar } from './jar';
-import { asOwner, friendbot, isAllowance, rulesOf, type PasskeyAccount } from './passkey';
+import { allowanceOf, asOwner, friendbot, looksLikeAllowance, rulesOf, type PasskeyAccount } from './passkey';
 
 /** An allowance that somebody holds: the key, and what its giver called it. */
 export type Held = AllowanceKey & { name: string };
@@ -48,8 +47,8 @@ export async function give(account: PasskeyAccount, name: string, stroops: strin
 }
 
 export async function given(address: string): Promise<Given[]> {
-  const rules = (await rulesOf(address)).filter(isAllowance);
-  return Promise.all(rules.map(async (r) => ({ rule: r.id, name: r.name, state: await jar.allowance({ account: address, allowance: config.allowance, rule: r.id }) })));
+  const rules = (await rulesOf(address)).filter(looksLikeAllowance);
+  return Promise.all(rules.map(async (r) => ({ rule: r.id, name: r.name, state: await allowanceOf(address, r) })));
 }
 
 export const takeAway = (account: PasskeyAccount, rule: number) => asOwner(account, endAllowance(account.address, rule), { contract: account.address, function: 'remove_context_rule' });

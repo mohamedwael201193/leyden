@@ -8,6 +8,7 @@ import { provider } from '../../lib/config';
 import { dollars } from '../../lib/format';
 import { useStatus } from '../../lib/live';
 import { shopSaysPaid } from '../../lib/shop';
+import { Borrowed } from '../parts/Borrowed';
 import { DemoPay } from '../parts/DemoPay';
 import { CopyButton, QrCode } from '../parts/Qr';
 import { Ring, useNow } from '../parts/Ring';
@@ -54,6 +55,13 @@ function OwnTill() {
     return (
       <section className="card till-wallet">
         <WalletStep />
+      </section>
+    );
+  }
+  if (wallet.kind === 'allowance') {
+    return (
+      <section className="card till-wallet">
+        <Borrowed />
       </section>
     );
   }

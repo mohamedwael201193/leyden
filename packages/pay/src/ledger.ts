@@ -90,6 +90,7 @@ const CONTRACT_ERRORS: Record<string | number, [LedgerErrorCode, string]> = {
   66: ["over_limit", "This is more than what is left of the allowance."],
   67: ["not_allowed", "The allowance wants a price that was checked against the market."],
   68: ["bad_bill", "The allowance cannot read this as a Lightning invoice."],
+  69: ["not_allowed", "An allowance pays Lightning invoices through the jar, and nothing else."],
 };
 
 /** The numbers of all contract errors in the log of a try that failed. */
@@ -116,6 +117,8 @@ const PLACE_FEE = "100000";
 export interface CallShape {
   contract: string;
   function: string;
+  /** For a call inside: its exact arguments. The outer call is always compared whole, arguments included. */
+  args?: xdr.ScVal[];
   inside?: CallShape[];
 }
 
@@ -144,14 +147,45 @@ function asked(entry: xdr.SorobanAuthorizationEntry): string | null | undefined 
   return undefined;
 }
 
+interface Xdr {
+  toXdr(format: "base64"): string;
+}
+const same = (a: Xdr, b: Xdr): boolean => a.toXdr("base64") === b.toXdr("base64");
+
+/** Whether somebody would sign for this very call: the same contract, the same function and the same arguments. */
+function isTheCall({ function: f }: xdr.SorobanAuthorizedInvocation, { body }: xdr.Operation): boolean {
+  if (body.type !== "invokeHostFunction") return false;
+  const { hostFunction: h } = body.invokeHostFunctionOp;
+  if (h.type === "hostFunctionTypeInvokeContract") return f.type === "sorobanAuthorizedFunctionTypeContractFn" && same(f.contractFn, h.invokeContract);
+  if (h.type === "hostFunctionTypeCreateContract") return f.type === "sorobanAuthorizedFunctionTypeCreateContractHostFn" && same(f.createContractHostFn, h.createContract);
+  if (h.type === "hostFunctionTypeCreateContractV2") return f.type === "sorobanAuthorizedFunctionTypeCreateContractV2HostFn" && same(f.createContractV2HostFn, h.createContractV2);
+  return false;
+}
+
+/** The arguments of the calls inside, wherever we know what they have to be. */
+function argumentsFit(i: xdr.SorobanAuthorizedInvocation, wanted: CallShape): boolean {
+  const { args, inside = [] } = wanted;
+  const f = i.function;
+  const mine = args === undefined || (f.type === "sorobanAuthorizedFunctionTypeContractFn" && f.contractFn.args.length === args.length && args.every((a, n) => same(a, f.contractFn.args[n] as Xdr)));
+  return mine && inside.every((w, n) => argumentsFit(i.subInvocations[n] as xdr.SorobanAuthorizedInvocation, w));
+}
+
 /**
- * The simulation proposes what the signer would permit. A hostile contract could slip a second
- * transfer in there, so we sign only when the permission is exactly the call we meant.
+ * The simulation proposes what the signer would permit. Neither the contract nor the server that answers is trusted with
+ * that: a second transfer could be in there, or another amount, another bill or another receiver. So we sign only when the
+ * permission is, byte for byte, the call that we have built ourselves.
  */
-export function checkPermission(auth: readonly xdr.SorobanAuthorizationEntry[], wanted: Permission, signer: string | null = null): void {
+export function checkPermission(auth: readonly xdr.SorobanAuthorizationEntry[], operation: xdr.Operation, wanted: Permission, signer: string | null = null): void {
   const good =
     auth.length === (wanted ? 1 : 0) &&
-    auth.every((a) => wanted !== null && asked(a) === signer && matches(buildInvocationTree(a.rootInvocation), wanted));
+    auth.every(
+      (a) =>
+        wanted !== null &&
+        asked(a) === signer &&
+        matches(buildInvocationTree(a.rootInvocation), wanted) &&
+        isTheCall(a.rootInvocation, operation) &&
+        (wanted === "create" || argumentsFit(a.rootInvocation, wanted)),
+    );
   if (!good) {
     throw new LedgerError("strange_permission", "The contract asked for more permission than this step needs.");
   }
@@ -193,14 +227,14 @@ export async function prepareCall(server: rpc.Server, plan: CallPlan): Promise<T
   const draft = build(plan.operation);
   const seen = await simulate(draft);
   const auth = seen.result?.auth ?? [];
-  checkPermission(auth, plan.permission, plan.smart?.address ?? null);
+  checkPermission(auth, plan.operation, plan.permission, plan.smart?.address ?? null);
   if (!plan.smart) return rpc.assembleTransaction(draft, seen).build();
 
   // The person signs the permission itself. Checking that signature costs the ledger work too, so a second
   // simulation with the signature in place measures the real price.
   const { signAuth } = plan.smart;
   const signed = await Promise.all(auth.map(async (a) => xdr.SorobanAuthorizationEntry.fromXdr(await signAuth(a.toXdr("base64")), "base64")));
-  checkPermission(signed, plan.permission, plan.smart.address);
+  checkPermission(signed, plan.operation, plan.permission, plan.smart.address);
   const body = plan.operation.body;
   if (body.type !== "invokeHostFunction") throw new LedgerError("refused", "This is not a contract call.");
   const complete = build(Operation.invokeHostFunction({ func: body.invokeHostFunctionOp.hostFunction, auth: signed }));

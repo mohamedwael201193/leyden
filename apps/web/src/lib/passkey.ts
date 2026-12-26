@@ -1,4 +1,4 @@
-import { prepareCall, sendAndWait, signPermission, type AccountSigner, type Permission, type SmartPayer } from '@leyden/pay';
+import { prepareCall, sendAndWait, signPermission, type AccountSigner, type AllowanceState, type Permission, type SmartPayer } from '@leyden/pay';
 import { Account, Address, Asset, Contract, hash, Horizon, Keypair, nativeToScVal, Operation, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import { config } from './config';
@@ -208,24 +208,42 @@ export function addressOf(credentialId: Uint8Array): string {
   return StrKey.encodeContract(hash(preimage.toXDR()));
 }
 
+/** The contract itself said no. Any other trouble means that nobody has answered. */
+class SaidNo extends Error {}
+
 async function read(address: string, name: string, ...args: xdr.ScVal[]): Promise<unknown> {
   const tx = new TransactionBuilder(new Account(NOBODY, '0'), { fee: '100', networkPassphrase: config.passphrase }).addOperation(new Contract(address).call(name, ...args)).setTimeout(60).build();
   const seen = await jar.server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(seen) || !seen.result) throw new Error('Stellar did not show this account. Please try again.');
+  if (rpc.Api.isSimulationError(seen)) throw new SaidNo('Stellar did not show this account. Please try again.');
+  if (!seen.result) throw new Error('Stellar did not show this account. Please try again.');
   return scValToNative(seen.result.retval);
 }
 
 export type Rule = { id: number; name: string; signers: [string, string, Uint8Array][]; policies: string[]; valid_until?: number | null };
-export const isAllowance = (r: Rule) => r.policies.length === 1 && r.policies[0] === config.allowance && r.signers.length === 1 && r.signers[0]![1] === config.allowance;
+export const looksLikeAllowance = (r: Rule) => r.policies.length === 1 && r.policies[0] === config.allowance && r.signers.length === 1 && r.signers[0]![1] === config.allowance;
 
+/** What an allowance permits, and only if it pays through our own jar. With another contract in that place it could empty the account. */
+export async function allowanceOf(address: string, r: Rule): Promise<AllowanceState | null> {
+  if (!looksLikeAllowance(r)) return null;
+  const state = await jar.allowance({ account: address, allowance: config.allowance, rule: r.id });
+  return state?.jar === config.jar ? state : null;
+}
+
+const MOST_RULES = 600;
 /** Every rule of an account. Numbers are given out once and never again, so there may be gaps. */
 export async function rulesOf(address: string): Promise<Rule[]> {
   const count = (await read(address, 'get_context_rules_count')) as number;
   const rules: Rule[] = [];
-  for (let from = 0; rules.length < count && from < 60; from += 6) {
-    const some = await Promise.all(Array.from({ length: 6 }, (_, i) => read(address, 'get_context_rule', nativeToScVal(from + i, { type: 'u32' })).catch(() => null)));
+  const gap = (e: unknown) => {
+    if (e instanceof SaidNo) return null;
+    throw e;
+  };
+  for (let from = 0; rules.length < count && from < MOST_RULES; from += 6) {
+    const some = await Promise.all(Array.from({ length: 6 }, (_, i) => read(address, 'get_context_rule', nativeToScVal(from + i, { type: 'u32' })).catch(gap)));
     rules.push(...(some.filter(Boolean) as Rule[]));
   }
+  // One that we have not seen could belong to anybody.
+  if (rules.length !== count) throw new Error('Stellar did not show every rule of this account. Please try again.');
   return rules;
 }
 
@@ -243,8 +261,8 @@ async function ownerOf(address: string, credentialId: Uint8Array): Promise<Uint8
   const [kind, checker, key] = signers[0] ?? [];
   const mine = key && key.length === PUBLIC_KEY_BYTES + credentialId.length && credentialId.every((b, i) => key[PUBLIC_KEY_BYTES + i] === b);
   // The owner may have given allowances. Their keys can pay bills up to a limit and cannot change the account.
-  const others = rules.filter((r) => r.id !== OWNER_RULE);
-  if (!others.every(isAllowance) || signers.length !== 1 || policies.length !== 0 || kind !== 'External' || checker !== CHECKER || !mine) throw new Error('This account has other owners than this passkey.');
+  const others = await Promise.all(rules.filter((r) => r.id !== OWNER_RULE).map((r) => allowanceOf(address, r)));
+  if (others.includes(null) || signers.length !== 1 || policies.length !== 0 || kind !== 'External' || checker !== CHECKER || !mine) throw new Error('This account has other owners than this passkey.');
   return Uint8Array.from(key);
 }
 

@@ -4,7 +4,7 @@
 //
 // Only for test money.
 import { Purse, PurseEmpty } from "./ecash.ts";
-import type { Order } from "./ecash.ts";
+import type { Coin, Order } from "./ecash.ts";
 import type { Database } from "./store.ts";
 import { reasonOf, Refusal, seconds } from "./tools.ts";
 import type { Clock, Log } from "./tools.ts";
@@ -75,8 +75,9 @@ export class Customer {
     this.#recent.push(this.#now());
     this.#paying.add(hash);
     let order: Order;
+    let coins: Coin[];
     try {
-      order = await this.#purse.alone(() => this.#prepare(invoice, hash));
+      [order, coins] = await this.#purse.alone(() => this.#prepare(invoice, hash));
     } catch (e) {
       this.#paying.delete(hash);
       if (e instanceof PurseEmpty) throw new Refusal("not_ready", "The demo customer has no test coins left. Buy a coffee on the Pay page and it earns some.");
@@ -84,24 +85,23 @@ export class Customer {
       throw new Refusal("not_ready", "The demo customer's wallet does not answer right now.");
     }
     // The answer comes only when the payment is finished, and it waits for the receiver on purpose.
-    void this.#send(hash, order).finally(() => this.#paying.delete(hash));
+    void this.#send(hash, order, coins).finally(() => this.#paying.delete(hash));
     return `${this.#config.mintUrl}/v1/melt/quote/bolt11/${order.quote}`;
   }
 
   /** Asks the mint for its price and sets aside coins of exactly that amount. */
-  async #prepare(invoice: string, hash: string): Promise<Order> {
+  async #prepare(invoice: string, hash: string): Promise<[Order, Coin[]]> {
     for (const tag of await this.#purse.tags()) {
       if (!this.#paying.has(tag)) await this.#purse.reclaim(tag);
     }
     await this.#collect();
     const order = await this.#purse.price(invoice);
-    await this.#purse.setAside(order, hash);
-    return order;
+    return [order, await this.#purse.setAside(order, hash)];
   }
 
-  async #send(hash: string, order: Order): Promise<void> {
+  async #send(hash: string, order: Order, coins: Coin[]): Promise<void> {
     try {
-      const answer = await this.#purse.melt(order, hash, 400_000);
+      const answer = await this.#purse.melt(order, hash, coins, 400_000);
       if (answer.state !== "PAID") return;
       await this.#purse.alone(() => this.#purse.settle(hash, answer));
       this.#log("the demo customer paid a code", { hash });

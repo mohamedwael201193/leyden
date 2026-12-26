@@ -49,7 +49,7 @@ function bill(): { hash: string; order: { invoice: string; max_fee_msat: number;
   const secret = randomBytes(32).toString("hex");
   mint.secret = secret;
   const invoice = writeInvoice({ msat: 2_000_000n, createdAt: clock.seconds(), hash: sha(secret) });
-  return { hash: sha(secret), order: { invoice, max_fee_msat: 10_000, max_blocks: 100 } };
+  return { hash: sha(secret), order: { invoice, max_fee_msat: 20_000, max_blocks: 100 } };
 }
 async function end(hash: string, of = node): Promise<Outcome> {
   let last: Outcome = { status: "pending" };
@@ -158,7 +158,7 @@ test("the engine runs with it as with a real node", async () => {
   const w = await makeWorld();
   await fill(20_000);
   mint.price = { sats: 8262, reserve: 83, cost: 9 };
-  const engine = new Engine({ ...w.parts, node });
+  const engine = new Engine({ ...w.parts, node, config: { ...w.parts.config, wayBps: 100 } });
   for (const outcome of ["PAID", "UNPAID"] as const) {
     mint.outcome = outcome;
     const secret = randomBytes(32).toString("hex");
@@ -171,4 +171,81 @@ test("the engine runs with it as with a real node", async () => {
     expect((await w.store.payment(quote.hash))?.state).toBe(outcome === "PAID" ? "claimed" : "returned");
   }
   expect(mint.melts).toHaveLength(2);
+});
+
+/** Everything that the purse has, free or not. */
+const all = (): Promise<number> => count("1 = 1");
+
+test("a mint that is slow and trades the coins only after we gave up costs nothing", async () => {
+  await fill(9000);
+  const before = await all();
+  mint.slow = { path: "/v1/swap", answers: false };
+  const { hash, order } = bill();
+  await expect(node.pay(order)).rejects.toThrow();
+  // The mint knows nothing of the new coins yet, and we have asked. Now it does the trade: the old ones are spent.
+  mint.catchUp();
+  clock.ms += 61_000;
+  await node.info();
+  await until(async () => (await count("sent_for IS NOT NULL")) === 0 && (await all()) < before);
+  expect(before - (await free())).toBeLessThan(6);
+  await node.pay(order);
+  expect(await end(hash)).toMatchObject({ status: "succeeded" });
+});
+
+test("a new copy that starts in the middle of a trade leaves the coins of the old one alone", async () => {
+  await fill(9000);
+  const before = await all();
+  mint.slow = { path: "/v1/swap", answers: true };
+  const { hash, order } = bill();
+  const paying = node.pay(order);
+  await until(() => mint.behind === 1);
+  const next = await LightNode.open(db, mint.url, clock, quiet);
+  mint.catchUp();
+  await paying;
+  expect(await end(hash)).toMatchObject({ status: "succeeded" });
+  await until(async () => (await count("sent_for IS NOT NULL")) === 0);
+  expect(before - (await free())).toBeLessThan(2015);
+  expect(await next.payment(hash)).toMatchObject({ status: "succeeded" });
+});
+
+test("the coins of a failed payment come back although the mint's answer got lost", async () => {
+  await fill(5000);
+  const before = await all();
+  mint.outcome = "UNPAID";
+  const { hash, order } = bill();
+  await node.pay(order);
+  await until(() => mint.melts.length === 1);
+  mint.loses = "/v1/swap";
+  expect(await end(hash)).toEqual({ status: "failed" });
+  expect(before - (await free())).toBeLessThan(6);
+  expect(await all()).toBe(await free());
+});
+
+test("two copies at the same invoice at the same moment pay it once and lose no coins", async () => {
+  await fill(20_000);
+  const before = await all();
+  const other = await LightNode.open(db, mint.url, clock, quiet);
+  const { hash, order } = bill();
+  await Promise.allSettled([node.pay(order), other.pay(order)]);
+  const last = await Promise.all([end(hash), end(hash, other)]);
+  expect(last.map((o) => o.status)).toEqual(["succeeded", "succeeded"]);
+  await until(async () => (await count("sent_for IS NOT NULL")) === 0);
+  expect(mint.melts).toHaveLength(1);
+  expect(before - (await free())).toBeLessThan(2015);
+});
+
+test("a payment that nobody finished beginning is given up, and then it can never be sent", async () => {
+  await fill(9000);
+  mint.slow = { path: "/v1/swap", answers: true };
+  const { hash, order } = bill();
+  const paying = node.pay(order);
+  await until(() => mint.behind === 1);
+  const other = await LightNode.open(db, mint.url, clock, quiet);
+  expect(await other.payment(hash)).toEqual({ status: "pending" });
+  clock.ms += 100_000;
+  expect(await other.payment(hash)).toEqual({ status: "failed" });
+  mint.catchUp();
+  expect(await paying).toEqual({ status: "failed" });
+  expect(mint.melts).toEqual([]);
+  expect(await all()).toBe(await free());
 });

@@ -52,16 +52,16 @@ export function AllowancePage() {
                   <Check size={20} aria-hidden /> At a price that the contract has compared with the market
                 </li>
                 <li className="is-no">
-                  <Ban size={20} aria-hidden /> Send your dollars to anybody
+                  <Ban size={20} aria-hidden /> Take more than the limit, whatever it pays
                 </li>
                 <li className="is-no">
-                  <Ban size={20} aria-hidden /> Go over the limit, or raise it
+                  <Ban size={20} aria-hidden /> Raise the limit, or give the key to others
                 </li>
                 <li className="is-no">
                   <Ban size={20} aria-hidden /> Touch anything else in your account
                 </li>
               </ul>
-              <p className="small">A contract on Stellar keeps these rules, so the key is worth no more than its limit to whoever steals it.</p>
+              <p className="small">A contract on Stellar keeps these rules. Whoever steals the key can pay a bill of their own with it, so it is worth the limit of one day to them, and never more.</p>
             </>
           )}
         </section>
@@ -130,9 +130,9 @@ function Give({ onMade }: { onMade: (h: Held) => void }) {
         </div>
       </div>
       <details className="given__only">
-        <summary>Only for one shop</summary>
+        <summary>Only for one Lightning node</summary>
         <div className="paste paste--one">
-          <label htmlFor="shop">Paste one of its Lightning bills. The key can then pay no other shop.</label>
+          <label htmlFor="shop">Paste a bill of the shop. The key then pays only bills of the same node. A shop with its own node is alone there, and one with a wallet service shares it with others.</label>
           <div>
             <input id="shop" value={bill} onChange={(e) => setBill(e.target.value)} placeholder="lntbs…" spellCheck={false} autoComplete="off" />
           </div>
@@ -207,7 +207,7 @@ function GivenRow({ g, done }: { g: Awaited<ReturnType<typeof given>>[number]; d
     <li>
       <div>
         <b>{g.name}</b>
-        <span className="num">{g.state ? `${dollars(g.state.left)} of ${dollars(g.state.limit, 0)} left today${g.state.shops.length ? ', for one shop' : ''}` : 'No limits found'}</span>
+        <span className="num">{g.state ? `${dollars(g.state.left)} of ${dollars(g.state.limit, 0)} left today${g.state.shops.length ? ', for one node' : ''}` : 'Not one of ours. Take it away'}</span>
       </div>
       <button type="button" className="btn btn--line btn--sm" disabled={busy} onClick={() => void end()}>
         {busy ? 'Taking it' : 'Take it away'}
@@ -226,7 +226,7 @@ export function SpendPage() {
   const go = useNavigate();
   const w = useWallet();
   const [held] = useState(() => readLink(hash));
-  // The key leaves the address bar at once, so that it is in no history and on no screenshot.
+  // The key leaves the address bar at once, so that it is on no screenshot.
   useEffect(() => {
     if (hash) history.replaceState(history.state, '', '/app/spend');
   }, [hash]);
