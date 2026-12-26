@@ -57,7 +57,7 @@ export class LedgerError extends Error {
 }
 
 /** 10 and 13 come from the USDC contract, all others from the jar. The jar leaves 9 to 19 free, so no number has two meanings. */
-const CONTRACT_ERRORS: Record<string, [LedgerErrorCode, string]> = {
+const CONTRACT_ERRORS: Record<string | number, [LedgerErrorCode, string]> = {
   1: ["bad_amount", "The amount must be above zero."],
   2: ["bad_deadline", "The deadlines of the lock are not allowed."],
   3: ["hash_used", "This invoice is already paid, or your dollars for it are still in the jar."],
@@ -92,14 +92,23 @@ const CONTRACT_ERRORS: Record<string, [LedgerErrorCode, string]> = {
   68: ["bad_bill", "The allowance cannot read this as a Lightning invoice."],
 };
 
-export function readContractError(text: string): LedgerError {
-  // When an account refuses a permission, the first line only says that. The reason of its allowance is in the log below.
-  const inside = /Error\(Auth, InvalidAction\)/.test(text.split("\n")[0] ?? "") ? /Error\(Contract, #(6\d)\)/.exec(text)?.[1] : undefined;
-  const number = inside ?? /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
+/** The numbers of all contract errors in the log of a try that failed. */
+export function errorsIn(events: readonly xdr.DiagnosticEvent[]): number[] {
+  return events.flatMap(({ event: { body } }) =>
+    body.v0.topics.flatMap((t) => (t.type === "scvError" && t.error.type === "sceContract" ? [t.error.contractCode] : [])),
+  );
+}
+
+/** `log` has the errors from inside the call. An account that refuses a permission says why only there. */
+export function readContractError(text: string, log: readonly number[] = []): LedgerError {
+  const refused = text.startsWith("HostError: Error(Auth,") ? log.find((n) => n >= FROM_ALLOWANCE && n in CONTRACT_ERRORS) : undefined;
+  const number = refused ?? /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
   const known = number === undefined ? undefined : CONTRACT_ERRORS[number];
   if (known) return new LedgerError(known[0], known[1]);
   return new LedgerError("refused", `The ledger refused the call: ${text.split("\n")[0]?.slice(0, 200) ?? ""}`);
 }
+
+const FROM_ALLOWANCE = 60;
 
 /** Bid for a place in the ledger, in stroops of XLM. Only the needed part is charged. */
 const PLACE_FEE = "100000";
@@ -178,7 +187,7 @@ export async function prepareCall(server: rpc.Server, plan: CallPlan): Promise<T
       .build();
   const simulate = async (tx: Transaction) => {
     const seen = await server.simulateTransaction(tx);
-    if (rpc.Api.isSimulationError(seen)) throw readContractError(seen.error);
+    if (rpc.Api.isSimulationError(seen)) throw readContractError(seen.error, errorsIn(seen.events));
     return seen;
   };
   const draft = build(plan.operation);
