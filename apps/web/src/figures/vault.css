@@ -1,0 +1,118 @@
+.vault {
+  width: 100%;
+  padding: 16px;
+  border-radius: 26px;
+  background: #26344a;
+  box-shadow: inset 0 0 0 2px #3a4a63, 0 34px 60px -34px rgb(6 14 50 / 0.9);
+}
+.vault__box {
+  position: relative;
+  perspective: 1500px;
+  perspective-origin: 34% 42%;
+}
+.vault__in {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+.vault__door {
+  position: absolute;
+  inset: 0;
+  transform-origin: 100% 50%;
+  transform-style: preserve-3d;
+  transition: transform 0.95s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+.vault__door svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+}
+/* Its inner side is plain metal. */
+.vault__door::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: linear-gradient(100deg, #aebccb, #dfe7ee 55%, #c3d0dc);
+  box-shadow: inset 0 0 0 12px rgb(255 255 255 / 0.35);
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+}
+.vault.is-open .vault__door {
+  transform: rotateY(101deg);
+}
+.vault.is-broken .vault__door {
+  animation: vault-rattle 0.42s 0.95s ease-in-out 3;
+}
+@keyframes vault-rattle {
+  25% {
+    transform: rotateY(2.6deg);
+  }
+  60% {
+    transform: rotateY(0);
+  }
+}
+.vault text {
+  fill: var(--ink);
+  text-anchor: middle;
+}
+.vault .vault__number {
+  fill: var(--charge);
+  font: 700 18px var(--mono);
+}
+.vault .vault__name {
+  font: 720 19px var(--display);
+}
+.vault .vault__sort {
+  font: 500 15px var(--mono);
+}
+.vault__plug {
+  transition: transform 0.45s 0.38s var(--ease);
+}
+.vault__key {
+  transform: translate(0, -78px) rotate(-24deg);
+  opacity: 0.96;
+  transition: transform 0.42s var(--ease);
+}
+.vault__crack {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.vault.is-turning .vault__key,
+.vault.is-open .vault__key,
+.vault.is-broken .vault__lock:not(.is-second) .vault__key {
+  transform: none;
+}
+.vault.is-turning .vault__plug,
+.vault.is-open .vault__plug,
+.vault.is-broken .vault__lock:not(.is-second) .vault__plug {
+  transform: rotate(90deg);
+}
+.vault.is-broken .vault__lock:not(.is-second) .vault__crack {
+  opacity: 1;
+}
+.vault.is-broken .vault__lock:not(.is-second) > circle {
+  fill: var(--bad-soft);
+}
+.vault.is-broken .is-second > circle {
+  animation: vault-hold 0.42s 0.95s ease-in-out 3 alternate;
+}
+@keyframes vault-hold {
+  to {
+    fill: var(--charge);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vault__door,
+  .vault__plug,
+  .vault__key {
+    transition: none;
+  }
+  .vault.is-broken .vault__door,
+  .vault.is-broken .is-second > circle {
+    animation: none;
+  }
+}

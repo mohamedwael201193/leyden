@@ -6,6 +6,7 @@ import { Close, Footer } from './Close';
 import { Counter } from './Counter';
 import { Hero } from './Hero';
 import { How } from './How';
+import { KeysSection } from './KeysSection';
 import './landing.css';
 import { Nav } from './Nav';
 import { Read } from './Read';
@@ -43,6 +44,7 @@ export default function Landing() {
         <How />
         <Read />
         <TabSection />
+        <KeysSection />
         <Who />
         <Both />
         <Safe />

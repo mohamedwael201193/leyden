@@ -573,6 +573,76 @@
   max-width: 46ch;
 }
 
+/* Two keys, and a small one to give away */
+.keyring {
+  overflow: clip;
+  padding-block: clamp(84px, 9vw, 140px);
+  background: var(--dollar);
+  color: #fff;
+}
+.keyring__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(36px, 6vw, 96px);
+  align-items: center;
+}
+.keyring h2 {
+  color: #fff;
+}
+.keyring__copy > p {
+  margin-top: 24px;
+  max-width: 31em;
+  font-size: 20px;
+  line-height: 1.5;
+}
+.keyring .link {
+  color: #fff;
+  text-decoration-color: var(--charge);
+}
+.keyring__copy .keyring__small {
+  margin-top: 16px;
+  font-size: 18px;
+}
+.keyring__give {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 14px;
+  max-width: 33em;
+  margin-top: 34px;
+  padding-top: 26px;
+  border-top: 1px solid rgb(255 255 255 / 0.3);
+  font-size: 18px;
+  line-height: 1.5;
+}
+.keyring__give svg {
+  margin-top: 2px;
+  color: var(--charge);
+}
+.keyring__say {
+  min-height: 3em;
+  margin-top: 20px;
+  font-size: 18px;
+  font-weight: 560;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
+.keyring__try {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.keyring .btn--line {
+  border-color: #fff;
+}
+@media (max-width: 900px) {
+  .keyring__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* For wallets */
 .wallets {
   padding-block: clamp(80px, 9vw, 140px);

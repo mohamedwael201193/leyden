@@ -8,6 +8,7 @@ const LINKS: [string, string][] = [
   ['How it works', '#how'],
   ['The bill', '#read'],
   ['By the cent', '#tab'],
+  ['Two keys', '#keys'],
   ['Who it is for', '#who'],
   ['If it fails', '#safe'],
 ];
