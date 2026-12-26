@@ -25,7 +25,7 @@
   font: 800 clamp(42px, 4.6vw, 62px) / 1 var(--display);
   letter-spacing: -0.035em;
 }
-.slate__left span {
+.slate__left > span {
   font-size: 18px;
 }
 .tally {

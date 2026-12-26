@@ -2,10 +2,10 @@
   display: grid;
   gap: 24px;
 }
-.tab-open {
+.receipt.tab-open {
   align-items: stretch;
 }
-.tab-open > section {
+.receipt.tab-open > section {
   display: grid;
   align-content: start;
   gap: 20px;
@@ -69,7 +69,8 @@
 .richard__from {
   font-size: 15px;
 }
-.tab-program summary {
+.given__only.tab-program summary {
+  justify-content: flex-start;
   gap: 9px;
 }
 .tab-program p,
@@ -124,4 +125,10 @@
   .richard ol {
     height: 330px;
   }
+}
+.given__only.tab-program summary svg:last-child {
+  margin-left: auto;
+}
+.richard header h2 {
+  flex: 1 1 260px;
 }
