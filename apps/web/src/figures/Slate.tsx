@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion';
 
+import { plain } from '../lib/format';
 import { Count } from '../ui/Count';
 import './slate.css';
 
@@ -32,7 +33,7 @@ export function Slate({ left, of, count, last }: { left: bigint; of: bigint; cou
         <b>
           <Count to={Number(left) / 1e7} format={(n) => `$${n.toFixed(4)}`} />
         </b>
-        <span>left of ${(Number(of) / 1e7).toFixed(0)}</span>
+        <span>left of {plain(of)}</span>
       </p>
       <Tally count={count} />
       <dl>

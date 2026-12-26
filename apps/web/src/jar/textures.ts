@@ -75,7 +75,7 @@ export function drawScreen(x: CanvasRenderingContext2D, state: ScreenState, code
     x.font = `800 118px ${FONT}`;
     x.fillText('Paid', W / 2, 610);
     x.font = `600 62px ${FONT}`;
-    x.fillText(price, W / 2, 700);
+    x.fillText('in bitcoin', W / 2, 700);
     return;
   }
   x.fillStyle = '#ffffff';
@@ -95,4 +95,48 @@ export function drawScreen(x: CanvasRenderingContext2D, state: ScreenState, code
   }
   x.font = `600 46px ${FONT}`;
   x.fillText('Scan to pay', W / 2, 758);
+}
+
+/** Stellar's own sign, white on the dark face of the lock. */
+export function drawSeal(sign: CanvasImageSource) {
+  const { c, x } = sheet(512, 512);
+  x.drawImage(sign, 66, 66, 380, 380);
+  x.globalCompositeOperation = 'source-in';
+  x.fillStyle = '#ffffff';
+  x.fillRect(0, 0, 512, 512);
+  x.globalCompositeOperation = 'destination-over';
+  x.fillStyle = '#17202b';
+  x.fillRect(0, 0, 512, 512);
+  return c;
+}
+
+/** The shop's receipt. The key on it is the point: this paper opens the jar. */
+export function drawReceipt(coin: CanvasImageSource) {
+  const [W, H] = [460, 670];
+  const { c, x } = sheet(W, H);
+  x.fillStyle = '#ffffff';
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = '#17202b';
+  x.textAlign = 'center';
+  x.font = `800 74px ${FONT}`;
+  x.fillText('Receipt', W / 2, 104);
+  for (let i = 0; i < 13; i++) x.fillRect(48 + i * 29, 142, 15, 5);
+  x.drawImage(coin, 70, 184, 92, 92);
+  x.textAlign = 'left';
+  x.font = `700 58px ${FONT}`;
+  x.fillText('received', 182, 250);
+  for (let i = 0; i < 13; i++) x.fillRect(48 + i * 29, 314, 15, 5);
+  // A key, as large as the paper allows.
+  x.lineWidth = 34;
+  x.strokeStyle = '#17202b';
+  x.beginPath();
+  x.arc(134, 452, 58, 0, 7);
+  x.stroke();
+  x.fillRect(190, 435, 208, 34);
+  x.fillRect(316, 450, 32, 66);
+  x.fillRect(368, 450, 32, 52);
+  x.textAlign = 'center';
+  x.font = `600 44px ${FONT}`;
+  x.fillText('opens the jar', W / 2, 616);
+  return c;
 }

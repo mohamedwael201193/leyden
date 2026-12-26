@@ -197,6 +197,67 @@
   opacity: 1;
 }
 
+/* The story of the picture, one line at a time */
+.beats {
+  position: absolute;
+  /* At the foot of the first screen, also when the window is low. */
+  top: calc(100svh - clamp(74px, 11.5vh, 112px));
+  right: clamp(20px, 7%, 96px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.beats li {
+  position: relative;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  padding: 0 18px 0 0;
+  color: rgb(23 32 43 / 0.62);
+  font-size: 17px;
+  font-weight: 560;
+  line-height: 1.25;
+  transition: color 0.35s;
+}
+.beats b {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--charge);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1;
+  transition: background-color 0.35s, color 0.35s, transform 0.45s var(--ease);
+}
+.beats li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: 0;
+  left: 30px;
+  height: 2px;
+  background: var(--ink);
+}
+.beats .is-on {
+  color: var(--ink);
+}
+.beats .is-on b {
+  background: var(--ink);
+  color: var(--charge);
+  transform: scale(1.14);
+}
+
 /* The one sentence, set big, with the real marks inside it */
 .route {
   padding: clamp(96px, 13vw, 190px) 0 clamp(80px, 10vw, 150px);
@@ -677,13 +738,13 @@
   }
   .hero {
     align-items: start;
-    min-height: max(100svh, 760px);
+    min-height: max(100svh, 880px);
   }
   .hero__copy {
     padding-top: 112px;
   }
   .hero__scene {
-    inset: 51% 0 0 0;
+    inset: 56.5% 0 78px 0;
   }
   .close__card img {
     inset: auto 0 0 0;
@@ -1030,6 +1091,46 @@
   /* The jar needs the room. The second one waits a little further down, where the bill is. */
   .live li + li {
     display: none;
+  }
+}
+/* One line of the story at a time, in the free corner above the shop's machine. */
+@media (max-width: 1000px) {
+  .beats {
+    top: 6px;
+    right: 20px;
+    left: 44%;
+    display: block;
+    max-width: none;
+    height: 44px;
+    margin: 0;
+  }
+  .beats li {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 0;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.3s, transform 0.3s var(--ease);
+  }
+  .beats li:not(:last-child)::after {
+    content: none;
+  }
+  .beats .is-on {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 379px) {
+  .hero {
+    min-height: max(100svh, 990px);
+  }
+}
+@media (min-width: 700px) and (max-width: 1000px) {
+  .hero__scene {
+    inset: 39% 0 84px 0;
   }
 }
 /* Between a tablet and a laptop the words keep clear of the jar, and the menu folds. */

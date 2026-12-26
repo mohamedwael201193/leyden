@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 
 import { Dollars } from '../jar/dollars';
 import type { JarScene } from '../jar/scene';
+import type { Beat } from '../jar/story';
 import { hasReal } from '../lib/config';
 import { Rise } from '../ui/Rise';
 import { LiveProof } from './LiveProof';
@@ -21,10 +22,14 @@ const parts = () => Promise.all([import('../jar/scene'), Dollars.load()]);
 const early = location.pathname === '/' ? parts() : null;
 early?.catch(() => undefined);
 
+/** What the picture is showing right now, in words. Three beats, and then the next payment. */
+const BEATS = ['Dollars locked on Stellar', 'The shop gets bitcoin', 'Its receipt opens the lock'];
+
 export function Hero() {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [live, setLive] = useState(false);
+  const [beat, setBeat] = useState<Beat | null>(null);
   const still = useReducedMotion();
 
   useEffect(() => {
@@ -33,11 +38,14 @@ export function Hero() {
     let gone = false;
     const begin = async () => {
       try {
-        const mark = new Image(560, 560);
-        mark.src = '/logos/usdc.svg';
-        const [[{ JarScene: Scene }, dollars]] = await Promise.all([early ?? parts(), mark.decode(), document.fonts.load('800 100px "Bricolage Grotesque Variable"')]);
+        const [mark, sign, bitcoin] = ['usdc', 'stellar', 'btc'].map((name) => {
+          const image = new Image(560, 560);
+          image.src = `/logos/${name}.svg`;
+          return image;
+        }) as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
+        const [[{ JarScene: Scene }, dollars]] = await Promise.all([early ?? parts(), mark.decode(), sign.decode(), bitcoin.decode(), document.fonts.load('800 100px "Bricolage Grotesque Variable"')]);
         if (gone || !host.current || !canvas.current) return;
-        scene = new Scene(host.current, canvas.current, { ground: '#ffd21f', code: realCode(`${location.origin}/app/shop?till=demo`), price: '$4.00', mark, dollars, still: !!still });
+        scene = new Scene(host.current, canvas.current, { ground: '#ffd21f', code: realCode(`${location.origin}/app/shop?till=demo`), price: '$4.00', mark, sign, bitcoin, dollars, still: !!still, onBeat: setBeat });
         scene.start();
         setLive(true);
       } catch {
@@ -58,7 +66,15 @@ export function Hero() {
           <source media="(max-width: 1000px)" srcSet="/hero-phone.webp" />
           <img src="/hero-wide.webp" alt="" width="1254" height="1350" />
         </picture>
-        <canvas ref={canvas} className={live ? 'is-live' : ''} role="img" aria-label="A glass jar of blue dollars sends a spark to a shop's card machine, and the machine turns green" />
+        <canvas ref={canvas} className={live ? 'is-live' : ''} role="img" aria-label="A glass jar of dollars under a lock with Stellar's sign. A spark reaches a shop's card machine, which says paid in bitcoin and prints a receipt. The receipt opens the lock, and four dollars leave the jar" />
+        <ol className="beats" aria-hidden>
+          {BEATS.map((text, i) => (
+            <li key={text} className={i === (beat ?? 0) ? 'is-on' : ''}>
+              <b className="num">{i + 1}</b>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
       </div>
       <div className="wrap hero__copy">
         <div id="hero-title">
