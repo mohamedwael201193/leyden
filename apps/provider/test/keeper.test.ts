@@ -53,7 +53,7 @@ test.each(["accepted", "paid", "returned", "owed"] as const)("a lock that is %s 
   pass(200);
   await keeper.tend();
   expect(sent).toEqual([]);
-  expect(await db.all("SELECT hash FROM provider_waiting")).toEqual([]);
+  expect(await db.all("SELECT hash FROM provider_unpromised")).toEqual([]);
 });
 
 test("a payer who has given more time gets it", async () => {
@@ -80,6 +80,26 @@ test("an error and a restart only cost time", async () => {
   pass(61);
   await later.tend();
   expect(sent).toHaveLength(1);
+});
+
+test("a payer whose account never takes the dollars costs a few tries, and not one a minute for ever", async () => {
+  const keeper = await open();
+  await keeper.note({ hash: HASH, payer: PAYER, at: clock.seconds() });
+  broken = true;
+  let tries = 0;
+  const { readLock } = ledger;
+  ledger.readLock = () => {
+    tries++;
+    return readLock();
+  };
+  for (let minute = 0; minute < 9 * 1440; minute++) {
+    pass(60);
+    await keeper.tend();
+  }
+  ledger.readLock = readLock;
+  expect(tries).toBeGreaterThan(10);
+  expect(tries).toBeLessThan(60);
+  expect(await db.all("SELECT hash FROM provider_unpromised")).toEqual([]);
 });
 
 test("the search for new locks tells it of every lock, also of those without a price from us", async () => {
