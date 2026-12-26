@@ -18,7 +18,8 @@
     "demo:receive": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/receive-testnet.ts",
     "demo:allowance": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/allowance-testnet.ts",
     "demo:attacks": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/attacks-testnet.ts",
-    "survey": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/survey.ts",
+    "demo:tab": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/tab-testnet.ts",
+    "survey":"pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/survey.ts",
     "judge": "node scripts/judge.mjs",
     "mainnet:proof": "pnpm --silent --filter @leyden/pay run build && node apps/provider/scripts/mainnet.ts"
   }
