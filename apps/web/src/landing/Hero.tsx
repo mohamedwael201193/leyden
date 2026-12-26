@@ -64,7 +64,7 @@ export function Hero() {
       <div className="hero__scene" ref={host}>
         <picture className={live ? 'is-gone' : ''}>
           <source media="(max-width: 1000px)" srcSet="/hero-phone.webp" />
-          <img src="/hero-wide.webp" alt="" width="1254" height="1350" />
+          <img src="/hero-wide.webp" alt="" width="1155" height="1350" />
         </picture>
         <canvas ref={canvas} className={live ? 'is-live' : ''} role="img" aria-label="A glass jar of dollars under a lock with Stellar's sign. A spark reaches a shop's card machine, which says paid in bitcoin and prints a receipt. The receipt opens the lock, and four dollars leave the jar" />
         <ol className="beats" aria-hidden>
