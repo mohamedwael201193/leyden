@@ -122,7 +122,8 @@ pub struct Hurried {
     pub until: u64,
 }
 
-/// The whole tab in one line: how many purchases, what they cost, what went back, and what still waits for its secret.
+/// The whole tab in one line: how many purchases, what they cost, what went back to the payer, what waits here because the
+/// payer's account did not take it, and what waits for its secret.
 #[contractevent]
 pub struct Settled {
     #[topic]
@@ -133,6 +134,7 @@ pub struct Settled {
     pub count: u32,
     pub spent: i128,
     pub back: i128,
+    pub owed: i128,
     pub held: i128,
     /// The receipt for the last purchase, for a payer whom the provider has not told.
     pub secret: Option<BytesN<32>>,
@@ -244,21 +246,25 @@ impl TabContract {
             } else {
                 (tab.held, tab.hash) = (v.more, v.hash);
             }
+        } else if secret.is_some() {
+            // There is no purchase that it could belong to.
+            return Err(Error::WrongSecret);
         }
         if spent > 0 {
             money(&env).transfer(&env.current_contract_address(), &tab.provider, &spent);
         }
-        let back = tab.amount - spent - tab.held;
+        let (mut back, mut owed) = (0, tab.amount - spent - tab.held);
         tab.amount -= spent;
         tab.open = false;
         tab.until = env.ledger().timestamp() + HELD;
         // An account that takes no dollars must not stop the provider from being paid. Then they wait here.
-        if back > 0
+        if owed > 0
             && money(&env)
-                .try_transfer(&env.current_contract_address(), &tab.payer, &back)
+                .try_transfer(&env.current_contract_address(), &tab.payer, &owed)
                 .is_ok()
         {
-            tab.amount -= back;
+            tab.amount -= owed;
+            (back, owed) = (owed, 0);
         }
         keep(&env, &id, &tab);
         Settled {
@@ -268,6 +274,7 @@ impl TabContract {
             count,
             spent,
             back,
+            owed,
             held: tab.held,
             secret,
         }

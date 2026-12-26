@@ -100,6 +100,13 @@ impl World {
         assert_eq!(self.dollars(), before);
         assert!(self.tab.get(id).unwrap().open);
     }
+    /// The last event of the contract is this one.
+    fn said(&self, event: impl soroban_sdk::Event) {
+        let events = self.env.events().all();
+        let ours = events.filter_by_contract(&self.tab.address);
+        let last = ours.events().last().cloned();
+        assert_eq!(last, Some(event.to_xdr(&self.env, &self.tab.address)));
+    }
     fn later(&self, seconds: u64) {
         let now = self.env.ledger().timestamp();
         self.env.ledger().set_timestamp(now + seconds);
@@ -114,21 +121,17 @@ fn many_purchases_and_two_transactions() {
     // 99 purchases of one cent are behind them, and the shop has just given out the secret for one of three cents.
     let v = w.voucher(&pen, &id, 99 * 100_000, 99, 300_000);
     w.close(&id, &v, Some(SHOP)).unwrap();
-    let settled = Settled {
+    w.said(Settled {
         provider: w.provider.clone(),
         id: id.clone(),
         payer: w.payer.clone(),
         count: 100,
         spent: 102 * 100_000,
         back: 2 * DOLLAR - 102 * 100_000,
+        owed: 0,
         held: 0,
         secret: Some(w.secret(SHOP)),
-    };
-    let events = w.env.events().all().filter_by_contract(&w.tab.address);
-    assert_eq!(
-        events.events().last().unwrap(),
-        &soroban_sdk::Event::to_xdr(&settled, &w.env, &w.tab.address)
-    );
+    });
     let spent = 102 * 100_000;
     assert_eq!(w.dollars(), (10 * DOLLAR - spent, spent, 0));
     // Closed is closed, for everybody.
@@ -275,6 +278,9 @@ fn an_unused_tab_goes_back_whole_and_its_key_never_opens_another() {
     let (w, pen) = (world(), pen(9));
     let id = w.open(&pen);
     let old = w.voucher(&pen, &id, DOLLAR, 1, 0);
+    // A secret without a voucher belongs to nothing.
+    let stray = w.tab.try_close(&id, &None, &Some(w.secret(SHOP)));
+    assert_eq!(stray, Err(Ok(Error::WrongSecret)));
     w.tab.close(&id, &None, &None);
     assert_eq!(w.dollars(), (10 * DOLLAR, 0, 0));
     // Otherwise the old voucher would be worth something again.
@@ -333,6 +339,18 @@ fn an_account_that_takes_no_dollars_cannot_stop_the_provider() {
     // Half a dollar was spent, one is on its way, and half a dollar should go back and cannot.
     w.close(&id, &w.voucher(&pen, &id, half, 5, DOLLAR), None)
         .unwrap();
+    // The ledger does not say that anything went back.
+    w.said(Settled {
+        provider: w.provider.clone(),
+        id: id.clone(),
+        payer: w.payer.clone(),
+        count: 5,
+        spent: half,
+        back: 0,
+        owed: half,
+        held: DOLLAR,
+        secret: None,
+    });
     assert_eq!(w.usdc.balance(&w.provider), half);
     let tab = w.tab.get(&id).unwrap();
     assert_eq!((tab.amount, tab.held), (DOLLAR + half, DOLLAR));
