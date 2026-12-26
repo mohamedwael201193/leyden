@@ -10,7 +10,7 @@ import { decodeInvoice } from "./bolt11.ts";
 import type { Invoice } from "./bolt11.ts";
 import { accountArg, amountArg, Caller, countArg, hashArg, intoContract, SIGNING_SECONDS, timeArg } from "./caller.ts";
 import type { SmartPayer, Unsigned } from "./caller.ts";
-import { ProviderClient, ProviderError } from "./client.ts";
+import { isRefusal, ProviderClient, ProviderError } from "./client.ts";
 import { toHex } from "./hex.ts";
 import { prepareCall } from "./ledger.ts";
 import type { CallShape } from "./ledger.ts";
@@ -199,6 +199,8 @@ export class TabWallet {
   readonly #place: TabPlace;
   readonly #client: Pick<ProviderClient, "tabPrice" | "tabBuy" | "tabLook" | "tabClose">;
   #now: { spent: bigint; count: number; amount: bigint } | null = null;
+  /** After a refusal the two sides may count differently, so the next purchase asks first. */
+  #unsure = false;
   /** Prices for invoices of the same size, for as long as they are good. It saves a question for every purchase. */
   readonly #prices = new Map<string, TabPrice>();
   #queue: Promise<unknown> = Promise.resolve();
@@ -229,6 +231,7 @@ export class TabWallet {
       }
       if (last?.state === "pending" && view.state === "open") throw new ProviderError("not_ready", "The last purchase is still on its way to the shop. Try again in a moment.");
       this.#now = { ...worth(best), amount: BigInt(view.amount) };
+      this.#unsure = false;
       return view;
     }
   }
@@ -254,7 +257,7 @@ export class TabWallet {
 
   async #buy(bill: Invoice, most: bigint, marketPrice: string | number): Promise<Bought> {
     const started = Date.now();
-    if (!this.#now) await this.look();
+    if (!this.#now || this.#unsure) await this.look();
     const now = this.#now;
     if (!now) throw new ProviderError("not_found", "This tab is not open.");
     const price = await this.#price(bill);
@@ -267,16 +270,20 @@ export class TabWallet {
     this.#now = null;
     const voucher = this.#voucher(now.spent, now.count, cost, bill.hash);
     let got = await this.#client.tabBuy({ tab: this.id, invoice: bill.text, voucher }).catch((e: unknown) => {
-      // A refusal is certain, because the provider says it before it pays. A lost answer is not.
-      if (e instanceof ProviderError && e.status > 0) {
+      // A refusal is certain, because the provider says it before it pays. A lost answer is not, and neither is a broken one.
+      if (isRefusal(e)) {
         this.#now = now;
+        this.#unsure = true;
         this.#prices.clear();
         throw e;
       }
       return null;
     });
     if (got?.hash !== bill.hash || got.state === "pending") {
-      const { last, best } = await this.look();
+      const { last, best } = await this.look().catch((e: unknown) => {
+        if (!(e instanceof ProviderError) || (e.status === 0 && e.code !== "unreachable")) throw e;
+        throw new ProviderError("unreachable", "The provider does not say whether the shop was paid. The next purchase asks it first. Do not buy the same thing again before that.");
+      });
       got = [last, best].find((p) => p?.hash === bill.hash) ?? null;
       if (!got) throw new ProviderError("unreachable", "The provider did not take this purchase. Nothing was paid.");
     }

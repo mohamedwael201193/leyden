@@ -278,8 +278,34 @@ test("an answer that gets lost does not make anybody pay twice", async () => {
   const { best } = await tabs.look(id);
   if (!best) throw new Error("nothing was bought");
   expect(await tabs.buy(id, s.text, best.voucher)).toEqual(best);
-  await expect(wallet.buy(s.text, DOLLAR, PRICE)).rejects.toThrow(/tried this invoice before/);
+  await expect(wallet.buy(s.text, DOLLAR, PRICE)).rejects.toThrow(/already paid/);
   expect(node.sent.get(s.hash)).toBe(1);
+});
+
+test("a gateway that fails after the shop was paid neither blocks the tab nor says that nothing was paid", async () => {
+  const { key } = payer();
+  const real = client();
+  let gateway: "open" | "breaks" | "gone" = "breaks";
+  const broken = (): never => {
+    throw new ProviderError("bad_answer", "The provider gave an answer that we cannot read.", 502);
+  };
+  const wallet = new TabWallet(key, {
+    ...real,
+    tabBuy: async (r) => {
+      const answer = await real.tabBuy(r);
+      return gateway === "open" ? answer : broken();
+    },
+    tabLook: async (r) => (gateway === "gone" ? broken() : real.tabLook(r)),
+  });
+  const [a, b, c] = [shop(), shop(), shop()];
+  expect((await wallet.buy(a.text, DOLLAR, PRICE)).secret).toBe(a.secret);
+  // Now nobody can be asked. The payer hears that it is not known, and the next purchase finds it out.
+  gateway = "gone";
+  await expect(wallet.buy(b.text, DOLLAR, PRICE)).rejects.toThrow(/does not say whether the shop was paid/);
+  gateway = "open";
+  await wallet.buy(c.text, DOLLAR, PRICE);
+  expect(wallet.state?.count).toBe(3);
+  expect([a, b, c].map((s) => node.sent.get(s.hash))).toEqual([1, 1, 1]);
 });
 
 test("a provider that lies about the past gets no signature under it", async () => {
@@ -352,7 +378,7 @@ test("an invoice with a quote for the jar cannot be bought from a tab too", asyn
   await store.addQuote(quote);
   await expect(wallet.buy(s.text, DOLLAR, PRICE)).rejects.toThrow(/tried this invoice before/);
   expect(node.sent.size).toBe(0);
-  expect(await tabs.has(s.hash)).toBe(true);
+  expect(await tabs.stateOf(s.hash)).toBe("failed");
   // A rehearsal has never touched Lightning.
   const t = shop();
   await store.addQuote({ ...quote, id: "q_2", hash: t.hash, silent: true });
@@ -432,6 +458,22 @@ test("after a restart an open purchase goes on, and nothing is paid twice", asyn
   await wallet.look();
   expect(wallet.state).toMatchObject({ spent: BigInt(stroops), count: 1 });
   expect(node.sent.get(s.hash)).toBe(1);
+});
+
+test("a purchase that was written down and never begun goes on after a minute", async () => {
+  const { key, id } = payer();
+  const [s, late] = [shop(), shop()];
+  const { stroops } = await tabs.price(id, s.text);
+  await tabs.buy(id, s.text, sign(key, { spent: "0", count: 0, more: stroops, hash: s.hash }));
+  await expect(tabs.buy(id, s.text, sign(key, { spent: stroops, count: 1, more: stroops, hash: s.hash }))).rejects.toThrow(/already paid/);
+  const row = JSON.parse(String((await parts.db.all("SELECT body FROM provider_purchases"))[0]?.body)) as Record<string, unknown>;
+  const body = JSON.stringify({ ...row, hash: late.hash, invoice: late.text, state: "pending", secret: null, place: 1e6, startedMs: clock.now() });
+  await parts.db.run("INSERT INTO provider_purchases (hash, tab, slot, state, place, stroops, body) VALUES ($1, $2, $2, 'pending', 1000000, $3, $4)", [late.hash, id, stroops, body]);
+  await tabs.tend();
+  expect(await tabs.stateOf(late.hash)).toBe("pending");
+  clock.jump(61);
+  await tabs.tend();
+  await expect.poll(() => tabs.stateOf(late.hash)).toBe("paid");
 });
 
 test("a node or a ledger that is away only costs time", async () => {

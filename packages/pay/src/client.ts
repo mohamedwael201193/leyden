@@ -26,6 +26,12 @@ export class ProviderError extends Error {
   }
 }
 
+/**
+ * Whether the provider itself has said no. It does that before it pays anything. Every other error, also one from a gateway
+ * in front of it, says nothing about what has happened behind it.
+ */
+export const isRefusal = (e: unknown): e is ProviderError => e instanceof ProviderError && e.status > 0 && e.code !== "server_error" && e.code !== "bad_answer";
+
 async function readError(answer: Response): Promise<ProviderError> {
   const parsed = ErrorSchema.safeParse(await answer.json().catch(() => null));
   if (parsed.success) return new ProviderError(parsed.data.error, parsed.data.message, answer.status);

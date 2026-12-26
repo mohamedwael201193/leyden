@@ -143,6 +143,7 @@ export const ErrorCodeSchema = z.enum([
   "too_large",
   "expires_soon",
   "already_used",
+  "already_paid",
   "not_ready",
   "price_disagrees",
   "busy_payer",
