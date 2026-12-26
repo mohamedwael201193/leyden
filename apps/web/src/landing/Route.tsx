@@ -3,6 +3,7 @@ import { Reveal } from '../ui/Reveal';
 import { txLink } from '../lib/config';
 import { ago, dollars, seconds } from '../lib/format';
 import { stepOf, useLatest, useStatus } from '../lib/live';
+import { RECORDED_TAB } from '../lib/recorded';
 
 export function Route() {
   const status = useStatus().data;
@@ -35,14 +36,10 @@ export function Route() {
               <dt>From lock to paid shop</dt>
               <dd>{status?.totals.medianMs ? <Count to={status.totals.medianMs} format={seconds} /> : <span className="wait-bar" />}</dd>
             </div>
-            {status?.tab?.medianMs != null && (
-              <div>
-                <dt>From an open tab</dt>
-                <dd>
-                  <Count to={status.tab.medianMs} format={seconds} />
-                </dd>
-              </div>
-            )}
+            <div>
+              <dt>From an open tab, for the buyer</dt>
+              <dd>{RECORDED_TAB.middle.toFixed(1)} s</dd>
+            </div>
             <div>
               <dt>{status?.tab ? 'Fee, 2 sats at least' : 'Fee'}</dt>
               <dd>{status ? <Count to={status.limits.feeBps / 100} format={(n) => `${n.toFixed(n % 1 ? 1 : 0)}%`} /> : <span className="wait-bar" />}</dd>

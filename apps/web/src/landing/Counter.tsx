@@ -1,8 +1,8 @@
 import { Reveal } from '../ui/Reveal';
 
 const NUMBERS = [
-  { n: '1,000,000+', text: 'US sellers for whom Square has switched on bitcoin over Lightning', source: 'Yahoo Finance, 2026', href: 'https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html' },
-  { n: '26,914', text: 'merchants worldwide on BTC Map', source: 'BTC Map, August 2026', href: 'https://blog.btcmap.org/posts/2026-08/' },
+  { n: '26,914', text: 'merchants worldwide on BTC Map, who chose to take bitcoin', source: 'BTC Map, August 2026', href: 'https://blog.btcmap.org/posts/2026-08/' },
+  { n: '1,000,000+', text: 'US sellers for whom Square has switched it on. They get dollars unless they ask for bitcoin', source: 'Yahoo Finance, 2026', href: 'https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html' },
 ];
 
 /** The other side of the counter: what the shop has to do, and how many could already do it. The numbers link to their sources. */

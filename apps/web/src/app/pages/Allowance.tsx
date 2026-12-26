@@ -8,6 +8,7 @@ import { give, given, linkOf, readLink, takeAway, type Held } from '../../lib/al
 import { dollars, short } from '../../lib/format';
 import { jar } from '../../lib/jar';
 import { savedPasskey } from '../../lib/passkey';
+import { agentSetup, AgentSteps } from '../parts/AgentSetup';
 import { Chip, Note } from '../parts/Note';
 import { CopyButton, QrCode } from '../parts/Qr';
 import { NeedFinger } from '../parts/SignIn';
@@ -138,7 +139,7 @@ function Give({ onMade }: { onMade: (h: Held) => void }) {
 function HandOver({ held, done }: { held: Held; done: () => void }) {
   const [agent, setAgent] = useState(false);
   const { name, ...key } = held;
-  const setup = JSON.stringify({ mcpServers: { leyden: { command: 'node', args: ['packages/agent/dist/main.js'], env: { LEYDEN_ALLOWANCE: JSON.stringify(key) } } } }, null, 2);
+  const setup = agentSetup({ LEYDEN_ALLOWANCE: JSON.stringify(key) });
   const link = linkOf(held);
   return (
     <div className="stack">
@@ -164,9 +165,7 @@ function HandOver({ held, done }: { held: Held; done: () => void }) {
             <Chip icon={Send}>Pay an address</Chip>
             <Chip icon={Globe}>Buy from the web</Chip>
           </p>
-          <pre className="cmd given__setup" tabIndex={0}>
-            <code>{setup.replace(held.secret, `${held.secret.slice(0, 5)}…`)}</code>
-          </pre>
+          <AgentSteps setup={setup} secret={held.secret} />
         </>
       ) : (
         <>

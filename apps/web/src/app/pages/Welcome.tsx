@@ -73,6 +73,7 @@ export function Welcome({ onStay, onIn }: { /** Keeps this page open while the l
   const falls = step === 'dollars' || step === 'ready' || busy === GUEST[1];
   useEffect(() => {
     if (!scene) return;
+    scene.bare(guest || kind === 'test');
     if (address) scene.shut(short(address, 4, 4));
     else if (step === 'ready') scene.shut('Yours');
     else {
@@ -80,7 +81,7 @@ export function Welcome({ onStay, onIn }: { /** Keeps this page open while the l
       if (falls) scene.drop();
       else if (!step && !busy) scene.hold();
     }
-  }, [scene, address, step, busy]);
+  }, [scene, address, step, busy, kind]);
 
   useEffect(() => {
     if (!address) return;

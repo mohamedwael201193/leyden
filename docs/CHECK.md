@@ -19,7 +19,7 @@ pass  tests of the allowance                                     10 tests
 pass  tests of the tab                                           13 tests
 pass  tests of the price guard                                   7 tests
 pass  tests of the quantum-safe key                              3 tests
-pass  every claim in docs/evidence.json, on the public networks  67 checks passed, 0 failed, 5 not checked
+pass  every claim in docs/evidence.json, on the public networks  68 checks passed, 0 failed, 5 not checked
 pass  a new account pays a real test invoice                     a link to the transaction
 pass  a new account receives a Lightning payment                 a link to the transaction
 pass  a key with an allowance pays, and is refused the rest      a link to the transaction

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Reveal } from '../ui/Reveal';
 
 const LEGS = [
-  { icon: Zap, name: 'Any Lightning wallet', text: 'pays your code' },
+  { icon: Zap, name: 'A Lightning wallet', text: 'pays your code' },
   { icon: Lock, name: 'The jar', text: 'gets your dollars, under your hash' },
   { icon: Wallet, name: 'Your wallet', text: 'opens it with your secret' },
 ];

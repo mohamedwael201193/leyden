@@ -19,7 +19,7 @@ export function Bill({ invoice }: { invoice: Invoice }) {
   const lines: { kind: Part['kind']; name: string; value: string }[] = b
     ? [
         { kind: 'amount', name: 'The shop gets', value: sats(Number(b.msat) / 1000) },
-        { kind: 'hash', name: 'Only this secret opens the jar', value: short(b.hash, 8, 8) },
+        { kind: 'hash', name: 'Opens only with the secret behind', value: short(b.hash, 8, 8) },
         { kind: 'ends', name: 'The bill runs out at', value: clock(b.endsAt) },
         { kind: 'signature', name: 'Signed by the shop’s node', value: short(b.node, 8, 8) },
       ]

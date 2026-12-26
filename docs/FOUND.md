@@ -47,6 +47,10 @@ A reviewer who did not know the project went through every sentence. These were 
 - The README said that the check in your browser never asks our server. It never asks our provider, but the site passes on the answers of two services that do not answer browsers.
 - "1,398 web services" were 1,398 addresses at 170 hosts.
 - The fee was "1%" everywhere. On a purchase of one cent from a tab it is about 10%, because it is never less than 2 sats.
+- The README said that a payment was $1.51 and took 13 seconds. Its transaction said $0.50. The table was typed by hand, and now it is written from the evidence and the ledger.
+- The site named the hash of a bill "this secret". A hash is public, and the secret is what fits it.
+- It gave the provider's own time for a purchase from a tab, 0.3 seconds. The buyer waits about 0.6.
+- It counted a million sellers of Square among the shops that take bitcoin, without saying that they get dollars unless they ask for bitcoin.
 - SECURITY.md said that a provider loses a payment only after two days offline. For a tab it is one hour.
 - It said that nobody but a provider that had promised in time could collect twice for one bill. The jar does not know bills that were paid elsewhere.
 - It did not say that Circle can freeze its dollars inside our contracts, too.

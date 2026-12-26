@@ -11,6 +11,7 @@ import { txLink } from '../../lib/config';
 import { clock, day, dollars, plain } from '../../lib/format';
 import { useStatus } from '../../lib/live';
 import { askLine, buyLine, desk, earlierTab, keepTab, openTab, passOf, savedTab, shopSize, TAB_CHANGED, walletOf, type Bought, type MyTab } from '../../lib/tab';
+import { agentSetup, AgentSteps } from '../parts/AgentSetup';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Borrowed } from '../parts/Borrowed';
 import { ConnectApp } from '../parts/ConnectApp';
@@ -211,7 +212,7 @@ function OpenTab({ tab, change }: { tab: MyTab; change: (t: MyTab | null) => voi
           {!ended && (
             <button type="button" className="btn" disabled={closing || size === 0} onClick={() => (reading ? (running.current = false) : void read(true))}>
               {reading ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />}
-              {reading ? 'Stop' : line === 1 ? 'Start reading' : 'Read on'}
+              {reading ? 'Stop' : line === 1 ? 'Buy the lines' : 'Buy more lines'}
             </button>
           )}
           <button type="button" className={ended ? 'btn' : 'btn btn--line'} disabled={closing || reading} onClick={() => void close()}>
@@ -318,16 +319,14 @@ function Rescue({ tab, done }: { tab: MyTab; done: (tx: string) => void }) {
 
 /** The same tab for an AI agent: the key is all that it needs. */
 function Program({ tab }: { tab: MyTab }) {
-  const setup = JSON.stringify({ mcpServers: { leyden: { command: 'node', args: ['packages/agent/dist/main.js'], env: { LEYDEN_TAB: JSON.stringify(passOf(tab)) } } } }, null, 2);
+  const setup = agentSetup({ LEYDEN_TAB: JSON.stringify(passOf(tab)) });
   return (
     <details className="given__only tab-program">
       <summary>
         <Bot size={20} aria-hidden /> Let an AI agent spend it <ChevronDown size={20} aria-hidden />
       </summary>
       <p>It needs no account and no coins for fees, only this key. It can spend what is on the tab, and never more.</p>
-      <pre className="cmd given__setup" tabIndex={0}>
-        <code>{setup.replace(tab.secret, `${tab.secret.slice(0, 5)}…`)}</code>
-      </pre>
+      <AgentSteps setup={setup} secret={tab.secret} />
       <CopyButton text={setup} label="Copy the settings" className="btn btn--line btn--sm" />
     </details>
   );

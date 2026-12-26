@@ -55,7 +55,7 @@ export function ReceivePage() {
           {flow.phase === 'invoice' && flow.offer ? (
             <>
               <QrCode text={flow.offer.invoice} label="Lightning code that pays you" className="receive__qr" />
-              <p className="pay__say">Scan with any Lightning wallet</p>
+              <p className="pay__say">Scan with a Lightning wallet on Mutinynet</p>
             </>
           ) : flow.phase === 'done' && flow.offer ? (
             <Paper flow={flow} />

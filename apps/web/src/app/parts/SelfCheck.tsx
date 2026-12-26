@@ -55,10 +55,9 @@ export function SelfCheck() {
         {asked > 0 && (
           <p className={`self__sum ${good === asked ? 'is-ok' : 'is-bad'}`} role="status">
             <b className="num">
-              {good} of {asked}
+              {state === 'done' ? good : `${good} of ${asked}`}
             </b>{' '}
-            {state === 'done' ? (good === asked ? 'claims hold' : 'claims hold. Look at the others') : 'so far'}
-            {state === 'done' && asked < lines.length && <small> {lines.length - asked} more could not be checked from here.</small>}
+            {state !== 'done' ? 'so far' : `of ${lines.length} checks hold${good < asked ? `, ${asked - good} do not` : ''}${asked < lines.length ? `, and ${lines.length - asked} could not be made from here` : ''}.`}
           </p>
         )}
         <button type="button" className="btn" disabled={state === 'busy'} onClick={() => void run()}>

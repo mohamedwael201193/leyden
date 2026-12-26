@@ -18,7 +18,7 @@ for (const [name, width, height] of [['phone', 390, 844], ['desktop', 1440, 900]
     const page = await browser.newPage({ viewport: { width, height } });
     const problems = watch(page);
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Pay a Lightning code');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('The shop wants bitcoin');
     await page.locator('#who').scrollIntoViewIfNeeded();
     await expect(page.locator('#who')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

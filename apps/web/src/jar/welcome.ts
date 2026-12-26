@@ -32,6 +32,7 @@ export class WelcomeScene {
   private finger: Padlock;
   private second: Padlock;
   private print: CanvasRenderingContext2D;
+  private hasps: THREE.Object3D[] = [];
   private raf = 0;
   private pace: Pace;
   private clock = 0;
@@ -97,7 +98,9 @@ export class WelcomeScene {
       lock.group.position.set(x, 3.14, z);
       lock.group.rotation.y = Math.atan2(x, z) * 0.6;
       lock.group.scale.setScalar(size);
-      this.lid.add(makeHasp(brass, x));
+      const hasp = makeHasp(brass, x);
+      this.hasps.push(hasp);
+      this.lid.add(hasp);
       this.jar.add(lock.group);
     }
     this.coins = makeCoins(options.mark, options.dollars.count);
@@ -144,6 +147,12 @@ export class WelcomeScene {
     this.shutAt = Infinity;
     this.want = 0;
     this.touching = false;
+  }
+  /** A guest's test wallet has neither of the two locks, so its jar shows none. */
+  bare(yes: boolean) {
+    for (const o of [this.finger.group, this.second.group, ...this.hasps]) o.visible = !yes;
+    if (yes) this.band = BAND.try;
+    if (this.options.still) this.draw(0);
   }
   look(door: Door | null) {
     if (door) this.band = BAND[door];

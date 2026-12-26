@@ -62,7 +62,7 @@ export function Read() {
   const lines: { kind: Part['kind']; name: string; value: string }[] = b
     ? [
         { kind: 'amount', name: 'The shop gets', value: b.msat === 0n ? 'any amount' : sats(Number(b.msat) / 1000) },
-        { kind: 'hash', name: 'Only this secret opens the jar', value: short(b.hash, 8, 8) },
+        { kind: 'hash', name: 'Opens only with the secret behind', value: short(b.hash, 8, 8) },
         { kind: 'ends', name: 'It runs out on', value: new Date(b.endsAt * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) },
         { kind: 'signature', name: 'Signed by the shop’s node', value: short(b.node, 8, 8) },
       ]

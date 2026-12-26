@@ -1,6 +1,6 @@
 # Leyden
 
-> Pay a Lightning code with dollars on Stellar. The dollars wait in a contract that reads the shop's own signed bill, and only the shop's receipt opens it. Runs on test networks (Stellar testnet and Mutinynet). Not audited.
+> The shop wants bitcoin and you have dollars: scan its Lightning code and pay with USDC on Stellar. The dollars wait in a contract that reads the shop's own signed bill, and only the shop's receipt opens it. Runs on test networks (Stellar testnet and Mutinynet). Not audited.
 
 A Lightning invoice is a bill that the shop's own node has signed. The contract takes that bill itself, recovers the shop's key from the signature, reads the amount and the time, compares the price with three oracles, and locks the payer's USDC under the hash in the bill. A provider pays the shop over Lightning and gets the dollars only for the 32-byte secret that the payment brings back. Without it they go home to the payer.
 
@@ -10,7 +10,7 @@ A Lightning invoice is a bill that the shop's own node has signed. The contract 
 - [Buy by the cent](https://leyden-pay.vercel.app/app/tab): many Lightning payments from one tab, two transactions on Stellar
 - The same page gives a link for Nostr Wallet Connect: other Lightning apps then pay from the tab, in dollars on Stellar, without knowing it
 - A button for any page: `<script src="https://leyden-pay.vercel.app/button.js"></script>` and `<leyden-pay code="a Lightning address" dollars="2"></leyden-pay>`. The page gets the shop's receipt in a `paid` event
-- [Open a till](https://leyden-pay.vercel.app/app/shop): any Lightning wallet pays, and the shopkeeper gets USDC
+- [Open a till](https://leyden-pay.vercel.app/app/shop): a Lightning wallet on Mutinynet pays, and the shopkeeper gets USDC
 - [Give an allowance](https://leyden-pay.vercel.app/app/allowance): a key for a person or an AI agent that can only pay Lightning bills, up to a daily limit
 - [Two keys, one touch](https://leyden-pay.vercel.app/app/keys): a quantum-safe second key that the passkey makes by itself, with a list of what it does not protect
 

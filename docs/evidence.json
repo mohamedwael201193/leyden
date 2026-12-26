@@ -50,12 +50,13 @@
     {
       "what": "Paid a shop with a public Lightning wallet",
       "ends": "paid",
-      "usdc": "0.5045334",
+      "usdc": "1.5148659",
       "steps": [
-        ["pay", "b81bef84d5019aa028b6598dbc3da41429146047bd5bc86482ff0ac619dbe5a7"],
-        ["accept", "52b40095673414bab4acd0b0803e2db95f7e1351226d44156a9f613edf708d2d"],
-        ["claim", "304025c08a95b8ecc8935075b7473c8937ca875d90e06c50d2c3e04a5a75e445"]
-      ]
+        ["pay", "6144070751812bdb0e7a6b241093cc85ff9e6db3c63a7ce8b0c1e7640245f5c2"],
+        ["accept", "3efd5c0b735783310895c1f67fb94f0d11d93f31c4de2a4c44f42de183e9f1e6"],
+        ["claim", "6f975cbe4c69cbf227a413645dbef4e00461494917ad3cfca32a8c1c6ec5ea27"]
+      ],
+      "lightning": "https://cashu.mutinynet.com/v1/mint/quote/bolt11/01a2b406-9a21-78d8-a301-3a4a4cc6100b"
     },
     {
       "what": "A key with an allowance of $1.50 a day paid $1 from an account that it does not own",

@@ -23,7 +23,7 @@ const early = location.pathname === '/' ? parts() : null;
 early?.catch(() => undefined);
 
 /** What the picture is showing right now, in words. Three beats, and then the next payment. */
-const BEATS = ['Dollars locked on Stellar', 'The shop gets bitcoin', 'Its receipt opens the lock'];
+const BEATS = ['Dollars locked on Stellar', 'A provider pays the shop', 'Its receipt opens the lock'];
 
 export function Hero() {
   const host = useRef<HTMLDivElement>(null);
@@ -80,9 +80,9 @@ export function Hero() {
       </div>
       <div className="wrap hero__copy">
         <div id="hero-title">
-          <Rise as="h1" now text="Pay a Lightning code with Stellar dollars." />
+          <Rise as="h1" now text={'The shop wants bitcoin.\nYou have dollars.'} />
         </div>
-        <p>The shop gets bitcoin, you spend dollars. A contract holds your money until the shop&rsquo;s own receipt proves that it was paid.</p>
+        <p>Scan its bitcoin Lightning code and pay with USDC on Stellar. A contract holds your dollars until the shop&rsquo;s own receipt proves that it was paid.</p>
         <div className="hero__doors">
           <Link className="btn" to="/app?start=guest">
             Try it, no wallet

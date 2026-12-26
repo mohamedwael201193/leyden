@@ -246,7 +246,7 @@ describe("one open payment for each payer", () => {
   });
 });
 
-test("a rehearsal is only watched, never accepted and never counted", async () => {
+test("a rehearsal is only watched, never accepted and never counted as a payment", async () => {
   const quote = await w.quote({ silent: true });
   w.ledger.lock(quote.hash);
   w.ledger.strangerRefunds = true;
@@ -255,7 +255,7 @@ test("a rehearsal is only watched, never accepted and never counted", async () =
   expect(w.ledger.calls).toEqual([]);
   expect(w.node.orders).toEqual([]);
   expect(await w.store.latest(20)).toEqual([]);
-  expect(await w.store.totals()).toEqual({ paid: 0, returned: 0, stroops: "0", medianMs: null, received: 0, receivedStroops: "0" });
+  expect(await w.store.totals()).toEqual({ paid: 0, returned: 0, rehearsed: 1, stroops: "0", medianMs: null, received: 0, receivedStroops: "0" });
 });
 
 describe("trouble with the node", () => {

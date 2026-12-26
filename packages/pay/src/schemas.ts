@@ -91,6 +91,7 @@ export const StatusSchema = z.object({
   totals: z.object({
     paid: z.number().int(),
     returned: z.number().int(),
+    rehearsed: z.number().int().optional(),
     stroops,
     medianMs: z.number().int().nullable(),
     received: z.number().int().optional(),

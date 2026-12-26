@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://leyden-pay.vercel.app"><img src="docs/readme/banner.jpg" alt="Leyden: pay a Lightning code with Stellar dollars. A jar of dollars under a lock with the sign of Stellar, a card machine that says paid in bitcoin, and its receipt on the way to the lock" width="100%"></a>
+  <a href="https://leyden-pay.vercel.app"><img src="docs/readme/banner.jpg" alt="Leyden. The shop wants bitcoin, you have dollars. A jar of dollars under a lock with the sign of Stellar, a card machine that says paid in bitcoin, and its receipt on the way to the lock" width="100%"></a>
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8797A6?style=for-the-badge&labelColor=17202B" alt="MIT licence"></a>
 </p>
 
-<h3 align="center">The shop gets bitcoin. You spend dollars on Stellar.<br>A contract reads the shop's own signed bill, and only the shop's receipt opens your money.</h3>
+<h3 align="center">The shop wants bitcoin. You have dollars.<br>Scan its Lightning code and pay with USDC on Stellar. A contract reads the shop's own signed bill, and only the shop's receipt opens your money.</h3>
 
 <p align="center">
   <b><a href="https://leyden-pay.vercel.app/app?start=guest">Pay for a coffee</a></b> &nbsp;·&nbsp;
@@ -33,13 +33,13 @@ No wallet, no account, no key. Every step sends real transactions on public test
 |---|---|---|
 | [Press **An espresso**](https://leyden-pay.vercel.app/app?start=guest), then **Put $1.51 in the jar** | 35 s | The contract reads the bill in colour, the shop is paid in about ten seconds. **Ask the shop** asks its own wallet, which is not ours |
 | [Change one letter](https://leyden-pay.vercel.app/#read) of the bill | 5 s | The live contract refuses it |
-| [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Start reading** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
-| [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser looks up 67 claims on public networks, and never asks our provider. Two wallet services do not answer browsers, so our site passes their answers on. `pnpm verify` asks them directly |
+| [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Buy the lines** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
+| [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser makes 68 checks on public networks, and never asks our provider. It says how many it could not make. Two wallet services do not answer browsers, so our site passes their answers on. `pnpm verify` asks them directly |
 | `node scripts/judge.mjs` in a fresh clone | 10 min | 381 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
 
 ## Who it is for
 
-Shops are switching bitcoin on, and dollars on Stellar cannot pay them. Square has enabled bitcoin for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), paid over Lightning. BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026. Machines are next: [one public index](https://402index.io) lists 1,398 paid addresses at 170 hosts. We asked them all, 36 hosts answered with a Lightning invoice, and the contract read every one.
+Shops take bitcoin over Lightning, and dollars on Stellar cannot pay them. BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026 who chose to. Square has switched it on for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), who get dollars unless they ask for bitcoin. How many of those are paid with it, nobody has published. Machines are next: [one public index](https://402index.io) lists 1,398 paid addresses at 170 hosts. We asked them all, 36 hosts answered with a Lightning invoice, and the contract read every one.
 
 We know of no wallet that pays any of these from USDC on Stellar in one step. Today you sell on an exchange, send bitcoin to a second wallet and pay from there.
 
@@ -48,7 +48,7 @@ We know of no wallet that pays any of these from USDC on Stellar in one step. To
 | **An AI agent that holds USDC** | A tab: it buys from any web service that takes Lightning, by the cent, and can lose no more than what is on the tab |
 | **A Stellar wallet** | A "pay Lightning" button. [The library](packages/pay) checks everything itself |
 | Somebody who saves in USDC | Scan, approve once, and the shop has its bitcoin |
-| A shop or freelancer paid from abroad | Any Lightning wallet pays, and the day ends in USDC |
+| A shop or freelancer paid from abroad | Their customer pays with a Lightning wallet, and the day ends in USDC |
 | Whoever has some bitcoin to lend | 1% of every payment, for lending it for some seconds and carrying two risks. [What that earns and what it costs](docs/PROVIDER.md#is-it-worth-it). [A little ecash is enough](docs/PROVIDER.md#the-short-way-ecash) to begin |
 
 Today this runs on test networks, so it cannot pay those tills yet. Nobody but us runs a provider yet either.
@@ -132,15 +132,17 @@ What we ourselves got wrong, and the test that guards each fault now: [**docs/FO
 
 ## Live runs
 
+Our own scripts made every one of these with new accounts, on 26 December. The seconds are the ledger's, from the first transaction to the last. For the tab they are the buyer's, for one purchase.
+
 | What happened | Seconds | Transactions |
 |---|---|---|
 | Paid **somebody else's Lightning address** $0.81, through a provider without a node | 10 | [pay](https://stellar.expert/explorer/testnet/tx/440213f734f31fa11c45cff19530ca0c3db427f713ea328a8664c471b7d5a631), [accept](https://stellar.expert/explorer/testnet/tx/44e233b3d9177af4e3cc15abb09de45eb1637dd3644b2bdd2354334c8ad8a96f), [claim](https://stellar.expert/explorer/testnet/tx/d91519c7ff28ad1430adb3a20c9fe7990a8a5925a5b629c30e4aeff32bde2d8a), [its own service says paid](https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/3a06109d9ca4b824a9884d691fa80fb6b8332444dbf6dab6dd7563545308f6c4) |
-| Paid **a shop** with a public Lightning wallet $1.51 | 13 | [pay](https://stellar.expert/explorer/testnet/tx/b81bef84d5019aa028b6598dbc3da41429146047bd5bc86482ff0ac619dbe5a7), [accept](https://stellar.expert/explorer/testnet/tx/52b40095673414bab4acd0b0803e2db95f7e1351226d44156a9f613edf708d2d), [claim](https://stellar.expert/explorer/testnet/tx/304025c08a95b8ecc8935075b7473c8937ca875d90e06c50d2c3e04a5a75e445) |
+| Paid **a shop** with a public Lightning wallet $1.51 | 20 | [pay](https://stellar.expert/explorer/testnet/tx/6144070751812bdb0e7a6b241093cc85ff9e6db3c63a7ce8b0c1e7640245f5c2), [accept](https://stellar.expert/explorer/testnet/tx/3efd5c0b735783310895c1f67fb94f0d11d93f31c4de2a4c44f42de183e9f1e6), [claim](https://stellar.expert/explorer/testnet/tx/6f975cbe4c69cbf227a413645dbef4e00461494917ad3cfca32a8c1c6ec5ea27), [the shop's wallet says paid](https://cashu.mutinynet.com/v1/mint/quote/bolt11/01a2b406-9a21-78d8-a301-3a4a4cc6100b) |
 | **100 Lightning payments** from one tab, $0.59 together | 0.6 each, 1.9 at most | [open](https://stellar.expert/explorer/testnet/tx/e5b67c6695b978eeea777e818998fb1f4b7a67896bbd3cd6a0c98aa8e35fc758), [close](https://stellar.expert/explorer/testnet/tx/64f88a6f32b6ec1a24a948f7986111154a41bbaea631e7ab00d998f33a25dcc7), [all receipts](docs/evidence.json) |
-| **Received** a Lightning payment as $1.00 on Stellar | 10 | [hold](https://stellar.expert/explorer/testnet/tx/3acc06019178b22f8eb7d7af84d4605e4dbc214359160829108745d9bb8a283f), [claim](https://stellar.expert/explorer/testnet/tx/cf894873e7d88228742827264ba993a46077ba890a13c40e0fa7ba4aa0ff0909), [the payer's wallet agrees](https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b3a4-ae27-7b21-9e56-e6434be0154c) |
-| **A key with $1.50 a day** paid $1 from an account that it does not own | 10 | [pay](https://stellar.expert/explorer/testnet/tx/6eefbb6410eba1964673b960f962ae8b453c767a310c2778b254c632aaa96df6), [accept](https://stellar.expert/explorer/testnet/tx/6d6682fc6afea92228cf6b7aa17bdb085db6e8c0673b6bc5131ae4bfc30db8a0), [claim](https://stellar.expert/explorer/testnet/tx/aa3eaf45a96577395fc864e01e26ebbd1ed29387fab451dccee7312a66433817) |
+| **Received** a Lightning payment as $1.00 on Stellar | 5 | [hold](https://stellar.expert/explorer/testnet/tx/3acc06019178b22f8eb7d7af84d4605e4dbc214359160829108745d9bb8a283f), [claim](https://stellar.expert/explorer/testnet/tx/cf894873e7d88228742827264ba993a46077ba890a13c40e0fa7ba4aa0ff0909), [the payer's wallet agrees](https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b3a4-ae27-7b21-9e56-e6434be0154c) |
+| **A key with $1.50 a day** paid $1.01 from an account that it does not own | 10 | [pay](https://stellar.expert/explorer/testnet/tx/6eefbb6410eba1964673b960f962ae8b453c767a310c2778b254c632aaa96df6), [accept](https://stellar.expert/explorer/testnet/tx/6d6682fc6afea92228cf6b7aa17bdb085db6e8c0673b6bc5131ae4bfc30db8a0), [claim](https://stellar.expert/explorer/testnet/tx/aa3eaf45a96577395fc864e01e26ebbd1ed29387fab451dccee7312a66433817) |
 | **Two signatures**, the second quantum-safe, opened a tab with one touch |  | [open](https://stellar.expert/explorer/testnet/tx/5ee6efc769f7dfa6b4ee30dd05d4dba8257a5037d38eb2fb2d1e49ed778782c3) |
-| **Nobody promised to pay, and the payer never came back.** The dollars went home anyway | 176 | [pay](https://stellar.expert/explorer/testnet/tx/84331aa771d6f49ab13feabf40eaef0ca2ac90c4be9f8073922d96436770813f), [refund](https://stellar.expert/explorer/testnet/tx/9e573448aa1677062f31cdc85a8d1922f9710c4eb51f54dca412074c514ef650) |
+| **Nobody promised to pay, and the payer never came back.** The dollars went home anyway | 165 | [pay](https://stellar.expert/explorer/testnet/tx/84331aa771d6f49ab13feabf40eaef0ca2ac90c4be9f8073922d96436770813f), [refund](https://stellar.expert/explorer/testnet/tx/9e573448aa1677062f31cdc85a8d1922f9710c4eb51f54dca412074c514ef650) |
 
 `pnpm verify` looks all of this up again, and [your browser can do it too](https://leyden-pay.vercel.app/app/proof).
 

@@ -85,6 +85,8 @@ export interface ReceiptRow {
 export interface Totals {
   paid: number;
   returned: number;
+  /** Refunds that a visitor asked for, to see one. This provider stayed silent on purpose. */
+  rehearsed: number;
   stroops: string;
   medianMs: number | null;
   /** Lightning payments that became dollars in a receiver's wallet. */
@@ -259,13 +261,14 @@ export class SqlStore implements Store {
     return rows.map((r) => body(r) as PaymentRow);
   }
 
-  /** Counted from finished, real payments only. Rehearsals never count. */
+  /** Counted from finished, real payments only. Rehearsed refunds have a number of their own. */
   async totals(): Promise<Totals> {
     const paidOnly = "FROM provider_payments WHERE silent = 0 AND state = 'claimed'";
     const [paid] = await this.#db.all(`SELECT COUNT(*) AS n, COALESCE(SUM(stroops), 0) AS total ${paidOnly}`);
     const [back] = await this.#db.all(
       "SELECT COUNT(*) AS n FROM provider_payments WHERE silent = 0 AND state = 'returned'",
     );
+    const [silent] = await this.#db.all("SELECT COUNT(*) AS n FROM provider_payments WHERE silent <> 0 AND state = 'returned'");
     const [middle] = await this.#db.all(
       `SELECT took_ms ${paidOnly} AND took_ms IS NOT NULL ORDER BY took_ms
        LIMIT 1 OFFSET (SELECT COUNT(took_ms) / 2 ${paidOnly})`,
@@ -276,6 +279,7 @@ export class SqlStore implements Store {
     return {
       paid: Number(paid?.n ?? 0),
       returned: Number(back?.n ?? 0),
+      rehearsed: Number(silent?.n ?? 0),
       stroops: text(paid?.total ?? 0),
       medianMs: middle ? Number(middle.took_ms) : null,
       received: Number(got?.n ?? 0),

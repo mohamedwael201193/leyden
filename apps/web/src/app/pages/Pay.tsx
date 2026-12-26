@@ -460,7 +460,7 @@ function Finish({ flow }: { flow: Flow }) {
             ? `The provider sent ${dollars(quote.stroops)} back to your wallet. ${why}`
             : `${dollars(quote.stroops)} went from the jar back to your wallet. No one had to agree.`}
       </p>
-      {!back && flow.payment && <Took payment={flow.payment} />}
+      {!back && flow.payment && <Took payment={flow.payment} started={flow.started} paidAt={flow.shopAt} />}
       {!back && check && (
         <div className={`ask ${shop === 'paid' ? 'is-ok' : ''}`}>
           <div>

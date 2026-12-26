@@ -30,7 +30,7 @@ export function ShopPage() {
         <p>
           {demo
             ? 'Pay this one with Leyden from another phone. What it earns pays our demo customer.'
-            : 'Type a price. Any Lightning wallet pays it, and you get dollars on Stellar.'}
+            : 'Type a price. A Lightning wallet on the Mutinynet test network pays it, and you get dollars on Stellar.'}
         </p>
       </header>
       <div className="tabs" role="tablist" aria-label="Which till">
@@ -76,7 +76,7 @@ function OwnTill() {
           <div className="till__code">
             <h2 className="num">{dollars(offer.stroops)}</h2>
             <QrCode text={offer.invoice} label="Lightning code for this sale" />
-            <p>Scan with any Lightning wallet</p>
+            <p>Scan with a Lightning wallet on Mutinynet</p>
             <DemoPay offer={offer} />
             <div className="row">
               <CopyButton text={offer.invoice} />

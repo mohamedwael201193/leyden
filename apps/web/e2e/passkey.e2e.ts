@@ -116,7 +116,7 @@ test('one touch gives two signatures, and a heavy one opens a tab for many light
   await page.getByRole('button', { name: 'Put $1 on a tab' }).click();
   await page.getByRole('button', { name: 'Buy only the first line' }).click({ timeout: 60_000 });
   await expect(page.getByText('A word to the wise is enough.')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Start reading' }).or(page.getByRole('button', { name: 'Read on' })).click();
+  await page.getByRole('button', { name: 'Buy the lines' }).or(page.getByRole('button', { name: 'Buy more lines' })).click();
   await expect(page.getByText('The sleeping fox catches no poultry.')).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await page.getByRole('button', { name: 'Close the tab' }).click();

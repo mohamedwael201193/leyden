@@ -389,6 +389,9 @@
 .took > div:first-child::before {
   border-radius: 9px 0 0 9px;
 }
+.took > .is-after::before {
+  background: var(--mist-2);
+}
 .took > div:last-child::before {
   border-radius: 0 9px 9px 0;
 }
@@ -1610,4 +1613,17 @@
 .caller > span {
   flex: 1 1 220px;
   overflow-wrap: anywhere;
+}
+
+.agent-steps {
+  display: grid;
+  gap: 18px;
+  margin: 0 0 16px;
+  padding: 0 0 0 1.2em;
+}
+.agent-steps li::marker {
+  font-weight: 700;
+}
+.agent-steps .btn {
+  margin-top: 10px;
 }

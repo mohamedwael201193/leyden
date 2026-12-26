@@ -79,7 +79,7 @@ export function ProviderPage() {
             <dd>
               <Count to={s.tab.purchases} format={(n) => Math.round(n).toLocaleString('en-US')} />
             </dd>
-            <dd>{s.tab.medianMs ? `${seconds(s.tab.medianMs)} each, ${dollars(s.tab.stroops)}` : dollars(s.tab.stroops)}</dd>
+            <dd>{s.tab.medianMs ? `${dollars(s.tab.stroops)}, ${seconds(s.tab.medianMs)} each on its side` : dollars(s.tab.stroops)}</dd>
           </div>
         )}
         <div>
@@ -94,7 +94,7 @@ export function ProviderPage() {
           <dd>
             <Count to={s.totals.returned} format={(n) => Math.round(n).toLocaleString('en-US')} />
           </dd>
-          <dd>Rehearsed refunds not counted</dd>
+          <dd>{s.totals.rehearsed === undefined ? 'Rehearsed refunds not counted' : `and ${s.totals.rehearsed.toLocaleString('en-US')} rehearsed refunds`}</dd>
         </div>
         <div>
           <dt>In its own wallet</dt>
@@ -199,7 +199,7 @@ function Everybody({ ours }: { ours: string }) {
     <section className="card rules">
       <h2>Everybody who can pay</h2>
       <p>
-        Anybody can put themselves on this list with a bond of a dollar or more. The contract keeps the list and the bonds. A provider that promises and does not deliver loses a tenth of the payment to the payer.
+        Anybody can put themselves on this list with a bond of a dollar or more. The contract keeps the list and the bonds. A provider that promises, and then neither pays nor gives the dollars back within 48 hours, loses a tenth of the payment to the payer.
       </p>
       {isError && <p className="problem">The ledger did not answer.</p>}
       <table className="everybody">
