@@ -35,7 +35,7 @@ if (!check.ok) throw new Error(check.problems.map((p) => p.message).join(" "));
 console.log(`quote: ${Number(quote.stroops) / 1e7} USDC, ${check.percent}% above the market`);
 
 const started = Date.now();
-const lock = await jar.buildLock(payer.key.publicKey(), quote);
+const lock = await jar.buildLock(payer.key.publicKey(), quote, shop.invoice);
 lock.transaction.sign(payer.key);
 console.log(`locked: ${link(await jar.sendLock(lock.transaction.toXdr()))}`);
 
@@ -43,10 +43,10 @@ if (refund) {
   const wait = lock.acceptBy - (await jar.now()) + 6;
   console.log(`the provider stays silent, waiting ${wait} seconds`);
   await new Promise((done) => setTimeout(done, wait * 1000));
-  const back = await jar.refund(quote.hash, payer.key.publicKey());
+  const back = await jar.refund(quote.hash, payer.key.publicKey(), payer.key.publicKey());
   back.transaction.sign(payer.key);
   console.log(`taken back: ${link(await jar.sendRefund(back.transaction.toXdr()))}`);
-  console.log(`the jar says: ${(await jar.readLock(quote.hash))?.state ?? "nothing"}`);
+  console.log(`the jar says: ${(await jar.readLock(quote.hash, payer.key.publicKey()))?.state ?? "nothing"}`);
 } else {
   if (!closed) await provider.pay(quote.id, payer.key.publicKey());
   let shown = 1;

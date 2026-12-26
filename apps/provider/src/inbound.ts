@@ -119,7 +119,7 @@ export class Receiver {
     const canReceive = info.channels.filter((c) => c.usable).reduce((sum, c) => sum + BigInt(c.can_receive_msat ?? 0), 0n);
     if (canReceive < msat) throw new Refusal("too_large", "The provider cannot receive this much over Lightning right now.");
     const [lock, known, balance, open] = await Promise.all([
-      ledger.readLock(request.hash),
+      ledger.readHold(request.hash),
       node.incoming(request.hash),
       ledger.balance(),
       store.receiptStroops(),
@@ -248,14 +248,14 @@ export class Receiver {
   /** The Lightning payment waits for the secret. Put the dollars in the jar for the receiver. */
   async #held(row: ReceiptRow): Promise<Next> {
     const { ledger, node, clock, config } = this.#p;
-    const lock = await ledger.readLock(row.hash);
+    const lock = await ledger.readHold(row.hash);
     if (lock) {
       if (this.#ours(lock, row)) {
         const tx = row.sent?.call === "lock" && (await ledger.landed(row.sent.tx)) ? row.sent.tx : undefined;
         return this.#saveLocked(row, lock.acceptBy, tx);
       }
-      // Somebody else used this hash. None of our dollars are in it, so the payment can safely go back.
-      return this.#refuse(row, "Somebody else used this hash on the ledger.");
+      // An older lock of ours for somebody else. None of this receipt's dollars are in it, so the payment can go back.
+      return this.#refuse(row, "This secret was used before.");
     }
     if (row.sent?.call === "lock" && seconds(clock.now()) < (this.#sentAt(row) ?? 0) + LOCK_LANDS_SECONDS) {
       // Our lock may still arrive. Locking again could only fail, and giving up now could lose the dollars.
@@ -268,12 +268,12 @@ export class Receiver {
     if ((await ledger.balance()) < BigInt(row.stroops)) {
       return this.#refuse(row, "The provider does not hold enough dollars right now.");
     }
-    const acceptBy = (await ledger.now()) + config.windowSeconds;
-    const order = { payee: row.payee, hash: row.hash, stroops: row.stroops, acceptBy, refundAt: acceptBy + 60 };
-    const tx = await ledger.lockFor(order, async (sent) => {
+    const until = (await ledger.now()) + config.windowSeconds;
+    const order = { payee: row.payee, hash: row.hash, stroops: row.stroops, until };
+    const tx = await ledger.hold(order, async (sent) => {
       await this.#save(row, { sent: { call: "lock", tx: sent, at: seconds(clock.now()) } });
     });
-    return this.#saveLocked(await this.#fresh(row), acceptBy, tx);
+    return this.#saveLocked(await this.#fresh(row), until, tx);
   }
 
   async #saveLocked(row: ReceiptRow, takeBy: number, tx: string | undefined): Promise<Next> {
@@ -352,7 +352,7 @@ export class Receiver {
 
   /** Sends the held payment back while no dollars of ours are in the jar. */
   async #refuse(row: ReceiptRow, error: string): Promise<Next> {
-    const lock = await this.#p.ledger.readLock(row.hash);
+    const lock = await this.#p.ledger.readHold(row.hash);
     if (lock && this.#ours(lock, row)) throw new NotYet("our lock is on the ledger after all");
     await this.#release(row);
     return this.#end(row, "failed", error);
@@ -370,8 +370,7 @@ export class Receiver {
   }
 
   #ours(lock: Lock, row: ReceiptRow): boolean {
-    const { provider, token } = this.#p.config;
-    return lock.payer === provider && lock.payee === row.payee && lock.token === token && lock.amount >= BigInt(row.stroops);
+    return lock.bill === null && lock.payee === row.payee && lock.amount >= BigInt(row.stroops);
   }
 
   /** The held payment must outlast the receiver's time and our own claim. Blocks may come fast, so count half. */
@@ -387,7 +386,7 @@ export class Receiver {
   }
 
   async #lockOf(row: ReceiptRow): Promise<Lock> {
-    const lock = await this.#p.ledger.readLock(row.hash);
+    const lock = await this.#p.ledger.readHold(row.hash);
     if (!lock) throw new NotYet("the ledger does not show the lock right now");
     return lock;
   }

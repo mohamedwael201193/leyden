@@ -30,7 +30,7 @@ export class FakeReceiveLedger implements ReceiveLedger {
     this.timeline = timeline;
   }
 
-  async readLock(hash: string): Promise<Lock | null> {
+  async readHold(hash: string): Promise<Lock | null> {
     await tick();
     const lock = this.locks.get(hash);
     return lock ? { ...lock } : null;
@@ -40,7 +40,7 @@ export class FakeReceiveLedger implements ReceiveLedger {
   landed = (hash: string): Promise<boolean> => Promise.resolve(this.sent.has(hash));
   secretOf = (hash: string): Promise<{ secret: string; tx: string } | null> => Promise.resolve(this.claims.get(hash) ?? null);
 
-  async lockFor(order: LockOrder, remember: Remember): Promise<string> {
+  async hold(order: LockOrder, remember: Remember): Promise<string> {
     if (this.locks.has(order.hash)) throw new Error("HashUsed");
     if (this.purse < BigInt(order.stroops)) throw new Error("not enough");
     const hash = tx();
@@ -48,7 +48,7 @@ export class FakeReceiveLedger implements ReceiveLedger {
     this.clock.ms += 5000;
     this.purse -= BigInt(order.stroops);
     this.locks.set(order.hash, {
-      payer: US, payee: order.payee, token: TOKEN, amount: BigInt(order.stroops), acceptBy: order.acceptBy, refundAt: order.refundAt, state: "waiting",
+      payer: US, payee: order.payee, amount: BigInt(order.stroops), acceptBy: order.until, refundAt: order.until + 1, state: "waiting", bill: null,
     });
     this.sent.add(hash);
     this.timeline.push("lock");

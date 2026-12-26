@@ -15,7 +15,7 @@ import type { Clock } from "./tools.ts";
 export interface QuoteParts {
   config: Pick<Config, "limits" | "lightning" | "stellar">;
   store: Store;
-  ledger: Pick<Ledger, "readLock" | "waiting">;
+  ledger: Pick<Ledger, "room" | "waiting">;
   node: Pick<LightningNode, "payment">;
   health: Pick<HealthDesk, "current">;
   prices: Pick<PriceDesk, "current">;
@@ -81,17 +81,16 @@ export async function makeQuote(parts: QuoteParts, text: string, silent: boolean
   if (!silent && (await store.openStroops()) + stroops > BigInt(limits.maxOpenStroops)) {
     throw new Refusal("not_ready", "The provider has a lot on its way right now. Try again in a few minutes.");
   }
+  if (!silent && (await ledger.room()) < stroops) {
+    throw new Refusal("not_ready", "This provider's bond is tied to other payments right now. Try again in a few minutes.");
+  }
   if (health && health.canSendMsat < invoice.msat + BigInt(maxFeeMsat(invoice.msat))) {
     throw new Refusal("too_large", "The provider cannot send this much over Lightning right now.");
   }
 
-  const [payment, lock, known] = await Promise.all([
-    store.payment(invoice.hash),
-    ledger.readLock(invoice.hash),
-    silent ? null : node.payment(invoice.hash),
-  ]);
-  const used = new Refusal("already_used", "This invoice was already used once. Ask the shop for a new one.");
-  if (payment || lock || (known && known.status !== "none")) throw used;
+  const [payment, known] = await Promise.all([store.payment(invoice.hash), silent ? null : node.payment(invoice.hash)]);
+  const used = new Refusal("already_used", "This provider has tried this invoice before. Choose another provider, or ask the shop for a new invoice.");
+  if (payment || (known && known.status !== "none")) throw used;
 
   const now = seconds(clock.now());
   const row: QuoteRow = {

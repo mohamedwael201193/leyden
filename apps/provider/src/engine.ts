@@ -23,7 +23,6 @@ import type { Clock, Log } from "./tools.ts";
 
 export interface EngineConfig {
   provider: string;
-  token: string;
   maxBlocks: number;
   /** Seconds that a new Lightning payment needs before the payer's refund opens. */
   paymentRoom: number;
@@ -98,17 +97,17 @@ export class Engine {
    * Looks for the lock on the ledger and opens the payment. Safe to repeat.
    * Null means that the lock is not on the ledger yet.
    */
-  async begin(quote: QuoteRow, payer?: string): Promise<PaymentRow | null> {
+  async begin(quote: QuoteRow, payer: string): Promise<PaymentRow | null> {
     const { store, ledger, clock } = this.#p;
     let row = await store.payment(quote.hash);
     if (!row) {
-      const lock = await ledger.readLock(quote.hash);
+      const lock = await ledger.readLock(quote.hash, payer);
       if (!lock) return null;
-      // A wrong claim in the request must not touch the real payer's lock.
-      if (payer !== undefined && lock.payer !== payer) throw wrongPayer();
-      // A lock for another provider or in a token we do not hold is never stored or touched.
-      if (lock.payee !== this.#p.config.provider || lock.token !== this.#p.config.token) throw foreign();
-      const seen = await ledger.findEvent("locked", quote.hash, quote.createdAt).catch(() => null);
+      // Dollars for another provider are never stored or touched.
+      if (lock.payee !== this.#p.config.provider || lock.bill === null) throw foreign();
+      // One payment for each bill is remembered here. A stranger's crumb must not take that place from the real payer.
+      if (lock.amount < BigInt(quote.stroops)) throw crumb();
+      const seen = await ledger.findEvent("locked", quote.hash, payer, quote.createdAt).catch(() => null);
       const now = clock.now();
       const fresh: PaymentRow = {
         hash: quote.hash,
@@ -152,7 +151,7 @@ export class Engine {
       if (!row) throw new Error("the payment was not saved");
       this.changes.emit(row.hash);
     }
-    if (payer !== undefined && row.payer !== payer) throw wrongPayer();
+    if (row.payer !== payer) throw wrongPayer();
     if (!isFinal(row.state)) this.start(row.hash);
     return row;
   }
@@ -194,25 +193,21 @@ export class Engine {
 
   /** The lock is on the ledger. Nothing is promised yet. */
   async #locked(row: PaymentRow): Promise<Next> {
-    const { node, config, store } = this.#p;
+    const { node, config, store, ledger } = this.#p;
     const lock = await this.#lockOf(row);
     if (lock.state === "paid" || lock.state === "returned") return this.#closedBy(row, lock);
     if (row.silent) return this.#rehearsal(row);
     // A crash between our accept and saving it. The promise stands, so continue from there.
     if (lock.state === "accepted") return this.#promised(row, await this.#txOf(row, "accept", "accepted"));
 
-    if (lock.payee !== config.provider || lock.token !== config.token) {
-      // Not our dollars, or a token we do not know. We sign nothing that touches a foreign contract.
-      const error = "The lock names another provider or another token. You can take it back when the wait is over.";
-      await this.#save(row, { state: "failed", error });
-      return DONE;
-    }
     const problem = this.#whyNot(row, lock);
     if (problem !== null) return this.#sendBack(row, problem);
 
     // Everything promised at once is capped, so one person with many accounts cannot tie up the whole channel.
     const open = await store.openStroops();
     if (open + BigInt(row.stroops) > BigInt(config.maxOpenStroops)) throw new NotYet("too much is on its way already");
+    // A promise needs a tenth of the payment as a bond, and other promises may hold it right now.
+    if ((await ledger.room()) < BigInt(row.stroops)) throw new NotYet("the bond is tied to other promises");
     // Promise only what the node can do right now. Its trouble throws, and we ask again until it is too late.
     const info = await node.info();
     const need = BigInt(row.msat) + BigInt(maxFeeMsat(BigInt(row.msat)));
@@ -233,8 +228,8 @@ export class Engine {
   /** What is wrong with the lock, in one sentence for the payer. Null means it is good. */
   #whyNot(row: PaymentRow, lock: Lock): string | null {
     const now = seconds(this.#p.clock.now());
-    if (lock.payer !== row.payer) return "The lock belongs to another account.";
-    if (lock.amount < BigInt(row.quoteStroops)) return "The lock holds less than the quote asked for.";
+    // The contract has read the bill that the payer signed for. It has to be the one that we would pay.
+    if (lock.bill?.msat !== BigInt(row.msat)) return "The lock is for another bill with the same hash.";
     if (now > row.quoteExpiresAt + LATE_SECONDS) return "The lock came too late for its quote.";
     if (lock.acceptBy - now < ACCEPT_MARGIN) return "There was not enough time left to accept the lock.";
     return this.#tooLateToPay(row, lock.refundAt);
@@ -333,13 +328,8 @@ export class Engine {
   }
 
   async #returning(row: PaymentRow): Promise<Next> {
-    const { config } = this.#p;
     const lock = await this.#lockOf(row);
     if (lock.state === "paid" || lock.state === "returned") return this.#closedBy(row, lock);
-    if (lock.payee !== config.provider || lock.token !== config.token) {
-      await this.#save(row, { state: "failed" });
-      return DONE;
-    }
     return this.#returned(row, await this.#call(row, "give_back"));
   }
 
@@ -363,7 +353,7 @@ export class Engine {
 
   /** Signs, saves the transaction's hash, sends. */
   #call(row: PaymentRow, call: Call): Promise<string> {
-    return this.#p.ledger.call(call, row.hash, row.secret, async (tx) => {
+    return this.#p.ledger.call(call, row, row.secret, async (tx) => {
       await this.#save(row, { sent: { call, tx } });
     });
   }
@@ -372,13 +362,17 @@ export class Engine {
   async #txOf(row: PaymentRow, call: Call, event: JarEvent): Promise<string | undefined> {
     const { ledger } = this.#p;
     if (row.sent?.call === call && (await ledger.landed(row.sent.tx))) return row.sent.tx;
-    return (await ledger.findEvent(event, row.hash, row.createdAt).catch(() => null))?.tx;
+    return (await ledger.findEvent(event, row.hash, row.payer, row.createdAt).catch(() => null))?.tx;
   }
 
   async #lockOf(row: PaymentRow): Promise<Lock> {
-    const lock = await this.#p.ledger.readLock(row.hash);
+    const { ledger, config } = this.#p;
+    const lock = await ledger.readLock(row.hash, row.payer);
     if (!lock) throw new NotYet("the ledger does not show the lock right now");
-    return lock;
+    // After the dollars came back, the payer can put in others for the same bill, here or with another provider.
+    // Other dollars there mean that the ones of this payment are gone.
+    const same = lock.payee === config.provider && lock.amount === BigInt(row.stroops) && lock.refundAt === row.refundAt;
+    return same ? lock : { ...lock, state: "returned" };
   }
 
   /** `#call` saved the transaction's hash, so the row in hand is one version behind. */
@@ -405,7 +399,10 @@ export const turnedAway = (row: PaymentRow): boolean => row.state === "returning
 type NewStep = Omit<Step, "at">;
 
 const foreign = (): Refusal =>
-  new Refusal("bad_request", "This lock names another provider or another token. The payer can take it back after the wait.");
+  new Refusal("bad_request", "These dollars are for another provider. The payer can take them back after the wait.");
+
+const crumb = (): Refusal =>
+  new Refusal("bad_request", "The lock holds less than the quote asked for. The payer can take it back after the wait.");
 
 /** When the lock reached the ledger, or else when we first saw it. */
 const lockedMs = (row: PaymentRow): number => {
@@ -413,4 +410,5 @@ const lockedMs = (row: PaymentRow): number => {
   return at ? at * 1000 : row.seenMs;
 };
 
-const wrongPayer = (): Refusal => new Refusal("wrong_payer", "This lock was made by another account.");
+const wrongPayer = (): Refusal =>
+  new Refusal("wrong_payer", "Somebody else is paying this invoice already. Your dollars stay yours, and you can take them back after the wait.");

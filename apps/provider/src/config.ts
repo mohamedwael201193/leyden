@@ -40,6 +40,8 @@ const Env = z.object({
   TOKEN_CONTRACT: contract.optional(),
   PROVIDER_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/, "must be a Stellar secret key"),
   MIN_XLM: whole(5),
+  /** What this provider stands to lose. A tenth of each payment is tied to its promise, so this limits what is open at once. */
+  BOND_STROOPS: whole(50_000_000),
 
   LIGHTNING: z.enum(["mainnet", "mutinynet", "signet", "testnet", "regtest"]).default("mutinynet"),
   LN_URL: url.default("http://127.0.0.1:9740"),
@@ -110,6 +112,7 @@ export function readConfig(env: Record<string, string | undefined>) {
   // Half the blocks, in case they come fast, must still cover the receiver's time and ten minutes more.
   check((finalBlocks * blockSeconds) / 2 >= e.RECEIVE_WINDOW_SECONDS + 600, "RECEIVE_FINAL_BLOCKS is too short for RECEIVE_WINDOW_SECONDS");
   check(e.MAX_OPEN_STROOPS >= e.MAX_STROOPS, "MAX_OPEN_STROOPS must be at least MAX_STROOPS");
+  check(e.BOND_STROOPS >= e.MAX_STROOPS / 10, "BOND_STROOPS must be at least a tenth of MAX_STROOPS");
   check(e.SHOP_LN_URL === undefined || e.SHOP_LN_TOKEN !== undefined, "SHOP_LN_URL needs SHOP_LN_TOKEN");
 
   return {
@@ -128,6 +131,7 @@ export function readConfig(env: Record<string, string | undefined>) {
       token: e.TOKEN_CONTRACT ?? new Asset("USDC", USDC[stellar]).contractId(PASSPHRASE[stellar]),
       key: Keypair.fromSecret(e.PROVIDER_SECRET),
       minXlm: e.MIN_XLM,
+      bondStroops: e.BOND_STROOPS,
     },
     lightning: {
       name: e.LIGHTNING,

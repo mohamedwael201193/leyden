@@ -38,7 +38,6 @@ async function main(): Promise<void> {
     log,
     config: {
       provider: stellar.key.publicKey(),
-      token: stellar.token,
       maxBlocks: lightning.maxBlocks,
       paymentRoom: lightning.paymentRoom,
       maxOpenStroops: limits.maxOpenStroops,
@@ -69,6 +68,10 @@ async function main(): Promise<void> {
   const customer = config.demo ? await Customer.open(database, { mintUrl: config.shop.mintUrl, ...config.demo }, clock, log) : null;
   const shop = new Shop(config, prices, log, customer);
   const http = await buildHttp({ config, store, ledger, node, engine, receiver, health, prices, shop, customer, clock, log });
+
+  // Wallets find us on the ledger. Without a bond nobody can choose us, so this comes before the first quote.
+  const opened = await ledger.openShop(config.publicUrl, BigInt(stellar.bondStroops));
+  if (opened !== null) log("our address and our bond are on the ledger", { tx: opened, url: config.publicUrl });
 
   const open = await engine.resume();
   const receiving = await receiver.resume();

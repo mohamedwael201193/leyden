@@ -115,12 +115,12 @@ describe("nothing moves when it should not", () => {
     expect(r.ledger.locks.size).toBe(0);
   });
 
-  test("somebody else used the hash on the ledger: the payment goes back, nothing of ours is locked", async () => {
+  test("an older lock of ours under the same hash: the payment goes back, and nothing new is locked", async () => {
     const { hash } = await ask();
-    r.ledger.locks.set(hash, { payer: RECEIVER, payee: RECEIVER, token: `C${"F".repeat(55)}`, amount: 1n, acceptBy: 0, refundAt: 1, state: "waiting" });
+    r.ledger.locks.set(hash, { payer: r.parts.config.provider, payee: RECEIVER, amount: 1n, acceptBy: 0, refundAt: 1, state: "returned", bill: null });
     r.node.pay(hash);
     await r.receiver.settled(hash);
-    expect(await row(hash)).toMatchObject({ state: "failed", error: "Somebody else used this hash on the ledger." });
+    expect(await row(hash)).toMatchObject({ state: "failed", error: "This secret was used before." });
     expect(r.ledger.purse).toBe(1_000_000_000n);
   });
 

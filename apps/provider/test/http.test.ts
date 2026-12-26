@@ -55,7 +55,7 @@ beforeEach(async () => {
   const health = new HealthDesk(node, purse, 5, clock, log);
   engine = new Engine({
     ...w.parts,
-    config: { ...w.parts.config, provider: config.stellar.key.publicKey(), token: config.stellar.token },
+    config: { ...w.parts.config, provider: config.stellar.key.publicKey() },
   });
   const shop = new Shop(config, priceDesk, log);
   asked = [];
@@ -81,7 +81,7 @@ async function quoteAndLock(url = "/api/quote"): Promise<{ id: string; hash: str
   const { status, body } = await post(url, { invoice: invoice({ hash: sha(secret) }) });
   expect(status).toBe(200);
   const quote = QuoteSchema.parse(body);
-  w.ledger.lock(quote.hash, { payer: PAYER, payee: quote.provider, token: quote.token, amount: BigInt(quote.stroops) });
+  w.ledger.lock(quote.hash, { payer: PAYER, payee: quote.provider, amount: BigInt(quote.stroops) });
   return quote;
 }
 
@@ -125,9 +125,9 @@ test("the smallest and the largest payment are inside the limits", async () => {
 });
 
 test("a used invoice gets no second chance", async () => {
-  const text = invoice({ hash: sha(secret) });
-  w.ledger.lock(sha(secret));
-  expect((await post("/api/quote", { invoice: text })).body.error).toBe("already_used");
+  // Dollars that somebody else has locked for a bill do not stop anybody from paying it.
+  w.ledger.lock(sha(secret), { payer: `G${"X".repeat(55)}` });
+  expect((await post("/api/quote", { invoice: invoice({ hash: sha(secret) }) })).status).toBe(200);
   const other = invoice({ hash: sha("22".repeat(32)) });
   w.node.finish(sha("22".repeat(32)), "failed");
   expect((await post("/api/quote", { invoice: other })).body.error).toBe("already_used");
@@ -135,6 +135,11 @@ test("a used invoice gets no second chance", async () => {
   expect((await post("/api/rehearsal", { invoice: third })).body.silent).toBe(true);
   expect((await post("/api/quote", { invoice: third })).status).toBe(200);
   expect((await post("/api/rehearsal", { invoice: third })).body.error).toBe("already_used");
+});
+
+test("no price while the bond is tied to other payments", async () => {
+  w.ledger.bondRoom = 1000n;
+  expect((await post("/api/quote", { invoice: invoice() })).body).toMatchObject({ error: "not_ready", message: expect.stringMatching(/bond/) as string });
 });
 
 test("the provider's own invoice is refused", async () => {
@@ -200,7 +205,7 @@ test("a second open payment is refused in words and sent back", async () => {
   const quote = await quoteAndLock();
   await post("/api/pay", { quote: quote.id, payer: PAYER });
   const next = QuoteSchema.parse((await post("/api/quote", { invoice: invoice() })).body);
-  w.ledger.lock(next.hash, { payer: PAYER, payee: next.provider, token: next.token, amount: BigInt(next.stroops) });
+  w.ledger.lock(next.hash, { payer: PAYER, payee: next.provider, amount: BigInt(next.stroops) });
   expect(await post("/api/pay", { quote: next.id, payer: PAYER })).toMatchObject({ status: 400, body: { error: "busy_payer" } });
   await engine.settled(next.hash);
   expect((await app.inject(`/api/payments/${next.hash}`)).json()).toMatchObject({ state: "returned" });
@@ -238,9 +243,9 @@ test("payments that another copy left behind are picked up", async () => {
   const row = await w.store.quote(quote.id);
   if (!row) throw new Error("no quote");
   // The other copy saved the payment and stopped before its first step.
-  const other = new Engine({ ...w.parts, config: { ...w.parts.config, provider: row.provider, token: row.token } });
+  const other = new Engine({ ...w.parts, config: { ...w.parts.config, provider: row.provider } });
   await other.stop(0);
-  await other.begin(row);
+  await other.begin(row, PAYER);
   expect(await w.store.unfinished()).toEqual([quote.hash]);
   const feed = { newLocks: () => Promise.resolve({ locks: [], cursor: "1", more: false }) };
   const scanner = new Scanner({ feed, store: w.store, engine, clock: w.clock, log: () => undefined });

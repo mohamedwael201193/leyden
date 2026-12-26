@@ -2,7 +2,7 @@
 import { decodeInvoice } from "@leyden/pay";
 import type { Lock } from "@leyden/pay";
 import { createHash, randomBytes } from "node:crypto";
-import type { JarEvent, Ledger, Remember, Seen } from "../src/chain.ts";
+import type { Dollars, JarEvent, Ledger, Remember, Seen } from "../src/chain.ts";
 import { sqlite } from "../src/databases.ts";
 import { Engine } from "../src/engine.ts";
 import type { EngineParts } from "../src/engine.ts";
@@ -16,6 +16,10 @@ export const PAYER = `G${"P".repeat(55)}`;
 export const TOKEN = `C${"T".repeat(55)}`;
 export const START = 1_798_100_000;
 const HOUR = 3600;
+/** What the contract has read in the bill of every quote below. */
+export const BILL = { node: "02".padEnd(66, "a"), msat: 8_262_000n, about: "ab".repeat(32) };
+/** Each payer has dollars of their own under a hash. */
+const at = (hash: string, payer: string): string => `${hash} ${payer}`;
 
 export const sha = (hex: string): string => createHash("sha256").update(Buffer.from(hex, "hex")).digest("hex");
 const tick = (): Promise<void> => new Promise((done) => setImmediate(done));
@@ -37,6 +41,10 @@ export class FakeLedger implements Ledger {
   readonly calls: Call[] = [];
   /** Somebody always uses the permissionless refund as soon as it opens. */
   strangerRefunds = false;
+  /** What the bond still allows us to promise. */
+  bondRoom = 10_000_000_000n;
+  /** Something that happens while a call of ours is on its way to the ledger. */
+  onWay: (() => void) | null = null;
   readonly clock: FakeClock;
   #seq = 0;
   constructor(clock: FakeClock) {
@@ -46,49 +54,61 @@ export class FakeLedger implements Ledger {
   lock(hash: string, change: Partial<Lock> = {}): void {
     const now = this.clock.seconds();
     const base: Lock = {
-      payer: PAYER, payee: US, token: TOKEN, amount: 40_400_000n, acceptBy: now + 120, refundAt: now + 48 * HOUR, state: "waiting",
+      payer: PAYER, payee: US, amount: 40_400_000n, acceptBy: now + 120, refundAt: now + 48 * HOUR, state: "waiting", bill: BILL,
     };
-    this.locks.set(hash, { ...base, ...change });
-    this.#record("locked", hash);
+    const lock = { ...base, ...change };
+    this.locks.set(at(hash, lock.payer), lock);
+    this.#record("locked", hash, lock.payer);
   }
 
-  async readLock(hash: string): Promise<Lock | null> {
+  /** The lock of the payer that most tests are about. */
+  of = (hash: string, payer = PAYER): Lock | undefined => this.locks.get(at(hash, payer));
+
+  async readLock(hash: string, payer: string): Promise<Lock | null> {
     await tick();
-    const lock = this.locks.get(hash);
+    const lock = this.of(hash, payer);
     if (!lock) return null;
     if (this.strangerRefunds && this.clock.seconds() >= this.#opens(lock) && this.#open(lock)) {
       lock.state = "returned";
-      this.#record("returned", hash);
+      this.#record("returned", hash, payer);
     }
     return { ...lock };
   }
 
-  async call(call: Call, hash: string, secret: string | null, remember: Remember): Promise<string> {
-    const lock = this.locks.get(hash);
-    if (!lock) throw new Error("not found");
+  async call(call: Call, dollars: Dollars, secret: string | null, remember: Remember): Promise<string> {
+    const { hash, payer } = dollars;
+    const before = this.of(hash, payer);
+    if (!before) throw new Error("not found");
+    const tx = (++this.#seq).toString(16).padStart(64, "0");
+    await remember(tx);
+    this.onWay?.();
+    // The ledger looks at what is there when the call arrives, not when it was written.
+    const lock = this.of(hash, payer) ?? before;
     if (!this.#open(lock) || (call === "accept" && lock.state !== "waiting")) throw new Error("closed");
+    if (call === "accept" && (lock.amount !== BigInt(dollars.stroops) || lock.refundAt !== dollars.refundAt)) throw new Error("changed");
+    if (call === "claim" && lock.state !== "accepted") throw new Error("not accepted");
     if (call === "claim" && (secret === null || sha(secret) !== hash)) throw new Error("wrong secret");
     if (call !== "give_back" && this.clock.seconds() >= (call === "accept" ? lock.acceptBy : this.#opens(lock))) {
       throw new Error("too late");
     }
-    const tx = (++this.#seq).toString(16).padStart(64, "0");
-    await remember(tx);
+    if (call === "accept" && this.bondRoom < lock.amount) throw new Error("bond too small");
     this.calls.push(call);
     this.clock.ms += 5000;
     lock.state = call === "accept" ? "accepted" : call === "claim" ? "paid" : "returned";
-    this.#record(call === "accept" ? "accepted" : call === "claim" ? "claimed" : "returned", hash, tx);
+    this.#record(call === "accept" ? "accepted" : call === "claim" ? "claimed" : "returned", hash, payer, tx);
     return tx;
   }
 
+  room = (): Promise<bigint> => Promise.resolve(this.bondRoom);
   waiting = (): number => 0;
   landed = (tx: string): Promise<boolean> => Promise.resolve(this.events.some((e) => e.tx === tx));
-  findEvent = (event: JarEvent, hash: string): Promise<Seen | null> =>
-    Promise.resolve(this.events.find((e) => e.event === event && e.hash === hash) ?? null);
+  findEvent = (event: JarEvent, hash: string, payer: string): Promise<Seen | null> =>
+    Promise.resolve(this.events.find((e) => e.event === event && e.hash === hash && e.payer === payer) ?? null);
 
   #open = (lock: Lock): boolean => lock.state === "waiting" || lock.state === "accepted";
   #opens = (lock: Lock): number => (lock.state === "waiting" ? lock.acceptBy : lock.refundAt);
-  #record(event: JarEvent, hash: string, tx = randomBytes(32).toString("hex")): void {
-    this.events.push({ event, hash, tx, at: this.clock.seconds() });
+  #record(event: JarEvent, hash: string, payer: string, tx = randomBytes(32).toString("hex")): void {
+    this.events.push({ event, hash, payer, tx, at: this.clock.seconds() });
   }
 }
 
@@ -155,7 +175,7 @@ export async function makeWorld() {
   const parts: EngineParts = {
     store, ledger, node, clock,
     log: () => undefined,
-    config: { provider: US, token: TOKEN, maxBlocks: 1008, paymentRoom: 49_000, maxOpenStroops: 1_000_000_000 },
+    config: { provider: US, maxBlocks: 1008, paymentRoom: 49_000, maxOpenStroops: 1_000_000_000 },
   };
   return {
     clock, ledger, node, store, parts,

@@ -60,7 +60,7 @@ export class Scanner {
       const quote = quoteFor(await store.quotesFor(seen.hash), seen);
       if (!quote) continue;
       try {
-        if (!(await engine.begin(quote))) throw new Error("the ledger does not show a new lock yet");
+        if (!(await engine.begin(quote, seen.payer))) throw new Error("the ledger does not show a new lock yet");
       } catch (e) {
         // One lock that is not ours must not stop the search for everybody else's.
         if (!(e instanceof Refusal)) throw e;

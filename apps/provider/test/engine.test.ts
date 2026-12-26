@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { Engine, maxFeeMsat } from "../src/engine.ts";
 import { Scanner } from "../src/scanner.ts";
 import type { PaymentRow, QuoteRow } from "../src/store.ts";
-import { dieAt, makeWorld, PAYER } from "./fakes.ts";
+import { BILL, dieAt, makeWorld, PAYER } from "./fakes.ts";
 import type { World } from "./fakes.ts";
 
 const OTHER = `G${"X".repeat(55)}`;
@@ -11,7 +11,7 @@ beforeEach(async () => {
   w = await makeWorld();
 });
 
-async function finish(quote: QuoteRow, payer: string | undefined = PAYER): Promise<PaymentRow> {
+async function finish(quote: QuoteRow, payer = PAYER): Promise<PaymentRow> {
   await w.engine.begin(quote, payer);
   await w.engine.settled(quote.hash);
   return stored(quote);
@@ -22,7 +22,7 @@ async function stored(quote: QuoteRow): Promise<PaymentRow> {
   return row;
 }
 const steps = (row: PaymentRow): string[] => row.steps.map((s) => s.name);
-const jar = (quote: QuoteRow): string | undefined => w.ledger.locks.get(quote.hash)?.state;
+const jar = (quote: QuoteRow): string | undefined => w.ledger.of(quote.hash)?.state;
 
 describe("one payment", () => {
   test("pays the shop and collects", async () => {
@@ -72,19 +72,62 @@ describe("one payment", () => {
     expect(w.node.sent.get(quote.hash)).toBe(1);
   });
 
-  test("a request with another payer is refused and does not disturb the real one", async () => {
+  test("a request with another payer finds nothing and does not disturb the real one", async () => {
     const quote = await w.quote();
     w.ledger.lock(quote.hash);
-    await expect(w.engine.begin(quote, OTHER)).rejects.toMatchObject({ code: "wrong_payer" });
+    expect(await w.engine.begin(quote, OTHER)).toBeNull();
     expect(await w.store.payment(quote.hash)).toBeNull();
     expect((await finish(quote)).state).toBe("claimed");
     await expect(w.engine.begin(quote, OTHER)).rejects.toMatchObject({ code: "wrong_payer" });
+  });
+
+  test("a stranger's crumb under the same bill does not take the place of the real payer", async () => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash, { payer: OTHER, amount: 1n });
+    await expect(w.engine.begin(quote, OTHER)).rejects.toMatchObject({ code: "bad_request" });
+    w.ledger.lock(quote.hash);
+    expect((await finish(quote)).state).toBe("claimed");
+    expect(w.ledger.of(quote.hash, OTHER)?.state).toBe("waiting");
+  });
+
+  test("two people pay one bill: the first is served, the second keeps the dollars", async () => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    w.ledger.lock(quote.hash, { payer: OTHER });
+    const first = finish(quote);
+    await expect(w.engine.begin(quote, OTHER)).rejects.toMatchObject({ code: "wrong_payer" });
+    expect((await first).state).toBe("claimed");
+    expect(w.ledger.of(quote.hash, OTHER)?.state).toBe("waiting");
+    expect(w.node.sent.get(quote.hash)).toBe(1);
+  });
+
+  test("dollars that change while our promise is on its way are never promised for", async () => {
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    // The payer takes them back and puts a crumb in their place, just before our promise arrives.
+    w.ledger.onWay = () => {
+      w.ledger.onWay = null;
+      w.ledger.lock(quote.hash, { amount: 1n });
+    };
+    const row = await finish(quote);
+    expect(row.state).toBe("returned");
+    expect(w.ledger.calls).toEqual([]);
+    expect(w.node.orders).toEqual([]);
+  });
+
+  test("while the bond is tied to others there is no promise, and the dollars go back in time", async () => {
+    w.ledger.bondRoom = 40_399_999n;
+    const quote = await w.quote();
+    w.ledger.lock(quote.hash);
+    expect((await finish(quote)).state).toBe("returned");
+    expect(w.ledger.calls).toEqual(["give_back"]);
+    expect(w.node.orders).toEqual([]);
   });
 });
 
 describe("a lock that does not fit", () => {
   const cases: [string, object, RegExp][] = [
-    ["too few dollars", { amount: 40_399_999n }, /less than the quote/],
+    ["another bill with the same hash", { bill: { ...BILL, msat: 1n } }, /another bill/],
     ["a refund that opens too early", { refundAt: 1_798_100_000 + 48_000 }, /too early/],
     ["no time left to accept", { acceptBy: 1_798_100_000 + 14 }, /not enough time/],
   ];
@@ -104,8 +147,8 @@ describe("a lock that does not fit", () => {
     expect(await finish(quote)).toMatchObject({ state: "claimed", stroops: "50000000" });
   });
 
-  test("another provider or an unknown token is never touched", async () => {
-    for (const change of [{ payee: OTHER }, { token: `C${"Z".repeat(55)}` }]) {
+  test("dollars for another provider, or for a receiver, are never touched", async () => {
+    for (const change of [{ payee: OTHER }, { bill: null }, { amount: 40_399_999n }]) {
       const quote = await w.quote();
       w.ledger.lock(quote.hash, change);
       await expect(w.engine.begin(quote, PAYER)).rejects.toMatchObject({ code: "bad_request" });
@@ -250,7 +293,7 @@ test("two copies of the program work on one payment without paying twice", async
     w.node.result = result;
     const quote = await w.quote();
     w.ledger.lock(quote.hash);
-    await Promise.all([w.engine.begin(quote, PAYER), second.begin(quote)]);
+    await Promise.all([w.engine.begin(quote, PAYER), second.begin(quote, PAYER)]);
     await Promise.all([w.engine.settled(quote.hash), second.settled(quote.hash)]);
     expect((await stored(quote)).state).toBe(result === "succeeded" ? "claimed" : "returned");
     expect(w.node.sent.get(quote.hash)).toBe(1);
@@ -281,7 +324,7 @@ describe("a crash at any point", () => {
           w.clock.ms += away;
           // After a restart the scanner finds locks that were never saved.
           await w.engine.resume();
-          const row = await finish(quote, undefined);
+          const row = await finish(quote);
           const [lock, paid] = [jar(quote), w.node.outcome(quote.hash) === "succeeded"];
           const where = `call ${at}: ${row.state}, jar ${lock}`;
 
@@ -304,9 +347,9 @@ describe("a crash at any point", () => {
   }
 });
 
-test("a lock in a foreign token does not stop the search for other locks", async () => {
+test("a lock that is not for us does not stop the search for other locks", async () => {
   const bad = await w.quote();
-  w.ledger.lock(bad.hash, { token: `C${"Z".repeat(55)}`, amount: 2n ** 127n - 1n });
+  w.ledger.lock(bad.hash, { bill: null, amount: 2n ** 127n - 1n });
   const good = await w.quote();
   w.ledger.lock(good.hash);
   const feed = {

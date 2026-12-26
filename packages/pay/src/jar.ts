@@ -157,6 +157,12 @@ export class Jar {
     }
   }
 
+  /** One provider, or null when it never opened. */
+  async provider(address: string): Promise<Listed | null> {
+    const p = (await this.#ask("provider", accountArg(address))) as (Omit<Listed, "address" | "url"> & { url: unknown }) | null;
+    return p && { address, url: String(p.url), bond: p.bond, tied: p.tied, broken: p.broken };
+  }
+
   /** The dollar that this contract was made for. It can never change. */
   async token(): Promise<string> {
     return ((await this.#ask("setup")) as { token: string }).token;

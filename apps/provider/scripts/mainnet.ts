@@ -6,7 +6,7 @@
 //   pnpm mainnet:proof home G...       sends everything that is left to your own account
 // NETWORK=testnet rehearses the same steps with free money. SATS and PAY_TO change the invoice.
 // The two keys are made on this computer, in ~/.leyden, and never leave it.
-import { invoiceFrom, Jar, openAddress, prepareCall, readCode, sendAndWait } from "@leyden/pay";
+import { accountArg, amountArg, hashArg, invoiceFrom, Jar, openAddress, prepareCall, readCode, sendAndWait, timeArg } from "@leyden/pay";
 import type { Quote } from "@leyden/pay";
 import { Address, Asset, Contract, Horizon, Keypair, nativeToScVal, Networks, Operation, rpc, scValToNative, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { xdr } from "@stellar/stellar-sdk";
@@ -28,6 +28,9 @@ const PLACES = {
     explorer: "public",
     payTo: "bitcoinbeach@blink.sv",
     invoices: "mainnet",
+    /** Reflector, the price oracle on Stellar, and the number of this bitcoin network in the contract. */
+    oracle: "CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN",
+    bitcoin: 0,
   },
   testnet: {
     passphrase: Networks.TESTNET,
@@ -37,6 +40,8 @@ const PLACES = {
     explorer: "testnet",
     payTo: "refund@lnurl.mutinynet.com",
     invoices: "signet",
+    oracle: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+    bitcoin: 1,
   },
 } as const;
 const network = z.enum(["mainnet", "testnet"]).parse(process.env.NETWORK ?? "mainnet");
@@ -50,7 +55,9 @@ const Kept = z.object({
   payer: z.string(),
   contract: z.string().nullable().default(null),
   /** A lock that is still open, so that a stopped run can be picked up. */
-  open: z.object({ hash: z.string(), verify: z.string(), invoice: z.string(), promised: z.boolean() }).nullable().default(null),
+  open: z
+    .object({ hash: z.string(), stroops: z.string(), refundAt: z.number(), verify: z.string(), invoice: z.string(), promised: z.boolean() })
+   .nullable().default(null),
   steps: z.array(z.object({ what: z.string(), tx: z.string() })).default([]),
 });
 const folder = join(homedir(), ".leyden");
@@ -128,13 +135,13 @@ function contract(): string {
 const jar = (): Jar => new Jar({ rpcUrl, networkPassphrase: place.passphrase, contract: contract(), token });
 
 /** The provider's side of the contract, which only its own key can call. */
-async function asProvider(what: string, name: "accept" | "give_back", hash: string): Promise<void> {
+async function asProvider(what: string, name: "accept" | "give_back" | "open", args: xdr.ScVal[]): Promise<void> {
   const tx = await prepareCall(server, {
     source: await server.getAccount(provider.publicKey()),
-    operation: new Contract(contract()).call(name, nativeToScVal(Buffer.from(hash, "hex"), { type: "bytes" })),
+    operation: new Contract(contract()).call(name, ...args),
     networkPassphrase: place.passphrase,
     validUntil: (await jar().now()) + 100,
-    permission: { contract: contract(), function: name, inside: [] },
+    permission: { contract: contract(), function: name, inside: name === "open" ? [{ contract: token, function: "transfer" }] : [] },
   });
   tx.sign(provider);
   done(what, await sendAndWait(server, tx));
@@ -154,7 +161,12 @@ async function deploy(): Promise<void> {
   // An upload that already happened is not paid twice.
   const known = await server.getContractWasmByHash(hash, "hex").catch(() => null);
   if (!known) await host("The released file is on the network", Operation.uploadContractWasm({ wasm }), 20);
-  const create = Operation.createCustomContract({ address: new Address(provider.publicKey()), wasmHash: Buffer.from(hash, "hex"), salt: randomBytes(32) });
+  const create = Operation.createCustomContract({
+    address: new Address(provider.publicKey()),
+    wasmHash: Buffer.from(hash, "hex"),
+    salt: randomBytes(32),
+    constructorArgs: [accountArg(token), nativeToScVal(place.bitcoin, { type: "u32" }), accountArg(place.oracle)],
+  });
   kept.contract = z.string().regex(/^C[A-Z2-7]{55}$/).parse(await host("The jar exists", create, 5));
   save();
   console.log(`the jar: ${kept.contract}`);
@@ -200,7 +212,7 @@ async function realInvoice(): Promise<{ hash: string; text: string; msat: bigint
   return { hash: invoice.hash, text: invoice.text, msat: invoice.msat ?? 0n, verify, name: code.name };
 }
 
-async function lock(hash: string, stroops: string): Promise<number> {
+async function lock(hash: string, stroops: string, bill: string): Promise<{ acceptBy: number; refundAt: number }> {
   const now = await jar().now();
   const quote: Pick<Quote, "contract" | "token" | "provider" | "hash" | "stroops" | "expiresAt" | "acceptSeconds" | "refundSeconds"> = {
     contract: contract(),
@@ -212,10 +224,10 @@ async function lock(hash: string, stroops: string): Promise<number> {
     acceptSeconds: 120,
     refundSeconds: 48 * 3600,
   };
-  const made = await jar().buildLock(payer.publicKey(), quote as Quote);
+  const made = await jar().buildLock(payer.publicKey(), quote as Quote, bill);
   made.transaction.sign(payer);
   done(`$${(Number(stroops) / 1e7).toFixed(2)} waits in the jar`, await jar().sendLock(made.transaction.toXdr()));
-  return made.acceptBy;
+  return made;
 }
 
 async function refund(): Promise<void> {
@@ -223,11 +235,11 @@ async function refund(): Promise<void> {
   await readyPayer();
   const invoice = await realInvoice();
   await agree(`Locking $0.50 for an invoice of ${invoice.name}. The provider stays silent, so it comes back after two minutes.`);
-  const acceptBy = await lock(invoice.hash, "5000000");
+  const { acceptBy } = await lock(invoice.hash, "5000000", invoice.text);
   const wait = acceptBy - (await jar().now()) + 6;
   console.log(`waiting ${String(wait)} seconds`);
   await pause(wait * 1000);
-  const back = await jar().refund(invoice.hash, payer.publicKey());
+  const back = await jar().refund(invoice.hash, payer.publicKey(), payer.publicKey());
   back.transaction.sign(payer);
   done("The dollars are back with the payer", await jar().sendRefund(back.transaction.toXdr()));
 }
@@ -245,13 +257,13 @@ async function pay(): Promise<void> {
     await agree(
       `Locking $${(Number(stroops) / 1e7).toFixed(2)} for ${String(invoice.msat / 1000n)} sats to ${invoice.name}. Have a Lightning wallet with those sats ready.`,
     );
-    await lock(invoice.hash, stroops);
-    kept.open = { hash: invoice.hash, verify: invoice.verify, invoice: invoice.text, promised: false };
+    const { refundAt } = await lock(invoice.hash, stroops, invoice.text);
+    kept.open = { hash: invoice.hash, stroops, refundAt, verify: invoice.verify, invoice: invoice.text, promised: false };
     save();
   }
   const open = kept.open;
   if (!open.promised) {
-    await asProvider("The provider promised to pay", "accept", open.hash);
+    await asProvider("The provider promised to pay", "accept", [hashArg(open.hash), accountArg(payer.publicKey()), amountArg(open.stroops), timeArg(open.refundAt)]);
     open.promised = true;
     save();
   }
@@ -266,7 +278,7 @@ async function pay(): Promise<void> {
     if (!told.success) continue;
     const secret = told.data.preimage.toLowerCase();
     if (createHash("sha256").update(Buffer.from(secret, "hex")).digest("hex") !== open.hash) throw new Error("The receipt does not belong to this invoice.");
-    const claim = await jar().claim(secret, provider.publicKey());
+    const claim = await jar().claim(secret, payer.publicKey(), provider.publicKey());
     claim.transaction.sign(provider);
     done("Paid over Lightning, and its receipt opened the jar", await jar().sendClaim(claim.transaction.toXdr()));
     console.log(`the receiver's own service says so: ${open.verify}`);
@@ -274,7 +286,7 @@ async function pay(): Promise<void> {
     save();
     return;
   }
-  await asProvider("Nobody paid in twenty minutes, so the dollars went back", "give_back", open.hash);
+  await asProvider("Nobody paid in twenty minutes, so the dollars went back", "give_back", [hashArg(open.hash), accountArg(payer.publicKey())]);
   kept.open = null;
   save();
 }
