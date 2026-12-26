@@ -1046,3 +1046,93 @@
     max-width: 36vw;
   }
 }
+
+/* The contract reads the bill */
+.read {
+  padding-block: clamp(90px, 10vw, 150px);
+  background: var(--charge);
+}
+.read__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(36px, 6vw, 96px);
+  align-items: center;
+}
+.read p {
+  margin-top: 22px;
+  font-size: 20px;
+}
+.read form {
+  margin-top: 34px;
+}
+.read form label {
+  display: block;
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+.read form > div {
+  display: flex;
+  gap: 12px;
+}
+.read form input {
+  flex: 1;
+  min-width: 0;
+  height: 58px;
+  padding: 0 20px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  font: 500 17px/1 var(--mono);
+  color: var(--ink);
+}
+.read__paper {
+  padding: clamp(20px, 2.6vw, 36px);
+  border-radius: 26px;
+  background: var(--paper);
+  box-shadow: 0 30px 60px -30px rgb(23 32 43 / 0.45);
+}
+.read__paper .bill__text {
+  margin: 0;
+  max-height: none;
+  font-size: clamp(13px, 1.25vw, 17px);
+}
+.read__answer {
+  min-height: 262px;
+  padding-block: 14px 18px;
+}
+.read__answer .bill {
+  max-width: none;
+}
+.read__answer .bill__lines > div {
+  font-size: 18px;
+}
+.read p.read__foot {
+  margin-top: 10px;
+  font-size: 16px;
+  color: var(--grey);
+}
+.read p.read__wait {
+  color: var(--grey);
+}
+.read p.read__no {
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--bad-soft);
+  color: #7c150c;
+}
+.read__no b {
+  display: block;
+  font: 800 26px/1.2 var(--display);
+}
+@media (max-width: 1000px) {
+  .read__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .read__answer .bill__lines > div {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 17px;
+  }
+}

@@ -4,8 +4,8 @@ import { useRef, useState } from 'react';
 import { Machine, type Moment } from '../figures/Machine';
 
 const STEPS: { title: string; text: string; moment: Moment; label: string }[] = [
-  { title: 'Your dollars go in the jar', text: 'You approve the exact amount once. The jar locks it under the shop’s own invoice.', moment: 'lock', label: 'Dollars move from a phone into the jar' },
-  { title: 'A provider pays the shop', text: 'It promises first, on the ledger. Then it pays the Lightning code within seconds.', moment: 'pay', label: 'The provider sends a spark to the shop' },
+  { title: 'Your dollars go in the jar', text: 'You approve the exact amount once. The contract reads the shop’s own bill and locks the dollars under it.', moment: 'lock', label: 'Dollars move from a phone into the jar' },
+  { title: 'A provider pays the shop', text: 'It promises first, with money of its own behind the promise. Then it pays the Lightning code within seconds.', moment: 'pay', label: 'The provider sends a spark to the shop' },
   { title: 'The shop’s receipt opens the jar', text: 'Every Lightning payment gives back a secret. That secret is the only key.', moment: 'secret', label: 'The shop turns green and a key travels back' },
   { title: 'You keep the proof', text: 'The provider gets its dollars. You get a receipt that anyone can check.', moment: 'open', label: 'The jar opens and the dollars reach the provider' },
 ];

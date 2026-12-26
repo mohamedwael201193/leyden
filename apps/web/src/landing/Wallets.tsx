@@ -9,7 +9,7 @@ const quote   = await provider.quote(scannedCode); // ask for a price
 const check   = checkQuote(invoice, quote, marketPrice);
 if (!check.ok) return show(check.problems);
 
-const { xdr } = await jar.buildLock(wallet.address, quote);
+const { xdr } = await jar.buildLock(wallet.address, quote, scannedCode);
 await jar.sendLock(await wallet.sign(xdr));        // one signature
 
 for await (const payment of provider.follow(quote.hash)) show(payment);`;

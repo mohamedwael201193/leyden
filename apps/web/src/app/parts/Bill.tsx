@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 
-import { partsOf, type Part } from '../../lib/bill';
+import { BillText } from '../../figures/BillText';
+import type { Part } from '../../lib/bill';
 import { contractLink } from '../../lib/config';
 import { clock, sats, short } from '../../lib/format';
 import { jar } from '../../lib/jar';
@@ -26,13 +27,7 @@ export function Bill({ invoice }: { invoice: Invoice }) {
   return (
     <div className="bill">
       <h2>{b ? 'The contract has read the bill' : seen.isError ? 'The contract did not answer' : 'The contract is reading the bill'}</h2>
-      <p className="bill__text" aria-label="The invoice, letter by letter">
-        {partsOf(text).map((p, i) => (
-          <span key={i} className={`is-${p.kind}${b ? ' is-read' : ''}`}>
-            {p.text}
-          </span>
-        ))}
-      </p>
+      <BillText text={text} read={!!b} />
       <dl className="bill__lines" aria-busy={seen.isLoading}>
         {b
           ? lines.map((l, i) => (

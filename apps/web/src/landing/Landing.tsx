@@ -8,6 +8,7 @@ import { Hero } from './Hero';
 import { How } from './How';
 import './landing.css';
 import { Nav } from './Nav';
+import { Read } from './Read';
 import { Receipt } from './Receipt';
 import { Route } from './Route';
 import { Safe } from './Safe';
@@ -37,6 +38,7 @@ export default function Landing() {
         <Hero />
         <Route />
         <How />
+        <Read />
         <Counter />
         <Who />
         <Both />
