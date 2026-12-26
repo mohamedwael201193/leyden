@@ -2255,3 +2255,30 @@ span.purse.is-small {
   overflow: auto;
   font-size: 14px;
 }
+.real__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.real__steps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.real__steps a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.on-main {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--charge);
+  color: var(--ink);
+  font-weight: 700;
+}

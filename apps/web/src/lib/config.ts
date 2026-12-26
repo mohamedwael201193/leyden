@@ -12,6 +12,12 @@ export const config = {
   usdc: import.meta.env.VITE_USDC ?? 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
   usdcIssuer: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
   repo: 'https://github.com/mohamedwael201193/leyden',
+  /** The main network, where we pay small invoices for visitors. Without a contract there, no page offers it. */
+  real: {
+    network: (import.meta.env.VITE_REAL_NETWORK ?? 'mainnet') as 'mainnet' | 'testnet',
+    api: import.meta.env.VITE_REAL_API ?? 'https://leyden-provider.onrender.com/real',
+    jar: import.meta.env.VITE_REAL_JAR ?? '',
+  },
 } as const;
 
 export const provider = new ProviderClient(config.api);

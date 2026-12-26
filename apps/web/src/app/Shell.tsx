@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { syncClock } from '../lib/clock';
 import { useStatus } from '../lib/live';
+import { real } from '../lib/real';
 import { Logo } from '../ui/Logo';
 import './app.css';
 import { Purse } from './parts/Account';
@@ -30,6 +31,9 @@ export function Shell() {
     scrollTo(0, 0);
   }, [here.title, pathname]);
   const ready = status.data?.ready;
+  // Everything else in the app is test money. This one page is not, so nothing around it may say otherwise.
+  const main = pathname === '/app/real' && real.money === 'real';
+  const network = <p className="on-main">Main network</p>;
   return (
     <div className="shell">
       <a className="skip" href="#work">
@@ -53,11 +57,17 @@ export function Shell() {
           ))}
         </nav>
         <div className="side__foot">
-          <p className={`pulse ${ready ? 'is-ok' : status.isLoading ? '' : 'is-bad'}`} role="status">
-            <i aria-hidden />
-            {ready ? 'Provider is ready' : status.isLoading ? 'Asking the provider' : (status.data?.reason ?? 'Provider is not answering')}
-          </p>
-          <Purse />
+          {main ? (
+            network
+          ) : (
+            <>
+              <p className={`pulse ${ready ? 'is-ok' : status.isLoading ? '' : 'is-bad'}`} role="status">
+                <i aria-hidden />
+                {ready ? 'Provider is ready' : status.isLoading ? 'Asking the provider' : (status.data?.reason ?? 'Provider is not answering')}
+              </p>
+              <Purse />
+            </>
+          )}
           <Link to="/" className="link">
             Back to site
           </Link>
@@ -67,7 +77,7 @@ export function Shell() {
         <Link to="/" aria-label="Leyden, back to the site">
           <Logo size={30} />
         </Link>
-        <Purse small />
+        {main ? network : <Purse small />}
       </header>
       <main id="work" className="work">
         <Outlet />

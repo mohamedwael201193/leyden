@@ -15,7 +15,7 @@ export function Printer({ heading, sub, lines, stamp, children }: { heading: str
       <div className="printer__window">
         <motion.div className="paper" initial={still ? false : { y: '-102%' }} animate={{ y: still ? '0%' : feed }} transition={{ duration: still ? 0 : 2.1, ease: 'easeInOut' }}>
           <p className="paper__head">
-            {heading.split(/(?=@)/).map((part, i) => (
+            {heading.split(/(?=[@.])/).map((part, i) => (
               <Fragment key={i}>
                 {i > 0 && <wbr />}
                 {part}

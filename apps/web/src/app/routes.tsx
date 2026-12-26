@@ -6,6 +6,7 @@ import { PaymentsPage, ReceiptPage } from './pages/Payments';
 import { PayPage } from './pages/Pay';
 import { ProofPage } from './pages/Proof';
 import { ProviderPage } from './pages/Provider';
+import { RealPage } from './pages/Real';
 import { ReceivePage } from './pages/Receive';
 import { ShopPage } from './pages/Shop';
 import { Shell } from './Shell';
@@ -25,6 +26,7 @@ export default function AppRoutes() {
           <Route path="proof" element={<ProofPage />} />
           <Route path="allowance" element={<AllowancePage />} />
           <Route path="spend" element={<SpendPage />} />
+          <Route path="real" element={<RealPage />} />
           <Route path="*" element={<Lost />} />
         </Route>
         <Route path="/proof" element={<Navigate to="/app/proof" replace />} />

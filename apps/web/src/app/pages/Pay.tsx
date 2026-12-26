@@ -7,6 +7,7 @@ import { Machine, type Moment } from '../../figures/Machine';
 import { txLink } from '../../lib/config';
 import { dollars, sats, short } from '../../lib/format';
 import { stepOf, useStatus } from '../../lib/live';
+import { hasReal } from '../../lib/real';
 import { receiverSaysPaid } from '../../lib/shop';
 import { AmountPicker, useAmount } from '../parts/AmountPicker';
 import { Bill } from '../parts/Bill';
@@ -15,6 +16,7 @@ import { Printer } from '../parts/Printer';
 import { Ring, useNow } from '../parts/Ring';
 import { Scanner } from '../parts/Scanner';
 import { WalletStep } from '../parts/SignIn';
+import { Stages } from '../parts/Stages';
 import { Steps } from '../parts/Steps';
 import { usePay, type Pay as Flow, type Phase } from '../usePay';
 import { useWallet } from '../wallet';
@@ -78,6 +80,11 @@ export function PayPage() {
         <button type="button" className="pay__other" onClick={() => setRehearse(!rehearse)}>
           {rehearse ? 'Go back to a normal payment' : 'What if the provider disappears? Try the refund'}
         </button>
+      )}
+      {hasReal && group(flow.phase) === 'code' && (
+        <Link className="pay__other" to="/app/real">
+          See it with real bitcoin. We pay
+        </Link>
       )}
     </div>
   );
@@ -330,14 +337,7 @@ function Moving({ flow }: { flow: Flow }) {
         <h2>Paying {dollars(quote.stroops)}</h2>
         <b className="num">{Math.max(0, now - flow.started / 1000).toFixed(1)} s</b>
       </div>
-      <ol className="stages">
-        {STAGES.map((s, i) => (
-          <li key={s.name} className={i < at ? 'is-done' : i === at ? 'is-now' : ''}>
-            <span aria-hidden>{i < at && <Check size={19} strokeWidth={3} />}</span>
-            {s.name}
-          </li>
-        ))}
-      </ol>
+      <Stages names={STAGES.map((s) => s.name)} at={at} />
       {paid && (
         <p className="good" role="status">
           The shop has its money.
