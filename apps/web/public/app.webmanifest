@@ -1,0 +1,22 @@
+{
+  "name": "Leyden",
+  "short_name": "Leyden",
+  "description": "Pay any Lightning code with Stellar dollars. On test networks.",
+  "id": "/app",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EBF1F6",
+  "theme_color": "#FFD21F",
+  "icons": [
+    { "src": "/icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pay a code", "url": "/app" },
+    { "name": "Receive dollars", "url": "/app/receive" },
+    { "name": "Open the till", "url": "/app/shop" }
+  ],
+  "share_target": { "action": "/app", "method": "GET", "params": { "text": "code" } }
+}
