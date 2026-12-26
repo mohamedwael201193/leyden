@@ -7,8 +7,9 @@
     <meta name="description" content="Scan a shop's Lightning code and pay it with USDC on Stellar. Your dollars wait in a contract that only the shop's own receipt can open." />
     <meta name="theme-color" content="#FFD21F" />
     <meta property="og:title" content="Pay any Lightning code with Stellar dollars" />
-    <meta property="og:description" content="Your dollars wait in a jar on Stellar. Only the shop's own receipt can open it." />
-    <meta property="og:image" content="/share.png" />
+    <meta property="og:description" content="Your dollars wait in a jar on Stellar. The jar reads the shop's own bill, and only the shop's receipt opens it." />
+    <meta property="og:url" content="https://leyden-pay.vercel.app/" />
+    <meta property="og:image" content="https://leyden-pay.vercel.app/share.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-180.png" />
@@ -16,6 +17,11 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>Pay any Lightning code with Stellar dollars</h1>
+      <p>Your dollars wait in a jar on Stellar. The jar is a contract that reads the shop's own signed bill, and only the shop's receipt opens it.</p>
+      <p>Leyden runs on test networks today, Stellar testnet and Mutinynet, and nobody has audited it. This app needs JavaScript. What it does, how to check it and what is not done yet stands in <a href="/llms.txt">a short text</a> and in <a href="https://github.com/mohamedwael201193/leyden">the source code</a>.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

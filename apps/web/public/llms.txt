@@ -1,0 +1,23 @@
+# Leyden
+
+> Pay any Lightning code with dollars on Stellar. The dollars wait in a contract that reads the shop's own signed bill, and only the shop's receipt opens it. Runs on test networks (Stellar testnet and Mutinynet). Not audited.
+
+A Lightning invoice is a bill that the shop's own node has signed. The contract takes that bill itself, recovers the shop's key from the signature, reads the amount and the time, compares the price with three oracles, and locks the payer's USDC under the hash in the bill. A provider pays the shop over Lightning and gets the dollars only for the 32-byte secret that the payment brings back. Without it they go home to the payer.
+
+## Try it
+
+- [Pay for a coffee](https://leyden-pay.vercel.app/app?start=guest): a test wallet opens by itself
+- [Buy by the cent](https://leyden-pay.vercel.app/app/tab): many Lightning payments from one tab, two transactions on Stellar
+- [Open a till](https://leyden-pay.vercel.app/app/shop): any Lightning wallet pays, and the shopkeeper gets USDC
+- [Give an allowance](https://leyden-pay.vercel.app/app/allowance): a key for a person or an AI agent that can only pay Lightning bills, up to a daily limit
+- [Two keys, one touch](https://leyden-pay.vercel.app/app/keys): a quantum-safe second key that the passkey makes by itself, with a list of what it does not protect
+
+## Check it
+
+- [The proof page](https://leyden-pay.vercel.app/app/proof): the browser looks every claim up on public networks, and visitors try to cheat the live contract
+- [Source code](https://github.com/mohamedwael201193/leyden): `node scripts/judge.mjs` runs every test and makes new payments, without any key
+- Contracts on Stellar testnet: jar CC72MEWFYJXWQIO6KEWVJXTQTYXHLL3BK4HCUQBLD5SQHOY2JHBHLSOV, tab CCEZOD7P7N5K6ZWB3QGPSU3ZT7Y2CSRKFX2CYXPSZ4G7DLZJCVDA2VPJ, allowance CCT6XQFLCFDBNRK7TOEMOKSOJYUCXMBWAMMDWJ5F7PZTXIQCWCEQ6ZTU, price guard CAFX2XE5M3IH3UMLHIEYBI34Z2XWMGE2QJX3AAWZP56DAVTA3IEPYATO, second key CDFLLI77YG36D4CI6KC2EAPD44REHAXWYEYRFUZG7RPPQXNXYN5RPF2D
+
+## What is not done
+
+No payment on the main network yet, no audit, two providers and both are ours, and most payments so far are our own tests.
