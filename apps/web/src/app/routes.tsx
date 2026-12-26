@@ -1,6 +1,7 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 
 import { Machine } from '../figures/Machine';
+import { AllowancePage, SpendPage } from './pages/Allowance';
 import { PaymentsPage, ReceiptPage } from './pages/Payments';
 import { PayPage } from './pages/Pay';
 import { ProofPage } from './pages/Proof';
@@ -22,6 +23,8 @@ export default function AppRoutes() {
           <Route path="shop" element={<ShopPage />} />
           <Route path="provider" element={<ProviderPage />} />
           <Route path="proof" element={<ProofPage />} />
+          <Route path="allowance" element={<AllowancePage />} />
+          <Route path="spend" element={<SpendPage />} />
           <Route path="*" element={<Lost />} />
         </Route>
         <Route path="/proof" element={<Navigate to="/app/proof" replace />} />

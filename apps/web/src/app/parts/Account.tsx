@@ -1,7 +1,8 @@
 import NumberFlow from '@number-flow/react';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Check, ChevronRight, CircleDollarSign, Copy, LogOut, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, CircleDollarSign, Copy, KeyRound, LogOut, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { Finger } from '../../figures/Finger';
 import { short } from '../../lib/format';
@@ -9,11 +10,12 @@ import { Mark } from '../../ui/Logo';
 import { useWallet } from '../wallet';
 import { KeepIt } from './SignIn';
 
-const KIND = { passkey: 'Fingerprint account', test: 'Test wallet', own: 'Your own wallet' } as const;
+const KIND = { passkey: 'Fingerprint account', test: 'Test wallet', own: 'Your own wallet', allowance: 'Left of your allowance' } as const;
 const ABOUT = {
   passkey: 'Opens with your fingerprint or face. The passkey is kept by your device, for example with Google, Apple or Windows, and finds this account on every device that shares it.',
   test: 'Its key lives only in this browser. Clear the browser, and the wallet is gone.',
   own: 'Leyden asks it for every signature and never sees its key.',
+  allowance: 'The owner of this account lets you pay Lightning bills from it, up to a limit each day. A contract keeps the limit, and nothing else is possible.',
 } as const;
 
 /** Rolls to the new amount when money moves. */
@@ -90,6 +92,7 @@ function Sheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 function Inside({ onClose }: { onClose: () => void }) {
   const w = useWallet();
   const [copied, setCopied] = useState(false);
+  const go = useNavigate();
   const [sure, setSure] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const first = useRef<HTMLButtonElement>(null);
@@ -134,17 +137,29 @@ function Inside({ onClose }: { onClose: () => void }) {
       {w.kind === 'test' && <KeepIt />}
       {!w.step && (
         <ul className="account__rows">
-          <Row
-            icon={<CircleDollarSign size={22} aria-hidden />}
-            name={w.busy ?? 'Get more test dollars'}
-            busy={!!w.busy}
-            onPress={() => {
-              setProblem(null);
-              w.topUp().catch((e) => setProblem(e instanceof Error ? e.message : 'The swap did not go through. Please try again.'));
-            }}
-          />
+          {w.kind !== 'allowance' && (
+            <Row
+              icon={<CircleDollarSign size={22} aria-hidden />}
+              name={w.busy ?? 'Get more test dollars'}
+              busy={!!w.busy}
+              onPress={() => {
+                setProblem(null);
+                w.topUp().catch((e) => setProblem(e instanceof Error ? e.message : 'The swap did not go through. Please try again.'));
+              }}
+            />
+          )}
+          {(w.kind === 'passkey' || w.kind === 'test') && (
+            <Row
+              icon={<KeyRound size={22} aria-hidden />}
+              name="Give somebody an allowance"
+              onPress={() => {
+                onClose();
+                void go('/app/allowance');
+              }}
+            />
+          )}
           <Row icon={<ArrowUpRight size={22} aria-hidden />} name="See it on Stellar" href={`https://stellar.expert/explorer/testnet/${place}/${w.address}`} />
-          <Row icon={<LogOut size={22} aria-hidden />} name={sure ? 'Press again to leave its dollars behind' : w.kind === 'test' ? 'Remove this wallet' : 'Sign out'} danger={sure} onPress={leave} />
+          <Row icon={<LogOut size={22} aria-hidden />} name={sure ? 'Press again to leave its dollars behind' : w.kind === 'test' ? 'Remove this wallet' : w.kind === 'allowance' ? 'Remove it from this browser' : 'Sign out'} danger={sure} onPress={leave} />
         </ul>
       )}
       {problem && (

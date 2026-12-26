@@ -1,4 +1,4 @@
-import { sendAndWait, type SmartPayer } from '@leyden/pay';
+import { prepareCall, sendAndWait, signPermission, type AccountSigner, type Permission, type SmartPayer } from '@leyden/pay';
 import { Account, Address, Asset, Contract, hash, Horizon, Keypair, nativeToScVal, Operation, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 
 import { config } from './config';
@@ -40,8 +40,6 @@ export const savedPasskey = (): PasskeyAccount | null => {
     return null;
   }
 };
-/** The kit speaks of Node's Buffer, but only ever reads bytes. */
-const bytes = (b: Uint8Array) => b as unknown as Buffer;
 const save = (a: PasskeyAccount) => localStorage.setItem(ACCOUNT, JSON.stringify(a));
 /** The passkey itself stays on the device. Signing in again finds the same account. */
 export const forgetPasskey = () => localStorage.removeItem(ACCOUNT);
@@ -217,19 +215,36 @@ async function read(address: string, name: string, ...args: xdr.ScVal[]): Promis
   return scValToNative(seen.result.retval);
 }
 
+export type Rule = { id: number; name: string; signers: [string, string, Uint8Array][]; policies: string[]; valid_until?: number | null };
+export const isAllowance = (r: Rule) => r.policies.length === 1 && r.policies[0] === config.allowance && r.signers.length === 1 && r.signers[0]![1] === config.allowance;
+
+/** Every rule of an account. Numbers are given out once and never again, so there may be gaps. */
+export async function rulesOf(address: string): Promise<Rule[]> {
+  const count = (await read(address, 'get_context_rules_count')) as number;
+  const rules: Rule[] = [];
+  for (let from = 0; rules.length < count && from < 60; from += 6) {
+    const some = await Promise.all(Array.from({ length: 6 }, (_, i) => read(address, 'get_context_rule', nativeToScVal(from + i, { type: 'u32' })).catch(() => null)));
+    rules.push(...(some.filter(Boolean) as Rule[]));
+  }
+  return rules;
+}
+
 /**
- * Reads who may open an account, from the ledger itself: exactly one rule, one passkey and no extra policies.
+ * Reads who may open an account, from the ledger itself: exactly one passkey owns it, without extra policies, and
+ * every other rule is an allowance.
  * Anything else is not an account that Leyden made, and it is left alone.
  */
 async function ownerOf(address: string, credentialId: Uint8Array): Promise<Uint8Array> {
   const code = await jar.server.getContractWasmByContractId(address).then((w) => hash(w)).catch(() => null);
   if (!code) throw new Error('This passkey has no Leyden account on the test network.');
   if (Array.from(code, (b) => b.toString(16).padStart(2, '0')).join('') !== CODE) throw new Error('This account runs other code than Leyden expects.');
-  const [rule, rules] = await Promise.all([read(address, 'get_context_rule', nativeToScVal(OWNER_RULE, { type: 'u32' })), read(address, 'get_context_rules_count')]);
-  const { signers, policies } = rule as { signers: [string, string, Uint8Array][]; policies: unknown[] };
+  const rules = await rulesOf(address);
+  const { signers, policies } = rules.find((r) => r.id === OWNER_RULE) ?? { signers: [], policies: [] };
   const [kind, checker, key] = signers[0] ?? [];
   const mine = key && key.length === PUBLIC_KEY_BYTES + credentialId.length && credentialId.every((b, i) => key[PUBLIC_KEY_BYTES + i] === b);
-  if (rules !== 1 || signers.length !== 1 || policies.length !== 0 || kind !== 'External' || checker !== CHECKER || !mine) throw new Error('This account has other owners than this passkey.');
+  // The owner may have given allowances. Their keys can pay bills up to a limit and cannot change the account.
+  const others = rules.filter((r) => r.id !== OWNER_RULE);
+  if (!others.every(isAllowance) || signers.length !== 1 || policies.length !== 0 || kind !== 'External' || checker !== CHECKER || !mine) throw new Error('This account has other owners than this passkey.');
   return Uint8Array.from(key);
 }
 
@@ -267,10 +282,20 @@ export async function dollarsOf(address: string): Promise<number> {
   return balanceEntry ? Number(balanceEntry.amount) / 1e7 : 0;
 }
 
-/** The account wants to know the rule for every call the permission covers: the lock, and the transfer inside it. */
-function callsIn(entry: string): number {
-  const count = (i: xdr.SorobanAuthorizedInvocation): number => 1 + i.subInvocations.reduce((n, x) => n + count(x), 0);
-  return count(xdr.SorobanAuthorizationEntry.fromXDR(entry, 'base64').rootInvocation);
+/** The owner's passkey, as the account's contract wants it to sign. */
+async function owner(account: PasskeyAccount): Promise<AccountSigner> {
+  const id = fromBase64Url(account.credentialId);
+  const key = await ownerOf(account.address, id);
+  return {
+    account: account.address,
+    rule: OWNER_RULE,
+    signer: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('External'), new Address(CHECKER).toScVal(), xdr.ScVal.scvBytes(key)]),
+    sign: async (digest) => {
+      const a = await askPasskey(digest, id);
+      const part = (name: string, value: Uint8Array) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(name), val: xdr.ScVal.scvBytes(value) });
+      return xdr.ScVal.scvMap([part('authenticator_data', a.authenticatorData), part('client_data', a.clientData), part('signature', a.signature)]).toXDR();
+    },
+  };
 }
 
 /** What the library needs to pay from a contract account: who pays the fee, and how the owner gives permission. */
@@ -281,23 +306,28 @@ export function smartPayer(account: PasskeyAccount): SmartPayer {
     feePayer: fees,
     signAuth: async (entry) => {
       try {
-        const id = fromBase64Url(account.credentialId);
-        const [{ signAuthEntryWithSigners, KNOWN_AUTH_DIGEST_SCHEMES }, key, { sequence }] = await Promise.all([loadKit(), ownerOf(account.address, id), jar.server.getLatestLedger()]);
-        const signAuthDigest = async (digest: Uint8Array) => {
-          const a = await askPasskey(digest, id);
-          const part = (name: string, value: Uint8Array) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(name), val: xdr.ScVal.scvBytes(value) });
-          return bytes(xdr.ScVal.scvMap([part('authenticator_data', a.authenticatorData), part('client_data', a.clientData), part('signature', a.signature)]).toXDR());
-        };
-        return await signAuthEntryWithSigners(entry, [{ signer: { tag: 'External', values: [CHECKER, bytes(key)] }, signAuthDigest }], {
-          networkPassphrase: config.passphrase,
-          authDigestScheme: KNOWN_AUTH_DIGEST_SCHEMES[CODE]!,
-          contextRuleIds: Array.from({ length: callsIn(entry) }, () => OWNER_RULE),
-          // About eight minutes: long enough to touch a sensor, too short to be useful to anybody later.
-          expiration: sequence + 100,
-        });
+        const [who, { sequence }] = await Promise.all([owner(account), jar.server.getLatestLedger()]);
+        // About eight minutes: long enough to touch a sensor, too short to be useful to anybody later.
+        return await signPermission(entry, who, config.passphrase, sequence + 100);
       } catch (e) {
         throw plain(e);
       }
     },
   };
+}
+
+/** One call that the owner approves with a touch, for example a new allowance. Returns the transaction and its answer. */
+export async function asOwner(account: PasskeyAccount, operation: xdr.Operation, permission: Permission): Promise<{ tx: string; value: unknown }> {
+  const smart = smartPayer(account);
+  const t = await prepareCall(jar.server, {
+    source: await jar.server.getAccount(smart.feePayer),
+    operation,
+    networkPassphrase: config.passphrase,
+    validUntil: (await jar.now()) + 120,
+    permission,
+    smart: { address: account.address, signAuth: smart.signAuth },
+  });
+  const tx = await sendAndWait(jar.server, TransactionBuilder.fromXDR(signAsFeePayer(t.toXDR()), config.passphrase) as typeof t);
+  const seen = await jar.server.getTransaction(tx);
+  return { tx, value: seen.status === rpc.Api.GetTransactionStatus.SUCCESS && seen.returnValue ? scValToNative(seen.returnValue) : null };
 }

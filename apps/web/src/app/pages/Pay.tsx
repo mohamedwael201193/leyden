@@ -129,6 +129,17 @@ function Code({ flow, rehearse }: { flow: Flow; rehearse: boolean }) {
   const least = Number(status?.limits.minStroops ?? 5_000_000) / 1e7;
   const empty = wallet.balance && (wallet.balance.usdc ?? 0) < least;
   const down = status && !status.ready;
+  if (empty && wallet.kind === 'allowance') {
+    return (
+      <div className="stack">
+        <h2>{(wallet.balance!.usdc ?? 0) > 0 ? `${dollars(BigInt(Math.floor(wallet.balance!.usdc! * 1e7)))} left for today` : 'Nothing left for today'}</h2>
+        <p>The smallest payment is {dollars(status?.limits.minStroops ?? '5000000')}. Your allowance is full again a day after its first payment.</p>
+        <button type="button" className="btn btn--line" onClick={wallet.forget}>
+          Remove it from this browser
+        </button>
+      </div>
+    );
+  }
   if (empty) {
     return (
       <div className="stack">

@@ -7,6 +7,8 @@ export const config = {
   horizon: 'https://horizon-testnet.stellar.org',
   passphrase: 'Test SDF Network ; September 2015',
   jar: import.meta.env.VITE_JAR ?? 'CAZ6RQF3TOIYS25I2ZYZZOGWVFCAWOJMDY44KCFLMQK2774IBF6MGK6O',
+  /** Keeps the limits of allowances. */
+  allowance: import.meta.env.VITE_ALLOWANCE ?? 'CBHFAQG6NUVJVRQC72A6QIK4L4QLLP7QD3MBGTTWGGDKPRMGYPSMCD7Z',
   usdc: import.meta.env.VITE_USDC ?? 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
   usdcIssuer: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
   repo: 'https://github.com/mohamedwael201193/leyden',

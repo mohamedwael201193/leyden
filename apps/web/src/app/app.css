@@ -2199,3 +2199,59 @@ span.purse.is-small {
   font-style: normal;
   font-weight: 650;
 }
+
+/* Allowances */
+.given {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+}
+.given li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 16px;
+  align-items: center;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.given li b {
+  display: block;
+  font-size: 19px;
+}
+.given__bar {
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--mist-2);
+  overflow: hidden;
+}
+.given__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--charge);
+  transition: width 0.4s;
+}
+.given__can {
+  margin: 22px 0 !important;
+}
+.given__can .is-no svg {
+  color: var(--bad);
+}
+.given__only summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.given__only .paste {
+  margin-top: 14px;
+}
+.given__qr {
+  display: block;
+  width: min(100%, 300px);
+  height: auto;
+}
+.given__setup {
+  max-height: 260px;
+  overflow: auto;
+  font-size: 14px;
+}

@@ -2,8 +2,8 @@ import QRCode from 'qrcode';
 import { useState } from 'react';
 
 /** A Lightning code as crisp squares, drawn here so no picture service ever sees the invoice. */
-export function QrCode({ text, label = 'Lightning code to scan', className = 'till__qr' }: { text: string; label?: string; className?: string }) {
-  const { modules } = QRCode.create(text.toUpperCase(), { errorCorrectionLevel: 'L' });
+export function QrCode({ text, exact = false, label = 'Lightning code to scan', className = 'till__qr' }: { text: string; /** For a text in which capitals matter. An invoice is smaller in capitals. */ exact?: boolean; label?: string; className?: string }) {
+  const { modules } = QRCode.create(exact ? text : text.toUpperCase(), { errorCorrectionLevel: 'L' });
   const n = modules.size;
   let d = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (modules.get(r, c)) d += `M${c} ${r}h1v1h-1z`;
@@ -15,7 +15,7 @@ export function QrCode({ text, label = 'Lightning code to scan', className = 'ti
   );
 }
 
-export function CopyButton({ text, className = 'btn btn--sm' }: { text: string; className?: string }) {
+export function CopyButton({ text, label = 'Copy the code', className = 'btn btn--sm' }: { text: string; label?: string; className?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -27,7 +27,7 @@ export function CopyButton({ text, className = 'btn btn--sm' }: { text: string; 
         setTimeout(() => setDone(false), 1600);
       }}
     >
-      {done ? 'Copied' : 'Copy the code'}
+      {done ? 'Copied' : label}
     </button>
   );
 }

@@ -71,3 +71,31 @@ test('closing the prompt says so and breaks nothing', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('nothing happened');
   await expect(page.getByRole('button', { name: /Just try it/ })).toBeVisible();
 });
+
+test('an owner gives an allowance, somebody else pays with it, and the owner takes it away', async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  await giveSensor(page);
+  await page.goto('/app/allowance');
+  await page.getByRole('button', { name: /Use your fingerprint or face/ }).click();
+  await page.getByRole('button', { name: '$1', exact: true }).click();
+  await page.getByLabel('Who is it for?').fill('Shopping agent');
+  await page.getByRole('button', { name: 'Give $1 a day' }).click();
+  await expect(page.getByRole('heading', { name: 'Shopping agent can pay now' })).toBeVisible();
+  const link = await page.getByRole('link', { name: /open it in a new tab/ }).getAttribute('href');
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(link!);
+  await other.getByRole('button', { name: 'Pay with it' }).click();
+  // The key is no longer in the address bar.
+  expect(other.url()).not.toContain('#');
+  await other.goto('/app?code=refund@lnurl.mutinynet.com&amount=0.60');
+  await other.getByRole('button', { name: 'Get a price for $0.60' }).click();
+  await other.getByRole('button', { name: /in the jar$/ }).click();
+  await expect(other.getByRole('heading', { name: /^Paid in/ })).toBeVisible();
+  await other.getByRole('button', { name: 'Pay another' }).click();
+  await expect(other.getByRole('heading', { name: /left for today$/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Take it away' }).click();
+  await expect(page.getByRole('heading', { name: 'What such a key can do' })).toBeVisible();
+});

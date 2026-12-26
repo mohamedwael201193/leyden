@@ -81,26 +81,42 @@ export const endAllowance = (account: string, rule: number): xdr.Operation =>
 /** How many calls a permission covers. The account wants to know the rule for each of them. */
 const callsIn = (i: xdr.SorobanAuthorizedInvocation): number => 1 + i.subInvocations.reduce((n, x) => n + callsIn(x), 0);
 
+/** Somebody who may sign for a contract account: under which rule, as which key, and how. */
+export interface AccountSigner {
+  account: string;
+  rule: number;
+  /** The key as the account knows it, for example from `signerArg`. */
+  signer: xdr.ScVal;
+  /** Signs the 32 bytes that the account asks for, in the form that the key's checker reads. */
+  sign: (digest: Uint8Array) => Uint8Array | Promise<Uint8Array>;
+}
+
 /**
- * Signs a permission for an OpenZeppelin smart account (stellar-accounts 0.8.0) with an ordinary key. The digest covers
- * the account and the rule, so the signature is worth nothing anywhere else.
+ * Signs a permission for an OpenZeppelin smart account (stellar-accounts 0.8.0). The digest covers the account and the
+ * rule, so the signature is worth nothing anywhere else.
  */
-export function signAsKey(entry: string, key: AllowanceKey, networkPassphrase: string, expiration: number): string {
+export async function signPermission(entry: string, who: AccountSigner, networkPassphrase: string, expiration: number): Promise<string> {
   const asked = xdr.SorobanAuthorizationEntry.fromXdr(entry, "base64");
   const c = asked.credentials;
   const old = c.type === "sorobanCredentialsAddress" ? c.address : c.type === "sorobanCredentialsAddressV2" ? c.addressV2 : null;
-  if (!old || Address.fromScAddress(old.address).toString() !== key.account) throw new Error("This permission is not for the account of the allowance.");
-  const pair = Keypair.fromSecret(key.secret);
-  const rules = xdr.ScVal.scvVec(Array.from({ length: callsIn(asked.rootInvocation) }, () => xdr.ScVal.scvU32(key.rule)));
+  if (!old || Address.fromScAddress(old.address).toString() !== who.account) throw new Error("This permission is for another account.");
+  const rules = xdr.ScVal.scvVec(Array.from({ length: callsIn(asked.rootInvocation) }, () => xdr.ScVal.scvU32(who.rule)));
   const payload = hash(buildAuthorizationEntryPreimage(asked, expiration, networkPassphrase).toXdr());
-  const digest = hash(struct({ account: address(key.account), context_rule_ids: rules, signature_payload: bytes(payload) }).toXdr());
+  const digest = hash(struct({ account: address(who.account), context_rule_ids: rules, signature_payload: bytes(payload) }).toXdr());
   const signature = struct({
     context_rule_ids: rules,
-    signers: xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: signerArg(key.allowance, pair.publicKey()), val: bytes(pair.sign(digest)) })]),
+    signers: xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: who.signer, val: bytes(await who.sign(digest)) })]),
   });
   const signed = new xdr.SorobanAddressCredentials({ address: old.address, nonce: old.nonce, signatureExpirationLedger: expiration, signature });
   const credentials = c.type === "sorobanCredentialsAddress" ? xdr.SorobanCredentials.sorobanCredentialsAddress(signed) : xdr.SorobanCredentials.sorobanCredentialsAddressV2(signed);
   return new xdr.SorobanAuthorizationEntry({ credentials, rootInvocation: asked.rootInvocation }).toXdr("base64");
+}
+
+/** The same with an ordinary Stellar key, checked by the contract of the allowance. */
+export function signAsKey(entry: string, key: AllowanceKey, networkPassphrase: string, expiration: number): Promise<string> {
+  const pair = Keypair.fromSecret(key.secret);
+  const who = { account: key.account, rule: key.rule, signer: signerArg(key.allowance, pair.publicKey()), sign: (digest: Uint8Array) => pair.sign(digest) };
+  return signPermission(entry, who, networkPassphrase, expiration);
 }
 
 /** Lets the key pay through `jar.buildLock(key.account, quote, bill, allowancePayer(...))`. It sends and pays the fee itself. */

@@ -22,8 +22,8 @@ const entry = (owner: string): xdr.SorobanAuthorizationEntry =>
     rootInvocation: call("pay", [call("transfer")]),
   });
 
-test("the key signs for its own account and rule, once for each call inside", () => {
-  const signed = xdr.SorobanAuthorizationEntry.fromXdr(signAsKey(entry(ACCOUNT).toXdr("base64"), key, Networks.TESTNET, 500), "base64");
+test("the key signs for its own account and rule, once for each call inside", async () => {
+  const signed = xdr.SorobanAuthorizationEntry.fromXdr(await signAsKey(entry(ACCOUNT).toXdr("base64"), key, Networks.TESTNET, 500), "base64");
   const c = signed.credentials;
   if (c.type !== "sorobanCredentialsAddress") throw new Error("other credentials");
   expect(c.address.signatureExpirationLedger).toBe(500);
@@ -46,8 +46,8 @@ test("the key signs for its own account and rule, once for each call inside", ()
   expect(pair.verify(digest, scValToNative(one?.val as xdr.ScVal) as Buffer)).toBe(true);
 });
 
-test("a permission for somebody else is never signed", () => {
-  expect(() => signAsKey(entry(JAR).toXdr("base64"), key, Networks.TESTNET, 500)).toThrow(/not for the account/);
+test("a permission for somebody else is never signed", async () => {
+  await expect(signAsKey(entry(JAR).toXdr("base64"), key, Networks.TESTNET, 500)).rejects.toThrow(/another account/);
 });
 
 test("what is left follows the ledger's clock", () => {
