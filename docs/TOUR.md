@@ -94,7 +94,7 @@ The [provider's page](https://leyden-pay.vercel.app/app/provider) shows what our
 </tr>
 </table>
 
-[The refund](https://leyden-pay.vercel.app/app?try=refund) is a rehearsal: this provider is asked to stay silent. Nobody has to agree to give the money back.
+[The refund](https://leyden-pay.vercel.app/app?try=refund) is a rehearsal: this provider is asked to stay silent. After two minutes the dollars go home by themselves, also after a reload, and even when the browser is closed. Nobody has to agree.
 
 <img src="readme/refused-1440.jpg" alt="Attempts to cheat, each refused by the contract" width="100%">
 

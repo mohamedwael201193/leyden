@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://leyden-pay.vercel.app"><img src="docs/readme/banner.svg" alt="Leyden: pay any Lightning code with Stellar dollars. A glass jar of dollars beside a card machine that says paid." width="100%"></a>
+  <a href="https://leyden-pay.vercel.app"><img src="docs/readme/banner.svg" alt="Leyden: pay a Lightning code with Stellar dollars. A glass jar of dollars beside a card machine that says paid." width="100%"></a>
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8797A6?style=for-the-badge&labelColor=17202B" alt="MIT licence"></a>
 </p>
 
-<h3 align="center">Pay any Lightning code with dollars on Stellar.<br>The contract reads the shop's own signed bill, and only the shop's receipt opens it.</h3>
+<h3 align="center">The shop gets bitcoin. You spend dollars on Stellar.<br>A contract reads the shop's own signed bill, and only the shop's receipt opens your money.</h3>
 
 <p align="center">
   <b><a href="https://leyden-pay.vercel.app/app?start=guest">Pay for a coffee</a></b> &nbsp;·&nbsp;
@@ -27,15 +27,31 @@
 
 ## Three minutes for a judge
 
-No wallet, no account, no key. Every step happens on the real networks.
+No wallet, no account, no key. Every step sends real transactions on public test networks.
 
 | Do this | Takes | What you should see |
 |---|---|---|
-| [Press **An espresso**](https://leyden-pay.vercel.app/app?start=guest), then **Put it in the jar** | 25 s | The contract reads the bill in colour, the shop is paid in about ten seconds. **Ask the shop** asks its own wallet, which is not ours |
+| [Press **An espresso**](https://leyden-pay.vercel.app/app?start=guest), then **Put $1.51 in the jar** | 35 s | The contract reads the bill in colour, the shop is paid in about ten seconds. **Ask the shop** asks its own wallet, which is not ours |
 | [Change one letter](https://leyden-pay.vercel.app/#read) of the bill | 5 s | The live contract refuses it |
 | [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Start reading** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
-| [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser looks up 67 claims on public networks, and never asks our server |
-| `node scripts/judge.mjs` in a fresh clone | 6 to 10 min | 351 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
+| [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser looks up 67 claims on public networks, and never asks our provider. Two wallet services do not answer browsers, so our site passes their answers on. `pnpm verify` asks them directly |
+| `node scripts/judge.mjs` in a fresh clone | 10 min | 361 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
+
+## Who it is for
+
+Shops are switching bitcoin on, and dollars on Stellar cannot pay them. Square has enabled bitcoin for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), paid over Lightning. BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026. Machines are next: [one public index](https://402index.io) lists 1,398 paid addresses at 170 hosts. We asked them all, 36 hosts answered with a Lightning invoice, and the contract read every one.
+
+We know of no wallet that pays any of these from USDC on Stellar in one step. Today you sell on an exchange, send bitcoin to a second wallet and pay from there.
+
+| Who | What they get |
+|---|---|
+| **An AI agent that holds USDC** | A tab: it buys from any web service that takes Lightning, by the cent, and can lose no more than what is on the tab |
+| **A Stellar wallet** | A "pay Lightning" button. [The library](packages/pay) checks everything itself |
+| Somebody who saves in USDC | Scan, approve once, and the shop has its bitcoin |
+| A shop or freelancer paid from abroad | Any Lightning wallet pays, and the day ends in USDC |
+| Whoever has some bitcoin to lend | 1% of every payment for a few seconds of it. [What that earns and what it costs](docs/PROVIDER.md#is-it-worth-it). [A little ecash is enough](docs/PROVIDER.md#the-short-way-ecash) to begin |
+
+Today this runs on test networks, so it cannot pay those tills yet. Nobody but us runs a provider yet either.
 
 ## What is new here
 
@@ -48,13 +64,9 @@ No wallet, no account, no key. Every step happens on the real networks.
 </tr>
 </table>
 
-**2. A tab for things that cost a cent.** One payment through the jar takes ten seconds and three transactions. So put a dollar on a [tab](contracts/tab) and sign for each thing you buy. A signature counts only together with the shop's own receipt, so still nobody has to trust anybody. We bought [a hundred things](#live-runs) over Lightning, 0.6 seconds each. On Stellar that is two transactions and 27 bytes for each purchase.
+**2. A tab for things that cost a cent.** One payment through the jar takes ten seconds and three transactions. So put a dollar on a [tab](contracts/tab) and sign for each thing you buy. A signature counts only together with the shop's own receipt: without it, the provider holds paper that is worth nothing. We bought [a hundred things](#live-runs) over Lightning, 0.6 seconds each. On Stellar that is two transactions and 27 bytes for each purchase. The fee is 1%, and at least 2 sats for each purchase.
 
 <p align="center"><img src="docs/readme/tab-1440.jpg" alt="A slate that keeps count of small purchases, beside the lines that were bought" width="92%"></p>
-
-**3. Keys that can only pay bills.** Give an AI agent an [allowance](contracts/allowance) for each day, or the key of a tab. It can pay every web service that takes Lightning, over [L402](https://docs.lightning.engineering/the-lightning-network/l402) or the [Machine Payments Protocol](https://paymentauth.org/draft-lightning-charge-00.html), and those services never have to hear of Stellar. The contract keeps the limit, not our code.
-
-**4. Two keys, one touch.** A fingerprint account can add a second, [quantum-safe key](contracts/quantum) that the passkey makes by itself. From then on the account wants both signatures. The second one is 5,261 bytes long, too much for a payment of a cent. A tab needs it once. [What it protects, and what not](https://leyden-pay.vercel.app/app/keys).
 
 ## How a payment works
 
@@ -82,13 +94,13 @@ sequenceDiagram
 
 Getting paid is the same jar turned round: your browser makes the secret, the provider's node holds the Lightning payment, and your claim is what lets the provider keep it. The [till](https://leyden-pay.vercel.app/app/shop) does that for shops.
 
-## Nobody here has a special key
+## No owner, no fee, no upgrade
 
-No contract has an owner, a fee, a pause or an upgrade. Dollars leave the jar in two ways only: to whoever shows the shop's secret, or back to the payer.
+No contract has an owner, takes a fee, can be paused or changed. Dollars leave the jar in two ways only: to whoever shows the shop's secret, or back to the payer.
 
 | If | Then |
 |---|---|
-| The provider never promises | After two minutes anyone can send the dollars back, and only to you |
+| The provider never promises | After two minutes anyone can send the dollars back, and only to you. The app does it by itself. If you have closed it, the provider's server does |
 | It promises and then stops | After 48 hours they come back with a tenth on top, out of its bond |
 | The Lightning payment fails | The provider gives them back at once |
 | One oracle lies or stops | The [price guard](contracts/price) takes the middle one of three, and only if a second one agrees |
@@ -98,16 +110,21 @@ No contract has an owner, a fee, a pause or an upgrade. Dollars leave the jar in
 
 | Theft | The contract's reason | On the ledger |
 |---|---|---|
-| One letter of the shop's bill is another | `WrongChecksum` | [eae695b1…](https://stellar.expert/explorer/testnet/tx/eae695b19e74c8bf28a9a0398bf8e54c0ef7085d635061e03279f1ae381d3269) |
-| A tenth more than the market price | `TooExpensive` | [a5af3283…](https://stellar.expert/explorer/testnet/tx/a5af32832b50b7b5410d9a5b4dd89a5612e58ebfa71eea33572e80b15193ce42) |
-| A guess in place of the shop's secret | `WrongSecret` | [ae901825…](https://stellar.expert/explorer/testnet/tx/ae9018257118aabc806b7c683b564a3747f94342d8caafd4351beeb6922e25b5) |
-| The secret of a finished payment, once more | `Closed` | [0b6891d4…](https://stellar.expert/explorer/testnet/tx/0b6891d416d6ac719de0fc9e834b45b295ae08c5de441dd7ff9c94eb847e7321) |
-| The dollars of a finished payment, back to the payer | `Closed` | [7afd8730…](https://stellar.expert/explorer/testnet/tx/7afd8730c0ca61862d412f653825b6819a4f96f1287dffc3ae452b802cbc2a1f) |
-| A provider writes a larger amount on the payer's voucher | the signature is wrong | [b469194d…](https://stellar.expert/explorer/testnet/tx/b469194d8cac272ea7d02d1f701fed7a16553421deae9742b2ab5fd0c4051f99) |
-| A provider that has not paid the shop guesses its secret | `WrongSecret` | [8c329ade…](https://stellar.expert/explorer/testnet/tx/8c329ade2c8d5170749a16f4b64849b529c26cb0b5c840a1b9aa7d6536a232c6) |
-| The payer takes the dollars back while the provider still has time | `TooEarly` | [d1c1965e…](https://stellar.expert/explorer/testnet/tx/d1c1965eb1e7b1ac590333958bcbc72c1151fb0e2e76d6a8902cb87bf38722f8) |
+| One letter of the shop's bill is another | `WrongChecksum` | [70692551…](https://stellar.expert/explorer/testnet/tx/706925512d891acf21e41205665d53730be1c889603aa8c1e04a306921807e5f) |
+| A tenth more than the market price | `TooExpensive` | [27e1fc3a…](https://stellar.expert/explorer/testnet/tx/27e1fc3abdc6b7a0d6d98599bac907e579af69d87fe1a235ae92ff8331e9f41e) |
+| A guess in place of the shop's secret | `WrongSecret` | [12adad4b…](https://stellar.expert/explorer/testnet/tx/12adad4bd3eafadd7f9d292945e33d7eddeca77d64f58e6ffcda05c59f6b163d) |
+| The secret of a finished payment, once more | `Closed` | [5f7244da…](https://stellar.expert/explorer/testnet/tx/5f7244daedf6d38fbb096e2b0b0ec054628a214864a8be8971c630ba6c481a88) |
+| The dollars of a finished payment, back to the payer | `Closed` | [40b10727…](https://stellar.expert/explorer/testnet/tx/40b10727ba2337fc74733c291b29f4c55a2583d1c4a8776bb878e71fafe0ee1f) |
+| A provider writes a larger amount on the payer's voucher | the signature is wrong | [edd59818…](https://stellar.expert/explorer/testnet/tx/edd59818cdab2df5c83740496268621b4a4a6a38e9e5b8ecbbe91c2856bd5f1e) |
+| A provider that has not paid the shop guesses its secret | `WrongSecret` | [c7dd6fb0…](https://stellar.expert/explorer/testnet/tx/c7dd6fb071375add94510d3818b4ad2262aabd30d6468906dad9dc79fda32e5e) |
+| The payer takes the dollars back while the provider still has time | `TooEarly` | [da177e69…](https://stellar.expert/explorer/testnet/tx/da177e69d3c985496ec09612fa74efe283155bc36f93da9216b7404bdb8defb1) |
 
-What we ourselves got wrong, and the test that guards each fault now: [**docs/FOUND.md**](docs/FOUND.md). What is still open: [known limits](SECURITY.md#known-limits).
+What we ourselves got wrong, and the test that guards each fault now: [**docs/FOUND.md**](docs/FOUND.md). What is still open, first of all two people who pay the same bill: [known limits](SECURITY.md#known-limits).
+
+## Two more locks
+
+- **An allowance for each day.** An AI agent or a child gets [a key](contracts/allowance) that can only pay Lightning bills, up to your limit. The contract keeps the limit, not our code. If the key is stolen, the thief can spend that limit again each day, until you take the key away.
+- **A second, quantum-safe key.** A fingerprint account can want [two signatures](contracts/quantum), both made by the same touch. The second one is 5,261 bytes long. That is far too much for a payment of a cent, and nothing for a tab, which needs it once and then buys a hundred things. [What it protects, and what not](https://leyden-pay.vercel.app/app/keys).
 
 ## Live runs
 
@@ -115,11 +132,11 @@ What we ourselves got wrong, and the test that guards each fault now: [**docs/FO
 |---|---|---|
 | Paid **somebody else's Lightning address** $0.81, through a provider without a node | 10 | [pay](https://stellar.expert/explorer/testnet/tx/663c21e5d1d1a4bc53e90eb404de77fdbcc756f43fb60d175c31ebd664ed9e31), [accept](https://stellar.expert/explorer/testnet/tx/0921f9bf231462592e95152b38234128015ef4265765b54edf0e1584aeb53318), [claim](https://stellar.expert/explorer/testnet/tx/7845d5f437eed44a0f20e259e18e720f89681808acc8c20398fc935dafe70b28), [its own service says paid](https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/bcb4f801919a632388d450ee0f1ba056f0fbf02dda3b00670d8c31d162259b29) |
 | Paid **a shop** with a public Lightning wallet $1.51 | 10 | [pay](https://stellar.expert/explorer/testnet/tx/ecb658f6e70221274817dfb017e0f3ac35629dfa43f001fdcd4acf9d7c8cb1f3), [accept](https://stellar.expert/explorer/testnet/tx/011b1fabdc918f2447f2ad1788612f8496e5e458ea977ecdb56f956316b7cdf7), [claim](https://stellar.expert/explorer/testnet/tx/4794db0144106f816d60116e0076359b95ae8b523b9795fa4019e426e1868664) |
-| **100 Lightning payments** from one tab, $0.59 together | 0.6 each, 2.1 at most | [open](https://stellar.expert/explorer/testnet/tx/2c6a17fe5b30b15761b05b2fd39b32650861b08c9086a950ee82438d926d9044), [close](https://stellar.expert/explorer/testnet/tx/8ea920da483bedd488559aa00ea71a7cd75c34eb56fee1d567499a1c68225df4), [all receipts](docs/evidence.json) |
+| **100 Lightning payments** from one tab, $0.59 together | 0.6 each, 1.9 at most | [open](https://stellar.expert/explorer/testnet/tx/e5b67c6695b978eeea777e818998fb1f4b7a67896bbd3cd6a0c98aa8e35fc758), [close](https://stellar.expert/explorer/testnet/tx/64f88a6f32b6ec1a24a948f7986111154a41bbaea631e7ab00d998f33a25dcc7), [all receipts](docs/evidence.json) |
 | **Received** a Lightning payment as $1.00 on Stellar | 5 | [hold](https://stellar.expert/explorer/testnet/tx/4098fe76851d9fb07fdd8a0f3b8fa41e9fee0d4b9d6e490be8235b5834bb9b2e), [claim](https://stellar.expert/explorer/testnet/tx/8d43059769b8f072687d35d3bfdf98225e0252ea633f9767eba0fde39642c9a2), [the payer's wallet agrees](https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b12e-8149-75d1-a96c-d45d8bbd3093) |
 | **A key with $1.50 a day** paid $1 from an account that it does not own | 10 | [pay](https://stellar.expert/explorer/testnet/tx/e80c51c8e12d9d4064b8bacb74bc639ed774cd8b2f9626168bdc45161b65c943), [accept](https://stellar.expert/explorer/testnet/tx/aa38416efaf302f2e2ce566e4bcc7c004a8115785eb75df289509a05c916ece7), [claim](https://stellar.expert/explorer/testnet/tx/94249110fa36f65dcfa9f4cd3f440703bd622bde8a03df36246aced5295569f6) |
-| **Two signatures**, the second quantum-safe, opened a tab with one touch |  | [open](https://stellar.expert/explorer/testnet/tx/50ce1f7eddce3cf70e6a56bed07ffe0d58b35cf2d2fcab913319081bacf9c6f6) |
-| **A silent provider**: nobody promised, and the dollars came home | 130 | [pay](https://stellar.expert/explorer/testnet/tx/a0bf4e054f878f3cbfb8a1cc35caf323ed005531d46cd9933a496a62dd2ebe0c), [refund](https://stellar.expert/explorer/testnet/tx/17071a80a43db42047fe9ff595feda068f59691d3934e6c745bb5ff44ef65bb5) |
+| **Two signatures**, the second quantum-safe, opened a tab with one touch |  | [open](https://stellar.expert/explorer/testnet/tx/5ee6efc769f7dfa6b4ee30dd05d4dba8257a5037d38eb2fb2d1e49ed778782c3) |
+| **Nobody promised to pay, and the payer never came back.** The dollars went home anyway | 174 | [pay](https://stellar.expert/explorer/testnet/tx/ed621e5b994ba0ed899da6ba1816ee5813bde948a2586416f993992bbc90704d), [refund](https://stellar.expert/explorer/testnet/tx/39e3a22484ef229b1770f615419cdac1d717bd3bb7719f2ca130a48511b98626) |
 
 `pnpm verify` looks all of this up again, and [your browser can do it too](https://leyden-pay.vercel.app/app/proof).
 
@@ -145,18 +162,6 @@ What we ourselves got wrong, and the test that guards each fault now: [**docs/FO
 | The prices, from two exchanges and three oracles | Most payments so far are our own tests |
 
 **Not done yet.** No payment on the main network: [the script](apps/provider/scripts/mainnet.ts) is written and was rehearsed on testnet. No audit. The library is not on npm. There is no recovery contact for a lost passkey. BOLT 12 offers do not work, because they show their hash too late for a jar that is filled first.
-
-## Who it is for
-
-Square has switched on bitcoin payments for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), paid over Lightning, and BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026. [One public index](https://402index.io) lists 1,398 web services that machines can pay over Lightning. Somebody whose money is dollars on Stellar can pay none of them today without selling first. These are the tills Leyden is built for.
-
-| Who | What they get |
-|---|---|
-| Somebody who saves in USDC | Scan, approve once, and the shop has its bitcoin |
-| A shop or freelancer paid from abroad | Any Lightning wallet pays, and the day ends in USDC |
-| Whoever runs an AI agent | A key that pays for things and cannot empty the account |
-| A Stellar wallet | [A library](packages/pay) that adds all of this and checks everything itself |
-| Whoever runs a provider | 1% of every payment, without holding a customer's money. [A little ecash is enough](docs/PROVIDER.md#the-short-way-ecash), no node needed |
 
 ## Build with it
 
@@ -200,9 +205,9 @@ How it all fits together, and what happens when anything stops half way: [docs/A
 
 ## How it is tested
 
-- **351 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
-- **The tests are tested.** [A tool](contracts/mutants.py) breaks the contracts in small ways, one at a time, and counts what the tests notice: 238 of 251. The other 13 change nothing or cannot be reached.
-- **It works today, not only on the day of the demo.** Every six hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site.
+- **361 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
+- **The tests are tested.** [A tool](contracts/mutants.py) breaks the contracts in small ways, one at a time, and counts what the tests notice: 239 of 252. The other 13 change nothing or cannot be reached.
+- **The live site is tested too.** Every six hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site.
 - **The code on Stellar is this code.** GitHub [builds the contracts in public](https://github.com/mohamedwael201193/leyden/releases), and `pnpm verify` compares them byte for byte.
 
 ## Where each criterion is answered

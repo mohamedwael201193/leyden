@@ -50,7 +50,8 @@ pnpm verify                         # every claim about the ledger, against publ
 pnpm demo                           # a new account pays a real test invoice
 pnpm demo:receive                   # a new account receives a Lightning payment as dollars
 pnpm demo:tab 100 10                # one tab, a hundred Lightning payments, two transactions
-pnpm demo --refund                  # 2.5 minutes: the provider stays silent, the dollars come home
+pnpm demo --refund                  # 2.5 minutes: the provider stays silent, the payer takes the dollars back
+pnpm demo --gone                    # 3 minutes: the provider stays silent and the payer never comes back. The dollars go home anyway
 pnpm demo:allowance                 # a key with $1.50 a day pays a bill, and is refused everything else
 pnpm demo:agent                     # the real server for AI agents buys from the web with the key of a tab
 pnpm demo:attacks                   # eight thefts, sent for real. The ledger keeps the failed transactions
@@ -70,7 +71,7 @@ python contracts/mutants.py jar     # 20 minutes: breaks a contract in small way
 
 ## What `pnpm verify` proves
 
-It reads public networks only, never our server, and checks that
+It reads public networks only, never our provider, and checks that
 
 - the code of all five contracts on Stellar is, byte for byte, the file that GitHub [built in public](https://github.com/mohamedwael201193/leyden/releases) from this source,
 - the jar asks the price guard, and three oracles answer it right now,
@@ -84,7 +85,9 @@ It reads public networks only, never our server, and checks that
 - each refund came after its deadline and went to the payer,
 - the eight thefts are on the ledger, failed, and moved nothing.
 
-[The site](https://leyden-pay.vercel.app/app/proof) does the same in your browser, with [the same code](../apps/web/src/lib/evidence.ts).
+A check that cannot be made, because a service does not answer, is counted and named at the end. It never counts as passed.
+
+[The site](https://leyden-pay.vercel.app/app/proof) does the same in your browser, with [the same code](../apps/web/src/lib/evidence.ts). The wallet services at the other end do not answer browsers, so there the site passes their answers on.
 
 ## Where each claim comes from
 
@@ -94,7 +97,7 @@ It reads public networks only, never our server, and checks that
 | Dollars cannot be created, lost or paid twice | `cargo test` in `contracts/jar` | [36,000 random calls](../contracts/jar/src/test/random.rs), checked after every one |
 | One lying oracle changes nothing | `cargo test` in `contracts/price` | [the test](../contracts/price/src/test.rs) |
 | A voucher is worth nothing without the shop's secret | `cargo test` in `contracts/tab` | [the test](../contracts/tab/src/test.rs), and [both sides together](../apps/provider/test/tabs.test.ts) |
-| The tests notice when a rule is missing | `python contracts/mutants.py jar` | 238 of 251. The other 13 change nothing or cannot be reached. |
+| The tests notice when a rule is missing | `python contracts/mutants.py jar` | 239 of 252. The other 13 change nothing or cannot be reached. |
 | A payer who takes no dollars back cannot hurt a provider | [the test](../contracts/jar/src/test.rs), and once for real on an earlier copy of the jar | [released](https://stellar.expert/explorer/testnet/tx/de7db08e88452ad612e5e122c92b17c843037d88fbfab233eee0a067eae43cd3), then [sent home](https://stellar.expert/explorer/testnet/tx/c4372e234454948f71a1a9b14273fa5e0f39ab8b2b1d6db756bd9116032ee6a0) |
 | An ecash purse survives lost answers, a slow mint, sudden stops and two copies at once | `pnpm test` | [`light.test.ts`](../apps/provider/test/light.test.ts), with a mint that signs for real |
 | A held payment survives a sudden stop of the node | the `lightning` job in [checks](https://github.com/mohamedwael201193/leyden/actions/workflows/ci.yml) | [`regtest.mjs`](../lightning/test/regtest.mjs), with two real nodes |
