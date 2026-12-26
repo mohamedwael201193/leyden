@@ -51,7 +51,7 @@ If the provider never promises, `jar.refund(hash, payer, caller)` sends the doll
 ```ts
 import { newTabSecret, TabDesk, tabId, TabWallet } from '@leyden/pay';
 
-const desk = new TabDesk({ rpcUrl, networkPassphrase, token, contract: 'CCEZOD7P7N5K6ZWB3QGPSU3ZT7Y2CSRKFX2CYXPSZ4G7DLZJCVDA2VPJ' });
+const desk = new TabDesk({ rpcUrl, networkPassphrase, token, contract: 'CCC3LOBZF234XBURTT6AILI4N7EQNCLWRRJCQIRQLU6PHSCXMEPN6ZPK' });
 const secret = newTabSecret();                              // the tab's own key. Keep it until the tab is closed
 const { xdr } = await desk.open(wallet.address, providerAddress, tabId(secret), 10_000_000n, 86_400); // $1 for a day
 await desk.send(await wallet.sign(xdr));                    // the only transaction of the payer

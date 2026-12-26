@@ -9,7 +9,7 @@ export const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4
 /** The jar and the provider that are live now. Point both somewhere else to test your own. */
 export const JAR = process.env.JAR_CONTRACT ?? "CC72MEWFYJXWQIO6KEWVJXTQTYXHLL3BK4HCUQBLD5SQHOY2JHBHLSOV";
 /** Keeps tabs for small purchases, `contracts/tab`. */
-export const TAB = process.env.TAB_CONTRACT ?? "CCEZOD7P7N5K6ZWB3QGPSU3ZT7Y2CSRKFX2CYXPSZ4G7DLZJCVDA2VPJ";
+export const TAB = process.env.TAB_CONTRACT ?? "CCC3LOBZF234XBURTT6AILI4N7EQNCLWRRJCQIRQLU6PHSCXMEPN6ZPK";
 /** The contract behind allowances, `contracts/allowance`. */
 export const ALLOWANCE = process.env.ALLOWANCE_CONTRACT ?? "CCT6XQFLCFDBNRK7TOEMOKSOJYUCXMBWAMMDWJ5F7PZTXIQCWCEQ6ZTU";
 export const PROVIDER_URL = process.env.PROVIDER_URL ?? "https://leyden-provider.onrender.com";

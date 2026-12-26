@@ -11,6 +11,8 @@ import { marketPrice } from './market';
 export type Bought = { line: number; text: string; stroops: string; seconds: number; hash: string; at: number };
 export type MyTab = {
   secret: string;
+  /** The contract that holds it. */
+  contract: string;
   /** The provider's account on Stellar. */
   with: string;
   payer: string;
@@ -29,7 +31,9 @@ const DAY = 86_400;
 
 export const savedTab = (): MyTab | null => {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? 'null') as MyTab | null;
+    const tab = JSON.parse(localStorage.getItem(KEY) ?? 'null') as MyTab | null;
+    // This site knows one contract. A tab in an earlier one is over: its provider has moved on.
+    return tab?.contract === config.tab ? tab : null;
   } catch {
     return null;
   }
@@ -47,7 +51,7 @@ export async function openTab(w: Payer, stroops: string): Promise<MyTab> {
   const secret = newTabSecret();
   const made = await desk.open(w.address, status.provider, tabId(secret), BigInt(stroops), DAY, w.smart);
   const openTx = await desk.send(await w.sign(made.xdr));
-  const tab: MyTab = { secret, with: status.provider, payer: w.address, amount: stroops, until: nowSeconds() + DAY, openTx, bought: [], spent: '0', count: 0, closeTx: null };
+  const tab: MyTab = { secret, contract: config.tab, with: status.provider, payer: w.address, amount: stroops, until: nowSeconds() + DAY, openTx, bought: [], spent: '0', count: 0, closeTx: null };
   keepTab(tab);
   return tab;
 }

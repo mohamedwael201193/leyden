@@ -10,7 +10,7 @@ export const config = {
   /** Keeps the limits of allowances. */
   allowance: import.meta.env.VITE_ALLOWANCE ?? 'CCT6XQFLCFDBNRK7TOEMOKSOJYUCXMBWAMMDWJ5F7PZTXIQCWCEQ6ZTU',
   /** Keeps tabs for small purchases. */
-  tab: import.meta.env.VITE_TAB ?? 'CCEZOD7P7N5K6ZWB3QGPSU3ZT7Y2CSRKFX2CYXPSZ4G7DLZJCVDA2VPJ',
+  tab: import.meta.env.VITE_TAB ?? 'CCC3LOBZF234XBURTT6AILI4N7EQNCLWRRJCQIRQLU6PHSCXMEPN6ZPK',
   /** Checks the quantum-safe second key of an account. */
   quantum: import.meta.env.VITE_QUANTUM ?? 'CDFLLI77YG36D4CI6KC2EAPD44REHAXWYEYRFUZG7RPPQXNXYN5RPF2D',
   usdc: import.meta.env.VITE_USDC ?? 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',

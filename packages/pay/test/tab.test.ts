@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { checkLook, checkTabPrice, checkVoucher, lookWords, newTabSecret, NOTHING, quantumKey, signPermission, tabId, voucherWords, worth } from "../src/index.ts";
 import type { Purchase, TabPlace } from "../src/index.ts";
 
-const place: TabPlace = { networkPassphrase: Networks.TESTNET, contract: "CCEZOD7P7N5K6ZWB3QGPSU3ZT7Y2CSRKFX2CYXPSZ4G7DLZJCVDA2VPJ", id: "01".repeat(32) };
+const place: TabPlace = { networkPassphrase: Networks.TESTNET, contract: "CCC3LOBZF234XBURTT6AILI4N7EQNCLWRRJCQIRQLU6PHSCXMEPN6ZPK", id: "01".repeat(32) };
 const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
 
 test("the words of a voucher are the ones of the contract", () => {
