@@ -35,6 +35,14 @@ export function Route() {
               <dt>From lock to paid shop</dt>
               <dd>{status?.totals.medianMs ? <Count to={status.totals.medianMs} format={seconds} /> : <span className="wait-bar" />}</dd>
             </div>
+            {status?.tab?.medianMs != null && (
+              <div>
+                <dt>From an open tab</dt>
+                <dd>
+                  <Count to={status.tab.medianMs} format={seconds} />
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Fee</dt>
               <dd>{status ? <Count to={status.limits.feeBps / 100} format={(n) => `${n.toFixed(n % 1 ? 1 : 0)}%`} /> : <span className="wait-bar" />}</dd>

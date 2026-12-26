@@ -14,7 +14,7 @@ const NUMBERS = [
 const PEOPLE: { piece: PieceName; name: string; text: string; to: string | null; act: string }[] = [
   { piece: 'phone', name: 'You save in dollars', text: 'Your money is USDC on Stellar and the café takes Lightning. Scan, approve once, and the shop is paid in about ten seconds.', to: '/app', act: 'Pay a code' },
   { piece: 'till', name: 'You sell to people abroad', text: 'Your customer has bitcoin and you need dollars. Type a price, show the code, and close the day in USDC with a list of sales.', to: '/app/shop', act: 'Open a till' },
-  { piece: 'jar', name: 'You run an AI agent', text: 'Give it a key with a daily limit. It pays Lightning bills from your account, and a contract on Stellar refuses everything else.', to: '/app/allowance', act: 'Give an allowance' },
+  { piece: 'jar', name: 'You run an AI agent', text: 'Give it an allowance for bills, or a tab for a hundred small things. It pays any web service that takes Lightning, and a contract on Stellar keeps the limit.', to: '/app/allowance', act: 'Give an allowance' },
   { piece: 'library', name: 'You build a wallet', text: 'One library adds paying and receiving. It checks every price and every invoice itself, and never sees a key.', to: null, act: 'Read the library' },
 ];
 

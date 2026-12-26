@@ -5,6 +5,15 @@ export const RECORDED = {
   tx: '959edb4ddd5752913ccc04fd523c9046e07cb325fe4703ff15208b63adc7dfe1',
   stroops: '8079433',
 };
+/** A real tab on the test network: this many Lightning payments to somebody else's wallet, and two transactions. */
+export const RECORDED_TAB = {
+  count: 100,
+  sats: 10,
+  middle: 0.5,
+  spent: '5868000',
+  openTx: '0ae6c6a45823a7b20b19ec3b5fa5cbabaeb2463f56a47471475b88a6b5b985c6',
+  closeTx: '6b58289ce2e95f1773be0f92a3801d470d00d0ac973599765b93a995cf1016d0',
+};
 /** The bill of that payment. It belongs to the test network's own faucet and is paid. */
 export const RECORDED_BILL =
   'lntbs16360n1p4j75w5pp5tur8rfhsnxv2y36zx6zf88zr30clp6zc95jryk7djzfj88vwuwwqhp50ehzrzt69ed4ezkgwjretuaa9ju5yyvvl0q8xshprp04jg4mnk2scqzzsxqyz5vqsp5zzxpecaa50pz23kmuhxjdrshg42a2yau7pkexh0u93nsrg2l9fss9qxpqysgq8mdag0zrkr4pgn29202cufayeyxm7q9qhy6nzd0ug46ydm5l92t9xqaqa9tmnua7e44s6pqel2vqjdeze44cap5c3la7e0upjrd954gpyjnxl2';

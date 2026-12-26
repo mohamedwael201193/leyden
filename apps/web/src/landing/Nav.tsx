@@ -7,10 +7,10 @@ import { Logo } from '../ui/Logo';
 const LINKS: [string, string][] = [
   ['How it works', '#how'],
   ['The bill', '#read'],
+  ['By the cent', '#tab'],
   ['Who it is for', '#who'],
   ['Get paid', '#receive'],
   ['If it fails', '#safe'],
-  ['The receipt', '#receipt'],
   ['For wallets', '#wallets'],
 ];
 

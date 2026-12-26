@@ -209,7 +209,7 @@ test("twenty purchases, one closing transaction, and every cent is where it belo
     spent += got.stroops;
   }
   expect(wallet.state).toEqual({ spent, count: 20, amount: 2n * DOLLAR });
-  expect(await tabs.totals()).toEqual({ purchases: 20, stroops: spent.toString(), open: 1 });
+  expect(await tabs.totals()).toEqual({ purchases: 20, stroops: spent.toString(), open: 1, medianMs: expect.any(Number) as number });
   const end = await wallet.finish();
   expect(end.state).toBe("closed");
   expect(end.tx).toMatch(/^[0-9a-f]{64}$/);

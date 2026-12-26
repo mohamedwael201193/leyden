@@ -19,7 +19,7 @@ import { toStroops } from "./price.ts";
 import type { PriceDesk } from "./price.ts";
 import { payable } from "./quotes.ts";
 import type { Database, Store } from "./store.ts";
-import { reasonOf, Refusal, seconds } from "./tools.ts";
+import { reasonOf, Refusal, remember, seconds } from "./tools.ts";
 import type { Clock, Log } from "./tools.ts";
 
 const TABLES = [
@@ -119,10 +119,15 @@ export class Tabs {
     return (await this.#purchase(hash)) !== null;
   }
 
-  async totals(): Promise<{ purchases: number; stroops: string; open: number }> {
+  /** Counted from paid purchases only. The time is the middle one of the last hundred. */
+  readonly totals = remember(5000, { now: () => this.#p.clock.now(), sleep: () => Promise.resolve() }, () => this.#totals());
+
+  async #totals(): Promise<{ purchases: number; stroops: string; open: number; medianMs: number | null }> {
+    const last = await this.#p.db.all("SELECT body FROM provider_purchases WHERE state = 'paid' ORDER BY place DESC LIMIT 100");
+    const times = last.map((r) => (JSON.parse(String(r.body)) as PurchaseRow).tookMs ?? 0).sort((a, b) => a - b);
     const [bought] = await this.#p.db.all("SELECT COUNT(*) AS n, COALESCE(SUM(stroops), 0) AS total FROM provider_purchases WHERE state = 'paid'");
     const [open] = await this.#p.db.all("SELECT COUNT(*) AS n FROM provider_tabs WHERE state = 'open'");
-    return { purchases: Number(bought?.n ?? 0), stroops: String(Number(bought?.total ?? 0)), open: Number(open?.n ?? 0) };
+    return { purchases: Number(bought?.n ?? 0), stroops: String(Number(bought?.total ?? 0)), open: Number(open?.n ?? 0), medianMs: times[Math.floor(times.length / 2)] ?? null };
   }
 
   async price(id: string, text: string): Promise<TabPrice> {
