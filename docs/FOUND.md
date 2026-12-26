@@ -54,6 +54,7 @@ A reviewer who did not know the project went through every sentence. These were 
 - SECURITY.md said that a provider loses a payment only after two days offline. For a tab it is one hour.
 - It said that nobody but a provider that had promised in time could collect twice for one bill. The jar does not know bills that were paid elsewhere.
 - It did not say that Circle can freeze its dollars inside our contracts, too.
+- It said that the code of the jar was byte for byte the file that GitHub builds. Four of the five contracts were. The jar had been built on Windows, where the compiler puts three small functions in another order: the same code, and another file. `pnpm verify` found it on the day this repository became public. Version 2.1.1 on the ledger is the very file from GitHub.
 
 ## What nobody has looked at yet
 

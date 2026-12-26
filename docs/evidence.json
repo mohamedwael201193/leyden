@@ -6,9 +6,9 @@
   "contracts": [
     {
       "name": "the jar",
-      "address": "CDVRH6GKGBICR2RRX6H62R37EEJR3KTDGBS3D2QD4NBQVAPZGXXQL2GZ",
-      "code": "8ec4a913d827e542086c3e0d6464c2a431479473398b361a3d835af2908c8f8b",
-      "release": "https://github.com/mohamedwael201193/leyden/releases/download/jar-v2.1.0_contracts_jar_jar_pkg2.1.0_cli30.1.0/jar_v2.1.0.wasm"
+      "address": "CASIBNORODA3LW6LE32VKPWM64UAUWBBEENU6J3S2QDYN3MQHOF56P7H",
+      "code": "873a3ed572081bf8699810f66c3ed566d566deecdee18f3ddf5920f737c15901",
+      "release": "https://github.com/mohamedwael201193/leyden/releases/download/jar-v2.1.1_contracts_jar_jar_pkg2.1.1_cli30.1.0/jar_v2.1.1.wasm"
     },
     {
       "name": "the tab",
@@ -39,43 +39,43 @@
     {
       "what": "Paid a Lightning address that belongs to somebody else, through a provider that has no Lightning node",
       "ends": "paid",
-      "usdc": "0.8080521",
+      "usdc": "0.8080774",
       "steps": [
-        ["pay", "440213f734f31fa11c45cff19530ca0c3db427f713ea328a8664c471b7d5a631"],
-        ["accept", "44e233b3d9177af4e3cc15abb09de45eb1637dd3644b2bdd2354334c8ad8a96f"],
-        ["claim", "d91519c7ff28ad1430adb3a20c9fe7990a8a5925a5b629c30e4aeff32bde2d8a"]
+        ["pay", "9ba73d3dd3aa31e980d885c47f2f7eaab041f0550d1595778129a15050bed30d"],
+        ["accept", "f7ceeefff951d56ddbb98ed0d8096b326b46136acc13b50ba1734dd00fe821d4"],
+        ["claim", "d18b2ab7cf55ba4b8468afff9ba533a784cbe330b35b054e5141d2c78986b30a"]
       ],
-      "lightning": "https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/3a06109d9ca4b824a9884d691fa80fb6b8332444dbf6dab6dd7563545308f6c4"
+      "lightning": "https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/c55462d84ce58c52a1beef1d5d84b8de5a823db7bc68d118e2513a30d1c33a20"
     },
     {
       "what": "Paid a shop with a public Lightning wallet",
       "ends": "paid",
-      "usdc": "1.5148659",
+      "usdc": "0.5046553",
       "steps": [
-        ["pay", "6144070751812bdb0e7a6b241093cc85ff9e6db3c63a7ce8b0c1e7640245f5c2"],
-        ["accept", "3efd5c0b735783310895c1f67fb94f0d11d93f31c4de2a4c44f42de183e9f1e6"],
-        ["claim", "6f975cbe4c69cbf227a413645dbef4e00461494917ad3cfca32a8c1c6ec5ea27"]
+        ["pay", "d1866b96423a0617413e2328b8f14b5fd01b2f63c1652b86bab70a03deaa2e3a"],
+        ["accept", "ac163f2f4e05a2ddbb634d2f6cab079fc4d9e439c2484dd1e64c0863cc97121b"],
+        ["claim", "48ec4406d5f9f0f06c1a872cbb20aacabab80c54bbe07d02785b13b3de949047"]
       ],
-      "lightning": "https://cashu.mutinynet.com/v1/mint/quote/bolt11/01a2b406-9a21-78d8-a301-3a4a4cc6100b"
+      "lightning": "https://cashu.mutinynet.com/v1/mint/quote/bolt11/01a2b438-0d6c-7d1b-9549-b869d7d5adff"
     },
     {
       "what": "A key with an allowance of $1.50 a day paid $1 from an account that it does not own",
       "ends": "paid",
       "allowance": true,
-      "usdc": "1.0103624",
+      "usdc": "1.0100507",
       "steps": [
-        ["pay", "6eefbb6410eba1964673b960f962ae8b453c767a310c2778b254c632aaa96df6"],
-        ["accept", "6d6682fc6afea92228cf6b7aa17bdb085db6e8c0673b6bc5131ae4bfc30db8a0"],
-        ["claim", "aa3eaf45a96577395fc864e01e26ebbd1ed29387fab451dccee7312a66433817"]
+        ["pay", "3593c5965e303b8bbaf018cec2895632293c4360cc7958d707574d3932297221"],
+        ["accept", "af4cfd590fe2c36ab9b5712115af6cfebb81712756687dfbd1c31bd4a6392d03"],
+        ["claim", "efd6b245c2fd5ea407fbc0cb8fcc0e50136bbfc82da890d2aed15cc2df502acc"]
       ]
     },
     {
       "what": "Nobody promised to pay and the payer never came back. The dollars went home anyway",
       "ends": "returned",
-      "usdc": "0.5049426",
+      "usdc": "0.5047527",
       "steps": [
-        ["pay", "84331aa771d6f49ab13feabf40eaef0ca2ac90c4be9f8073922d96436770813f"],
-        ["refund", "9e573448aa1677062f31cdc85a8d1922f9710c4eb51f54dca412074c514ef650"]
+        ["pay", "2af2ad5e565f84d6e468c3d436efe984876cd32c2ceb813b2b17a9ef9be3e84d"],
+        ["refund", "ca8f03cf9d85fcfc627bbff8eacff8cbe19f8186a5c698a02e100cca8152c70d"]
       ]
     },
     {
@@ -83,10 +83,10 @@
       "ends": "paid",
       "usdc": "1.0000000",
       "steps": [
-        ["hold", "3acc06019178b22f8eb7d7af84d4605e4dbc214359160829108745d9bb8a283f"],
-        ["claim", "cf894873e7d88228742827264ba993a46077ba890a13c40e0fa7ba4aa0ff0909"]
+        ["hold", "58b4c3992bbbdd159672d1ea329c22d077557b3d035f7b9bdb6667b02bf7c474"],
+        ["claim", "0ebd5e15422a20b62077157172aa545a92adde4d06a369fcb0a8cc9089570955"]
       ],
-      "lightning": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b3a4-ae27-7b21-9e56-e6434be0154c"
+      "lightning": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b438-14da-7f3e-8368-512080e99e4b"
     }
   ],
   "tab": {
@@ -211,56 +211,56 @@
       "at": "the jar",
       "call": "pay",
       "error": 41,
-      "tx": "80796688ef29c77bf306e21ba296662bab35371e5e624d7803152e63d38da379"
+      "tx": "533fd69f54df2adce95a480d8f7e563f106b5fd5d34c40a22917ed824f57ce35"
     },
     {
       "what": "A tenth more than the market price",
       "at": "the jar",
       "call": "pay",
       "error": 26,
-      "tx": "1aae0e174f53de1d6a6ac993e01e7beefa61b734f690ae419e2041dc2e0968d9"
+      "tx": "4d431499e6944d0bb3afcc73061f24e9aa74e6c2edb850ff93ffd6c4ac32eadd"
     },
     {
       "what": "A guess in place of the shop's secret",
       "at": "the jar",
       "call": "claim",
       "error": 6,
-      "tx": "5281193b4c8eb6e3564c83351b256febb2ecc60d48e44ca5a95122ff1c471bdd"
+      "tx": "85a67211ece37c321c38d3a441ebe25289a872a65956d305a1c26cd5816aa15f"
     },
     {
       "what": "The secret of a finished payment, once more",
       "at": "the jar",
       "call": "claim",
       "error": 5,
-      "tx": "06ca96571a6dad4e96106f9f2572cb50bf03ad9c8b51f84fccbaec17b3de128d"
+      "tx": "f307009032eb2f45b547a966a0a904488bcc407ac573178e449ce9f792cab067"
     },
     {
       "what": "The dollars of a finished payment, back to the payer",
       "at": "the jar",
       "call": "refund",
       "error": 5,
-      "tx": "de4552260ff8a083c5231ec7ad65e3f6130e1bc76003497eed080642199861f1"
+      "tx": "1af1580fdf348478bc5b613412321bde714ed80bd8021ad61f67e60cfbbdaa7b"
     },
     {
       "what": "A provider writes a larger amount on the payer's voucher",
       "at": "the tab",
       "call": "close",
       "error": "signature",
-      "tx": "7d9e2db4131235fdea6aaec50a6bc53fbe1cc6c1233dadf0b1fab26de7d967d7"
+      "tx": "9d446d401e70c371dd5660d6dfdcc4cd294c8a801d51c2027ee3a84497242ad0"
     },
     {
       "what": "A provider that has not paid the shop guesses its secret",
       "at": "the tab",
       "call": "close",
       "error": 87,
-      "tx": "37306affa7aacfa426b1b48515ecbc8861dab171e63e7c1cc8a349a39203299c"
+      "tx": "062a9204eddcadda880eebe5288f48d3dea9276fbb000cbf8806375e00a57c3a"
     },
     {
       "what": "The payer takes the dollars back while the provider still has time",
       "at": "the tab",
       "call": "refund",
       "error": 85,
-      "tx": "e3b36e2771488cae6e6a46abc2a1334b01f0ce3f1a0c890b73dbee4bd8a850c3"
+      "tx": "164bec2b20a8b36fec15e5ce20a617a9f6b26e4051d91ba15f5c119315664abc"
     }
   ]
 }
