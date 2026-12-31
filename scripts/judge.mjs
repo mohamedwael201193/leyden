@@ -36,7 +36,7 @@ const reaches = async (url) => {
 };
 
 /** Runs one step, shows its output only when it fails, and keeps one line for the table. */
-function step(name, line, { needs = true, why = '', read = () => '', cwd = root } = {}) {
+function step(name, line, { needs = true, why = '', read = () => '', cwd = root, again = false } = {}) {
   if (!needs) {
     rows.push(['skip', name, why]);
     console.log(`-  ${name}: skipped, ${why}`);
@@ -44,9 +44,15 @@ function step(name, line, { needs = true, why = '', read = () => '', cwd = root 
   }
   process.stdout.write(`.. ${name}\n`);
   const from = Date.now();
-  const r = run(line, { quiet: true, cwd });
+  let r = run(line, { quiet: true, cwd });
+  // Public test networks are busy at times. A live step gets one second try, and the table says so.
+  const second = !r.ok && again;
+  if (second) {
+    console.log(`   no luck, one more try. The first one ended with: ${r.text.trim().split('\n').filter((l) => /error/i.test(l))[0]?.trim().slice(0, 160) ?? 'no reason'}`);
+    r = run(line, { quiet: true, cwd });
+  }
   const took = `${Math.round((Date.now() - from) / 1000)} s`;
-  rows.push([r.ok ? 'pass' : 'FAIL', name, [r.ok ? read(r.text) : 'see the output above', took].filter(Boolean).join(', ')]);
+  rows.push([r.ok ? 'pass' : 'FAIL', name, [r.ok ? read(r.text) : 'see the output above', second && 'second try', took].filter(Boolean).join(', ')]);
   if (!r.ok) console.log(r.text.split('\n').slice(-40).join('\n'));
 }
 const sum = (text, re) => [...text.matchAll(re)].reduce((a, m) => a + Number(m[1]), 0);
@@ -66,8 +72,9 @@ step('tests of the quantum-safe key', 'cargo test --locked', cargo('quantum'));
 const net = !offline && (await reaches('https://horizon-testnet.stellar.org'));
 const no = { needs: net, why: offline ? 'asked to stay offline' : 'Stellar cannot be reached from here' };
 step('every claim in docs/evidence.json, on the public networks', `${pnpm} verify`, { ...no, read: (t) => (/(\d+ checks passed, \d+ failed, \d+ not checked)/.exec(plain(t)) ?? [])[1] ?? '' });
-const live = net && (await reaches('https://leyden-provider.onrender.com/api/status'));
-const quiet = { needs: live, why: net ? 'the live provider cannot be reached from here' : no.why };
+// The site passes requests on to the provider, for networks that cannot reach its host. The scripts look for the open road, too.
+const live = net && ((await reaches('https://leyden-provider.onrender.com/healthz')) || (await reaches('https://leyden-pay.vercel.app/provider/healthz')));
+const quiet = { again: true, needs: live, why: net ? 'the live provider cannot be reached from here' : no.why };
 step('a new account pays a real test invoice', `${pnpm} demo`, { ...quiet, read: links });
 step('a new account receives a Lightning payment', `${pnpm} demo:receive`, { ...quiet, read: links });
 step('a key with an allowance pays, and is refused the rest', `${pnpm} demo:allowance`, { ...quiet, read: links });

@@ -2,7 +2,7 @@
 //   pnpm demo:allowance
 // All accounts are new. The account's own code is OpenZeppelin's smart account, the kind that opens with a fingerprint on
 // the site. Here its owner is an ordinary key, so that a script can play the whole story.
-import { allowancePayer, checkQuote, dollarsToMsat, endAllowance, giveAllowance, invoiceFrom, Jar, LedgerError, openAddress, prepareCall, ProviderClient, readCode, sendAndWait, signAsKey, signerArg } from "@leyden/pay";
+import { allowancePayer, checkQuote, decodeInvoice, endAllowance, giveAllowance, Jar, LedgerError, prepareCall, ProviderClient, sendAndWait, signAsKey, signerArg } from "@leyden/pay";
 import type { AllowanceKey, SmartPayer } from "@leyden/pay";
 import { Address, Contract, Keypair, nativeToScVal, Networks, Operation, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { randomBytes } from "node:crypto";
@@ -34,7 +34,7 @@ const birth = await prepareCall(server, {
   permission: "create",
 });
 birth.sign(owner);
-const born = await server.getTransaction(await sendAndWait(server, birth));
+const born = await server.pollTransaction(await sendAndWait(server, birth), { attempts: 20 });
 if (born.status !== rpc.Api.GetTransactionStatus.SUCCESS || !born.returnValue) throw new Error("the account was not opened");
 const account = scValToNative(born.returnValue) as string;
 console.log(`account ${account}`);
@@ -68,12 +68,10 @@ const given = await send(owner, giveAllowance(account, ALLOWANCE, helper.publicK
 const key: AllowanceKey = { account, allowance: ALLOWANCE, rule: (given.value as { id: number }).id, secret: helper.secret() };
 console.log(`$1.50 a day for the key ${helper.publicKey()}: ${link(given.tx)}`);
 
-/** The key pays an address that is not ours. */
+/** The key pays the demo shop. Its wallet is a public one, so the test sats can go round. */
 async function payFrom(dollars: number): Promise<string> {
-  const code = readCode("refund@lnurl.mutinynet.com");
-  if (code.kind === "invoice") throw new Error("not an address");
   const price = await spotPrice();
-  const { invoice } = await invoiceFrom(await openAddress(code), dollarsToMsat(String(Math.round(dollars * 1e7)), Number(price)));
+  const invoice = decodeInvoice((await provider.shopInvoice({ stroops: String(Math.round(dollars * 1e7)) })).invoice);
   const quote = await provider.quote(invoice.text);
   const check = checkQuote(invoice, quote, price);
   if (!check.ok) throw new Error(check.problems.map((p) => p.message).join(" "));

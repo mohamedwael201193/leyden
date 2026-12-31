@@ -17,7 +17,7 @@ const middle = (all: number[]): number => [...all].sort((a, b) => a - b)[Math.fl
 
 /** What a transaction has cost its sender, and how much room it takes on the ledger. */
 async function costOf(tx: string): Promise<{ xlm: number; bytes: number }> {
-  const seen = await server.getTransaction(tx);
+  const seen = await server.pollTransaction(tx, { attempts: 20 });
   if (seen.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error("the transaction is not there");
   return { xlm: Number(seen.resultXdr.feeCharged) / 1e7, bytes: Buffer.from(seen.envelopeXdr.toXdr("base64"), "base64").length };
 }

@@ -410,6 +410,7 @@ export async function asOwner(account: PasskeyAccount, operation: xdr.Operation,
     smart: { address: account.address, signAuth: smart.signAuth },
   });
   const tx = await sendAndWait(jar.server, TransactionBuilder.fromXDR(signAsFeePayer(t.toXDR()), config.passphrase) as typeof t);
-  const seen = await jar.server.getTransaction(tx);
+  // Several machines answer for this address, and one can still be a ledger behind the one that said yes.
+  const seen = await jar.server.pollTransaction(tx, { attempts: 20 });
   return { tx, value: seen.status === rpc.Api.GetTransactionStatus.SUCCESS && seen.returnValue ? scValToNative(seen.returnValue) : null };
 }

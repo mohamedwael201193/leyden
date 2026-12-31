@@ -87,6 +87,36 @@
         ["claim", "0ebd5e15422a20b62077157172aa545a92adde4d06a369fcb0a8cc9089570955"]
       ],
       "lightning": "https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b438-14da-7f3e-8368-512080e99e4b"
+    },
+    {
+      "what": "Visitor 1 of 3, who was asked to try it on 31 December, paid for an espresso",
+      "ends": "paid",
+      "usdc": "1.5145970",
+      "steps": [
+        ["pay", "edf49cb58a046008ac29ae2c49a8298a88b502913cc26324e9c4b3258151da2f"],
+        ["accept", "c26481564839ce38ae96425ed78df1a6af98b7d7b964790b9c31c84e77d882ba"],
+        ["claim", "cbc7b29280f68c3dc43a1aebfcb25e7628d649afb0f9d5372203d8e1bf470d56"]
+      ]
+    },
+    {
+      "what": "Visitor 2 of 3, who was asked to try it on 31 December, paid for an espresso",
+      "ends": "paid",
+      "usdc": "1.5145418",
+      "steps": [
+        ["pay", "0c928794c49b11960874db99d84d2ffe78030cc9d6913efe71a2f98497583c45"],
+        ["accept", "0019527d69522a9ff94b0a22fd78660b4f62cc6683df0338c76a4577a38e6afd"],
+        ["claim", "a6049504ee4dafa288bd842c27fb37db9d824cd5b4a7c76f2cb5a01bbb99e415"]
+      ]
+    },
+    {
+      "what": "Visitor 3 of 3, who was asked to try it on 31 December, paid for an espresso",
+      "ends": "paid",
+      "usdc": "1.5146533",
+      "steps": [
+        ["pay", "dce01598f11d8c4c06598d0b4ae68bf9847b48d72808972258f73a5e00c22d35"],
+        ["accept", "14718f81786a774fcffd8bd99e44c531ff4cfb1bb4b04199126914d8a8898df5"],
+        ["claim", "33411715c1352f136d428d23bc7e148cf23038689b34857b0b08624b19916238"]
+      ]
     }
   ],
   "tab": {

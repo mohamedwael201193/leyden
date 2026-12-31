@@ -12,7 +12,13 @@ export const JAR = process.env.JAR_CONTRACT ?? "CASIBNORODA3LW6LE32VKPWM64UAUWBB
 export const TAB = process.env.TAB_CONTRACT ?? "CCC3LOBZF234XBURTT6AILI4N7EQNCLWRRJCQIRQLU6PHSCXMEPN6ZPK";
 /** The contract behind allowances, `contracts/allowance`. */
 export const ALLOWANCE = process.env.ALLOWANCE_CONTRACT ?? "CCT6XQFLCFDBNRK7TOEMOKSOJYUCXMBWAMMDWJ5F7PZTXIQCWCEQ6ZTU";
-export const PROVIDER_URL = process.env.PROVIDER_URL ?? "https://leyden-provider.onrender.com";
+export const PROVIDER_URL = process.env.PROVIDER_URL ?? (await openRoad());
+/** Some networks cannot reach the provider's host. The site passes the same requests on. */
+async function openRoad(): Promise<string> {
+  const [straight, side] = ["https://leyden-provider.onrender.com", "https://leyden-pay.vercel.app/provider"] as const;
+  const open = (url: string): Promise<boolean> => fetch(`${url}/healthz`, { signal: AbortSignal.timeout(8_000) }).then((r) => r.ok, () => false);
+  return (await open(straight)) || !(await open(side)) ? straight : side;
+}
 export const link = (tx: string): string => `https://stellar.expert/explorer/testnet/tx/${tx}`;
 
 /** Asks the test network's faucet for XLM unless the account is already there. */

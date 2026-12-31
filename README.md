@@ -34,8 +34,28 @@ No wallet, no account, no key. Every step sends real transactions on public test
 | [Press **An espresso**](https://leyden-pay.vercel.app/app?start=guest), then **Put $1.51 in the jar** | 35 s | The contract reads the bill in colour, the shop is paid in ten to fifteen seconds. **Ask the shop** asks its own wallet, which is not ours |
 | [Change one letter](https://leyden-pay.vercel.app/#read) of the bill | 5 s | The live contract refuses it |
 | [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Buy the lines** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
-| [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser makes 73 checks on public networks, and never asks our provider. If one cannot be made, it says which. Two wallet services do not answer browsers, so our site passes their answers on, and of the contract files GitHub tells a browser only the hash. `pnpm verify` asks and reads them all directly |
+| [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser makes 94 checks on public networks, and never asks our provider. If one cannot be made, it says which. Two wallet services do not answer browsers, so our site passes their answers on, and of the contract files GitHub tells a browser only the hash. `pnpm verify` asks and reads them all directly |
 | `node scripts/judge.mjs` in a fresh clone | 10 min | 398 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
+
+## How to run it
+
+You need [Node 24](https://nodejs.org) and nothing else: no key, no wallet, no `.env`, no submodule.
+
+```bash
+git clone https://github.com/mohamedwael201193/leyden
+cd leyden
+node scripts/judge.mjs
+```
+
+That one command installs from the lockfile, runs every test, checks the public evidence, makes new test payments and prints one table. It takes about ten minutes. Something that is missing is named and skipped, never counted as passed. The contracts' tests want [rustup](https://rustup.rs), which fetches the pinned compiler by itself.
+
+| You want | Command |
+|---|---|
+| Only the site, on http://localhost:5190 | `npx pnpm@10 install && npx pnpm@10 dev` |
+| Everything in a clean box, with only Docker | `docker build -f sandbox/Dockerfile -t leyden . && docker run --rm leyden` |
+| One real test payment, 30 seconds | `npx pnpm@10 install && npx pnpm@10 demo` |
+
+After every push and every day, GitHub [makes a fresh clone](https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml) on Linux, macOS, Windows and in Docker, and does exactly this. What each line means: [docs/CHECK.md](docs/CHECK.md).
 
 ## Who it is for
 
@@ -134,12 +154,13 @@ What we ourselves got wrong, and the test that guards each fault now: [**docs/FO
 
 ## Live runs
 
-Our own scripts made every one of these with new accounts, on 26 December. The seconds are the ledger's, from the first transaction to the last. For the tab they are the buyer's, for one purchase.
+Our own scripts made these with new accounts on 26 December, except where it says visitors. The seconds are the ledger's, from the first transaction to the last. For the tab they are the buyer's, for one purchase.
 
 | What happened | Seconds | Transactions |
 |---|---|---|
 | Paid **somebody else's Lightning address** $0.81, through a provider without a node | 10 | [pay](https://stellar.expert/explorer/testnet/tx/9ba73d3dd3aa31e980d885c47f2f7eaab041f0550d1595778129a15050bed30d), [accept](https://stellar.expert/explorer/testnet/tx/f7ceeefff951d56ddbb98ed0d8096b326b46136acc13b50ba1734dd00fe821d4), [claim](https://stellar.expert/explorer/testnet/tx/d18b2ab7cf55ba4b8468afff9ba533a784cbe330b35b054e5141d2c78986b30a), [its own service says paid](https://lnurl.mutinynet.com/verify/7e6e21897a2e5b5c8ac8748795f3bd2cb942118cfbc07342e1185f5922bb9d95/c55462d84ce58c52a1beef1d5d84b8de5a823db7bc68d118e2513a30d1c33a20) |
 | Paid **a shop** with a public Lightning wallet $0.50 | 15 | [pay](https://stellar.expert/explorer/testnet/tx/d1866b96423a0617413e2328b8f14b5fd01b2f63c1652b86bab70a03deaa2e3a), [accept](https://stellar.expert/explorer/testnet/tx/ac163f2f4e05a2ddbb634d2f6cab079fc4d9e439c2484dd1e64c0863cc97121b), [claim](https://stellar.expert/explorer/testnet/tx/48ec4406d5f9f0f06c1a872cbb20aacabab80c54bbe07d02785b13b3de949047), [the shop's wallet says paid](https://cashu.mutinynet.com/v1/mint/quote/bolt11/01a2b438-0d6c-7d1b-9549-b869d7d5adff) |
+| **Three visitors**, asked in a group chat on 31 December, each bought an espresso for $1.51. That they are three people is our word, the payments are on the ledger | 10 | [first](https://stellar.expert/explorer/testnet/tx/cbc7b29280f68c3dc43a1aebfcb25e7628d649afb0f9d5372203d8e1bf470d56), [second](https://stellar.expert/explorer/testnet/tx/a6049504ee4dafa288bd842c27fb37db9d824cd5b4a7c76f2cb5a01bbb99e415), [third](https://stellar.expert/explorer/testnet/tx/33411715c1352f136d428d23bc7e148cf23038689b34857b0b08624b19916238) |
 | **100 Lightning payments** from one tab, $0.59 together | 0.6 each, 1.9 at most | [open](https://stellar.expert/explorer/testnet/tx/e5b67c6695b978eeea777e818998fb1f4b7a67896bbd3cd6a0c98aa8e35fc758), [close](https://stellar.expert/explorer/testnet/tx/64f88a6f32b6ec1a24a948f7986111154a41bbaea631e7ab00d998f33a25dcc7), [all receipts](docs/evidence.json) |
 | **Received** a Lightning payment as $1.00 on Stellar | 5 | [hold](https://stellar.expert/explorer/testnet/tx/58b4c3992bbbdd159672d1ea329c22d077557b3d035f7b9bdb6667b02bf7c474), [claim](https://stellar.expert/explorer/testnet/tx/0ebd5e15422a20b62077157172aa545a92adde4d06a369fcb0a8cc9089570955), [the payer's wallet agrees](https://cashu.mutinynet.com/v1/melt/quote/bolt11/01a2b438-14da-7f3e-8368-512080e99e4b) |
 | **A key with $1.50 a day** paid $1.01 from an account that it does not own | 10 | [pay](https://stellar.expert/explorer/testnet/tx/3593c5965e303b8bbaf018cec2895632293c4360cc7958d707574d3932297221), [accept](https://stellar.expert/explorer/testnet/tx/af4cfd590fe2c36ab9b5712115af6cfebb81712756687dfbd1c31bd4a6392d03), [claim](https://stellar.expert/explorer/testnet/tx/efd6b245c2fd5ea407fbc0cb8fcc0e50136bbfc82da890d2aed15cc2df502acc) |
@@ -167,7 +188,7 @@ Our own scripts made every one of these with new accounts, on 26 December. The s
 | The contracts and every transaction linked here | All money: test USDC and Mutinynet sats |
 | The Lightning node, its channel and its payments | Both providers are run by us |
 | The wallets of the coffee shop and of the public address, run by other people | The coffee shop and the shop that sells lines are demos. Their invoices and payments are not |
-| The prices, from two exchanges and three oracles | Most payments so far are our own tests |
+| The prices, from two exchanges and three oracles | Most payments so far are our own tests. Three are from [visitors that we asked](#live-runs) |
 
 **Not done yet.** No payment on the main network: [the script](apps/provider/scripts/mainnet.ts) is written and was rehearsed on testnet. No audit. The library is not on npm. There is no recovery contact for a lost passkey. BOLT 12 offers do not work, because they show their hash too late for a jar that is filled first.
 
