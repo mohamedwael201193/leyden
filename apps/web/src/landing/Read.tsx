@@ -13,7 +13,7 @@ type Answer = { state: 'reading' } | { state: 'read'; bill: LockedBill & { endsA
 const NETWORKS: Record<string, string> = { lnbc: 'Bitcoin', lntb: 'Bitcoin test network', lntbs: 'Bitcoin signet', lnbcrt: 'Bitcoin on a developer’s computer' };
 const LETTERS = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
 
-/** The one thing here that no other contract does, with the real contract at the other end of every press. */
+/** The contract reads a bill, with the real contract at the other end of every press. */
 export function Read() {
   const ref = useRef<HTMLElement>(null);
   const [near, setNear] = useState(false);

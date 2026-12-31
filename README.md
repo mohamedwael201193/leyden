@@ -23,7 +23,7 @@
 <p align="center"><img src="docs/readme/hero-live.gif" alt="A payment on the live site: the contract reads the shop's bill, dollars drop into the jar, the provider promises, the shop is paid and the receipt prints" width="92%"></p>
 
 > [!IMPORTANT]
-> Leyden runs on test networks: Stellar testnet with Circle's test USDC, and Mutinynet, a public Bitcoin test network. Nobody has audited it. Nothing here costs real money.
+> Leyden runs on test networks: Stellar testnet with Circle's test USDC, and Mutinynet, a public Bitcoin test network with wallets, shops and nodes that are not ours. Any Lightning address there can be paid. Nobody has audited it. Nothing here costs real money.
 
 ## Three minutes for a judge
 
@@ -55,9 +55,9 @@ Today this runs on test networks, so it cannot pay those tills yet. Nobody but u
 
 ## What is new here
 
-Locking money under the hash of a Lightning payment is an old idea, and a well-tried one. We did not invent it. These three things we have not seen before:
+Locking money under the hash of a Lightning payment is an old idea, and a well-tried one. We did not invent it. This is what we added:
 
-**1. The contract reads the bill.** A Lightning invoice is a bill that the shop's own node has signed. Other contracts are *told* what it says: a hash, an amount, a deadline. This one takes the bill itself. It recovers the shop's key from the signature, reads the amount and the time, and refuses a bill with one letter changed. It has read 36 real mainnet invoices from 29 Lightning nodes, all of them right. We searched for another contract that does this, also on other chains, and found none.
+**1. The contract reads the bill.** A Lightning invoice is a bill that the shop's own node has signed. Most contracts are *told* what it says: a hash, an amount, a deadline. This one takes the bill itself. It recovers the shop's key from the signature, reads the amount and the time, and refuses a bill with one letter changed. It has read 36 real mainnet invoices from 29 Lightning nodes, all of them right. When we wrote it, we searched for another contract that does this, also on other chains, and found none. By now we have seen one more on Stellar.
 
 <table>
 <tr>
@@ -66,11 +66,11 @@ Locking money under the hash of a Lightning payment is an old idea, and a well-t
 </tr>
 </table>
 
-**2. A tab for things that cost a cent.** One payment through the jar takes ten to twenty seconds and three transactions. So put a dollar, or any amount up to $25, on a [tab](contracts/tab) and sign for each thing you buy. A signature counts only together with the shop's own receipt: without it, the provider holds paper that is worth nothing. We bought [a hundred things](#live-runs) over Lightning, 0.6 seconds each. On Stellar that is two transactions and 27 bytes for each purchase. The fee is 1%, and at least 2 sats for each purchase: a tenth of a line that costs 20 sats, and 1% from 200 sats on.
+**2. A tab for things that cost a cent.** We have not seen this for Lightning anywhere else. One payment through the jar takes ten to twenty seconds and three transactions. So put a dollar, or any amount up to $25, on a [tab](contracts/tab) and sign for each thing you buy. A signature counts only together with the shop's own receipt: without it, the provider holds paper that is worth nothing. We bought [a hundred things](#live-runs) over Lightning, 0.6 seconds each. On Stellar that is two transactions and 27 bytes for each purchase. The fee is 1%, and at least 2 sats for each purchase: a tenth of a line that costs 20 sats, and 1% from 200 sats on.
 
 <p align="center"><img src="docs/readme/tab-1440.jpg" alt="A slate that keeps count of small purchases, beside the lines that were bought" width="92%"></p>
 
-**3. The Lightning app that you have can stay.** Many of them ask a wallet to pay through [Nostr Wallet Connect](https://nwc.dev). An open tab answers to that. Give the app a link, and it pays any Lightning invoice from your dollars on Stellar, without having heard of either. Your browser is the wallet, so the key never leaves it, and the contract keeps the limit. [A browser test](apps/web/e2e/stranger.e2e.ts) does it with the library of Alby, which is not ours: about two seconds for a payment, and more than what is on the tab is refused.
+**3. The Lightning app that you have can stay.** We have not seen this from a stablecoin wallet on Stellar either. Many of them ask a wallet to pay through [Nostr Wallet Connect](https://nwc.dev). An open tab answers to that. Give the app a link, and it pays any Lightning invoice from your dollars on Stellar, without having heard of either. Your browser is the wallet, so the key never leaves it, and the contract keeps the limit. [A browser test](apps/web/e2e/stranger.e2e.ts) does it with the library of Alby, which is not ours: about two seconds for a payment, and more than what is on the tab is refused.
 
 <p align="center"><img src="docs/readme/connect-1440.jpg" alt="A tab with a link for another Lightning app, as a code to scan, and what that app has bought" width="92%"></p>
 
