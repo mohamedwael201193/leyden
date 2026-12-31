@@ -66,9 +66,9 @@ test('the live contract reads a bill on the landing page, and refuses it with on
 });
 
 test('a second provider offers its price for an address, and is paid only when somebody picks it', async ({ page }) => {
-  await page.goto('/app?code=refund@lnurl.mutinynet.com&amount=1');
+  await page.goto('/app?code=refund@lnurl.mutinynet.com&amount=0.20');
   await getWallet(page);
-  await page.getByRole('button', { name: 'Get a price for $1.00' }).click();
+  await page.getByRole('button', { name: 'Get a price for $0.20' }).click();
   await page.getByRole('button', { name: 'Ask the other providers for their price' }).click();
   const other = page.getByRole('listitem').filter({ hasText: 'no broken promise' });
   await other.getByRole('button', { name: 'Choose' }).click();
@@ -237,15 +237,15 @@ test('a button on another web page pays, and that page checks the receipt by its
   // Somebody else's page, at an address of its own. It has only the two lines.
   const shop = baseURL?.startsWith('http://localhost') ? 'http://localhost:5999' : 'https://shop.example';
   await context.route(`${shop}/**`, (r) =>
-    r.fulfill({ contentType: 'text/html', body: `<!doctype html><title>A shop</title><script src="${baseURL}/button.js"></script><leyden-pay code="refund@lnurl.mutinynet.com" dollars="0.60"></leyden-pay><script>addEventListener('paid', (e) => (window.receipt = e.detail))</script>` }),
+    r.fulfill({ contentType: 'text/html', body: `<!doctype html><title>A shop</title><script src="${baseURL}/button.js"></script><leyden-pay code="refund@lnurl.mutinynet.com" dollars="0.20"></leyden-pay><script>addEventListener('paid', (e) => (window.receipt = e.detail))</script>` }),
   );
   await page.goto(`${shop}/`);
   const opened = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Pay $0.60 from Stellar' }).click();
+  await page.getByRole('button', { name: 'Pay $0.20 from Stellar' }).click();
   const app = await opened;
   await getWallet(app);
   await expect(app.getByText(new URL(shop).host, { exact: true })).toBeVisible();
-  await app.getByRole('button', { name: 'Get a price for $0.60' }).click();
+  await app.getByRole('button', { name: 'Get a price for $0.20' }).click();
   await app.getByRole('button', { name: /in the jar$/ }).click();
   await expect(page.getByRole('button', { name: 'Paid' })).toBeVisible({ timeout: 90_000 });
   const { invoice, hash, secret } = await page.evaluate(() => (window as unknown as { receipt: { invoice: string; hash: string; secret: string } }).receipt);

@@ -54,7 +54,8 @@ async function send(from: Keypair, operation: xdr.Operation, permission: Paramet
   });
   t.sign(from);
   const tx = await sendAndWait(server, t);
-  const seen = await server.getTransaction(tx);
+  // Several machines answer for this address, and one of them can still be a ledger behind the one that said yes.
+  const seen = await server.pollTransaction(tx, { attempts: 20 });
   return { tx, value: seen.status === rpc.Api.GetTransactionStatus.SUCCESS && seen.returnValue ? scValToNative(seen.returnValue) : null };
 }
 const transfer = (from: string, to: string, stroops: bigint): xdr.Operation =>

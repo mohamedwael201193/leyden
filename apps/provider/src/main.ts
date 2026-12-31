@@ -14,6 +14,7 @@ import { PriceDesk } from "./price.ts";
 import { Customer } from "./customer.ts";
 import { House } from "./house.ts";
 import { makeQuote } from "./quotes.ts";
+import { Refill } from "./refill.ts";
 import { Richard } from "./richard.ts";
 import { Keeper } from "./keeper.ts";
 import { Scanner } from "./scanner.ts";
@@ -147,6 +148,15 @@ async function main(): Promise<void> {
       });
     };
     setInterval(sweep, 60_000).unref();
+  }
+  // Only a node of our own can be refilled this way, and only with test money.
+  const refill = customer && node instanceof NodeDoor ? new Refill(health, node, customer, clock, log) : null;
+  if (refill) {
+    setInterval(() => {
+      refill.tend().catch((e: unknown) => {
+        log("the refill could not be looked at", { reason: reasonOf(e) });
+      });
+    }, 60_000).unref();
   }
   setInterval(() => {
     keeper.tend().catch((e: unknown) => {

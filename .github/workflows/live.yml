@@ -1,9 +1,9 @@
 # Uses the live product like a stranger would: checks the evidence, pays an invoice and receives a payment,
-# each with a new account. It runs every six hours, so the badge says whether Leyden works today.
+# each with a new account. It runs every twelve hours, so the badge says whether Leyden works today.
 name: live
 on:
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '17 */12 * * *'
   workflow_dispatch:
 permissions:
   contents: read

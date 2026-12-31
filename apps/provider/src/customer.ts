@@ -73,6 +73,12 @@ export class Customer {
       throw new Refusal("too_many_requests", "The demo customer paid many codes in the last hour. Pay this one from another wallet, or come back later.");
     }
     this.#recent.push(this.#now());
+    return this.give(invoice, hash);
+  }
+
+  /** The same without the hourly limit, which is there for visitors. */
+  async give(invoice: string, hash: string): Promise<string> {
+    if (this.#paying.has(hash)) throw new Refusal("already_used", "The demo customer is already paying this code.");
     this.#paying.add(hash);
     let order: Order;
     let coins: Coin[];

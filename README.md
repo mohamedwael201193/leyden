@@ -35,7 +35,7 @@ No wallet, no account, no key. Every step sends real transactions on public test
 | [Change one letter](https://leyden-pay.vercel.app/#read) of the bill | 5 s | The live contract refuses it |
 | [Open a tab](https://leyden-pay.vercel.app/app/tab) and press **Buy the lines** | 40 s | A line of Franklin for every cent, about one a second. Then close it: two transactions for all of them |
 | [Check it all now](https://leyden-pay.vercel.app/app/proof) | 30 s | Your own browser makes 73 checks on public networks, and never asks our provider. If one cannot be made, it says which. Two wallet services do not answer browsers, so our site passes their answers on, and of the contract files GitHub tells a browser only the hash. `pnpm verify` asks and reads them all directly |
-| `node scripts/judge.mjs` in a fresh clone | 10 min | 390 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
+| `node scripts/judge.mjs` in a fresh clone | 10 min | 394 tests, new payments made on the spot, one table. [What it does](docs/CHECK.md) |
 
 ## Who it is for
 
@@ -237,9 +237,9 @@ How it all fits together, and what happens when anything stops half way: [docs/A
 
 ## How it is tested
 
-- **390 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
+- **394 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
 - **The tests are tested.** [A tool](contracts/mutants.py) breaks the contracts in small ways, one at a time, and counts what the tests notice: 244 of 257. The other 13 change nothing or cannot be reached.
-- **The live site is tested too.** Every six hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site. The red runs of 25 and 26 December are real: in six of them this repository was still private, so GitHub did not hand out the contract files that the check compares, and [the others are explained](docs/FOUND.md#on-the-live-site).
+- **The live site is tested too.** Every twelve hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site. The red runs of 25 and 26 December are real: in six of them this repository was still private, so GitHub did not hand out the contract files that the check compares, and [the others are explained](docs/FOUND.md#on-the-live-site).
 - **The code on Stellar is this code.** GitHub [builds the contracts in public](https://github.com/mohamedwael201193/leyden/releases), and `pnpm verify` compares them byte for byte.
 
 ## Where each criterion is answered
