@@ -79,6 +79,8 @@ The [live check](https://github.com/mohamedwael201193/leyden/actions/workflows/l
 
 On 30 December 12:28 one test waited 30 seconds for a new account while the Stellar test network was slow to answer. Nothing was wrong with a payment.
 
+On 31 December the fresh clone failed once on macOS. The test of two copies at one payment counted the coins a moment before the change was written down. No coin was lost: it now waits for the change, and still fails if one is missing.
+
 On 31 December we also found a network that could not reach our provider's host at all, so the site opened there and could not pay. The site now has a second road to it (`apps/web/src/lib/road.ts`).
 
 The [fresh clone](https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml) of 30 December failed on Windows: the script asked a second Stellar server for a transaction that only the first one had seen yet. It now waits for it. On 31 December we found the same gap in the site, where an allowance could be ready and the page did not see it yet. That may also be what the test of 30 December ran into.

@@ -44,6 +44,9 @@ async function until(look: () => Promise<boolean> | boolean): Promise<void> {
 const count = async (where: string): Promise<number> => Number((await db.all(`SELECT COALESCE(SUM(amount), 0) AS n FROM light_coins WHERE ${where}`))[0]?.n);
 const free = (): Promise<number> => count("sent_for IS NULL");
 
+/** Nothing is set aside any more, and no change is waited for. Another copy may clear the spent coins a moment before the change is written down. */
+const settled = (): Promise<void> => until(async () => (await count("sent_for IS NOT NULL")) === 0 && (await db.all("SELECT 1 FROM light_blanks WHERE job LIKE 'melt %' LIMIT 1")).length === 0);
+
 /** An invoice over 2,000 sats, whose secret the shop gives out for the money. */
 function bill(): { hash: string; order: { invoice: string; max_fee_msat: number; max_blocks: number } } {
   const secret = randomBytes(32).toString("hex");
@@ -67,7 +70,7 @@ test("it pays a shop, shows the shop's secret and gets the change back", async (
   expect((await node.pay(order)) as Outcome).toMatchObject({ status: expect.stringMatching(/pending|succeeded/) as string });
   expect(await end(hash)).toMatchObject({ status: "succeeded", secret: mint.secret });
   // The secret comes first and the change right after it.
-  await until(async () => (await count("sent_for IS NOT NULL")) === 0);
+  await settled();
   // 2,000 for the shop, 5 for the way, and a few for the mint's own fees.
   const cost = before - (await free());
   expect(cost).toBeGreaterThanOrEqual(2005);
@@ -203,7 +206,7 @@ test("a new copy that starts in the middle of a trade leaves the coins of the ol
   mint.catchUp();
   await paying;
   expect(await end(hash)).toMatchObject({ status: "succeeded" });
-  await until(async () => (await count("sent_for IS NOT NULL")) === 0);
+  await settled();
   expect(before - (await free())).toBeLessThan(2015);
   expect(await next.payment(hash)).toMatchObject({ status: "succeeded" });
 });
@@ -229,7 +232,7 @@ test("two copies at the same invoice at the same moment pay it once and lose no 
   await Promise.allSettled([node.pay(order), other.pay(order)]);
   const last = await Promise.all([end(hash), end(hash, other)]);
   expect(last.map((o) => o.status)).toEqual(["succeeded", "succeeded"]);
-  await until(async () => (await count("sent_for IS NOT NULL")) === 0);
+  await settled();
   expect(mint.melts).toHaveLength(1);
   expect(before - (await free())).toBeLessThan(2015);
 });
