@@ -75,9 +75,13 @@ The [live check](https://github.com/mohamedwael201193/leyden/actions/workflows/l
 | In the last of those six, and on 26 December 18:23 | The site was already the new version, and `main` was not. The old tests looked for screens that had moved. Now `main` follows in the same step |
 | 26 December 18:59 | A test used our library before it was built |
 | 26 December 19:07 | A real fault: on a computer without a graphics card the drawing on the first screen held up the whole page. Such a computer now gets a still picture |
-| 31 December 18:24 | A real fault: our provider had run out of test bitcoin. Every payment to an address outside takes some away, and our own check made most of those payments. The demo customer now pays the provider back by itself when its channel runs low (`apps/provider/src/refill.ts`), and the check spends less |
+| 31 December 12:27 and 18:24 | A real fault: our provider had run out of test bitcoin. Every payment to an address outside takes some away, and our own check made most of those payments. The demo customer now pays the provider back by itself when its channel runs low (`apps/provider/src/refill.ts`), and the check spends less |
 
-The [fresh clone](https://github.com/mohamedwael201193/leyden/actions/workflows/fresh.yml) of 30 December failed on Windows: the script asked a second Stellar server for a transaction that only the first one had seen yet. It now waits for it.
+On 30 December 12:28 one test waited 30 seconds for a new account while the Stellar test network was slow to answer. Nothing was wrong with a payment.
+
+On 31 December we also found a network that could not reach our provider's host at all, so the site opened there and could not pay. The site now has a second road to it (`apps/web/src/lib/road.ts`).
+
+The [fresh clone](https://github.com/mohamedwael201193/leyden/actions/workflows/clone.yml) of 30 December failed on Windows: the script asked a second Stellar server for a transaction that only the first one had seen yet. It now waits for it.
 
 On 26 December the main branch was also red for half an hour, from 21:08 to 21:38. The jar had got a new version number, and the lock file of the allowance still had the old one, so a fresh clone did not build. Every push checks that now.
 

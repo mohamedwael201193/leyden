@@ -13,7 +13,7 @@ It installs from the lockfile, runs every test, checks the public evidence, make
 ```text
 pass  install, from the lockfile
 pass  types
-pass  tests of the library, the providers, the agent, the site   325 tests
+pass  tests of the library, the providers, the agent, the site   329 tests
 pass  tests of the jar, with 36,000 random calls                 36 tests
 pass  tests of the allowance                                     10 tests
 pass  tests of the tab                                           13 tests
