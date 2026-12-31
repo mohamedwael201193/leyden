@@ -239,7 +239,7 @@ How it all fits together, and what happens when anything stops half way: [docs/A
 
 - **398 tests**, among them every example of the Lightning specification, 2,000 random bills against another implementation and 36,000 random calls to the jar, checked after every single one.
 - **The tests are tested.** [A tool](contracts/mutants.py) breaks the contracts in small ways, one at a time, and counts what the tests notice: 244 of 257. The other 13 change nothing or cannot be reached.
-- **The live site is tested too.** Every twelve hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site. The red runs of 25 and 26 December are real: in six of them this repository was still private, so GitHub did not hand out the contract files that the check compares, and [the others are explained](docs/FOUND.md#on-the-live-site).
+- **The live site is tested too.** Every twelve hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site. The red runs of 25 and 26 December are real: in six of them this repository was still private, so GitHub did not hand out the contract files that the check compares, and [the others are explained](docs/FOUND.md#on-the-live-site). On 31 December two runs found a real fault: our provider had run out of test bitcoin, and payments failed until that evening. It now refills itself while our demo customer still has some.
 - **The code on Stellar is this code.** GitHub [builds the contracts in public](https://github.com/mohamedwael201193/leyden/releases), and `pnpm verify` compares them byte for byte.
 
 ## Where each criterion is answered
