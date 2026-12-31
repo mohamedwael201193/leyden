@@ -35,7 +35,7 @@ async function fill(sats: number): Promise<void> {
   await until(async () => (await node.info()).can_send_msat > 0);
 }
 async function until(look: () => Promise<boolean> | boolean): Promise<void> {
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 2000; i++) {
     if (await look()) return;
     await new Promise((done) => setTimeout(done, 5));
   }

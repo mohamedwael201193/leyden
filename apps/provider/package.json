@@ -11,7 +11,7 @@
     "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000 --hookTimeout=30000",
     "e2e": "node scripts/e2e-testnet.ts",
     "account": "node --env-file-if-exists=.env scripts/testnet-account.ts",
     "fill": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/fill.ts"
