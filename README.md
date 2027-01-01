@@ -200,6 +200,10 @@ Our own scripts made these with new accounts on 26 December, except where it say
 
 **Not done yet.** No payment on the main network: [the script](apps/provider/scripts/mainnet.ts) is written and was rehearsed on testnet. No audit. The library is not on npm. There is no recovery contact for a lost passkey. BOLT 12 offers do not work, because they show their hash too late for a jar that is filled first.
 
+## The road to the main network
+
+<p align="center"><img src="docs/submission/road.svg" alt="The road: live on testnet now, then an audit, the main network with small limits, an open market of providers, and a library on npm" width="100%"></p>
+
 ## Build with it
 
 ```ts
