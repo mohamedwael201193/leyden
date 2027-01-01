@@ -1,10 +1,6 @@
-<!-- film:start -->
-<p align="center">
-  <a href="https://youtu.be/Vxl6zAC0Ol4"><img src="docs/film/cover.jpg" alt="Watch the film of Leyden, 2 minutes 42 seconds" width="100%"></a>
-</p>
-<!-- film:end -->
+https://github.com/user-attachments/assets/cca2c83f-7385-4de0-ad08-0ccc6f5fc110
 
-<p align="center"><b><a href="https://youtu.be/Vxl6zAC0Ol4">Watch the film on YouTube, 2:42</a></b></p>
+<p align="center"><b><a href="https://youtu.be/Vxl6zAC0Ol4">Watch it in full quality on YouTube, 2:42</a></b></p>
 
 <p align="center">
   <a href="https://leyden-pay.vercel.app"><img src="https://img.shields.io/badge/Live_app-open-FFD21F?style=for-the-badge&labelColor=17202B" alt="Live app"></a>
