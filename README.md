@@ -1,6 +1,10 @@
+<!-- film:start -->
 <p align="center">
-  <a href="https://leyden-pay.vercel.app"><img src="docs/readme/banner.jpg" alt="Leyden. The shop wants bitcoin, you have dollars. A jar of dollars under a lock with the sign of Stellar, a card machine that says paid in bitcoin, and its receipt on the way to the lock" width="100%"></a>
+  <a href="https://youtu.be/Vxl6zAC0Ol4"><img src="docs/film/cover.jpg" alt="Watch the film of Leyden, 2 minutes 42 seconds" width="100%"></a>
 </p>
+<!-- film:end -->
+
+<p align="center"><b><a href="https://youtu.be/Vxl6zAC0Ol4">Watch the film on YouTube, 2:42</a></b></p>
 
 <p align="center">
   <a href="https://leyden-pay.vercel.app"><img src="https://img.shields.io/badge/Live_app-open-FFD21F?style=for-the-badge&labelColor=17202B" alt="Live app"></a>
@@ -25,7 +29,7 @@
 > [!IMPORTANT]
 > Leyden runs on test networks: Stellar testnet with Circle's test USDC, and Mutinynet, a public Bitcoin test network with wallets, shops and nodes that are not ours. Any Lightning address there can be paid. Nobody has audited it. Nothing here costs real money.
 
-## Three minutes for a judge
+## Try it in three minutes
 
 No wallet, no account, no key. Every step sends real transactions on public test networks.
 
@@ -61,7 +65,7 @@ After every push and every day, GitHub [makes a fresh clone](https://github.com/
 
 Shops take bitcoin over Lightning, and dollars on Stellar cannot pay them. BTC Map counted [26,914 merchants worldwide](https://blog.btcmap.org/posts/2026-08/) in August 2026 who chose to. Square has switched it on for [more than a million sellers in the US](https://finance.yahoo.com/news/square-reaches-1-million-bitcoin-173000780.html), who get dollars unless they ask for bitcoin. How many of those are paid with it, nobody has published. Machines are next: [one public index](https://402index.io) lists 1,398 paid addresses at 170 hosts. We asked them all, 36 hosts answered with a Lightning invoice, and the contract read every one.
 
-We know of no wallet that pays any of these from USDC on Stellar in one step. Today you sell on an exchange, send bitcoin to a second wallet and pay from there.
+When we began, we knew of no wallet that pays any of these from USDC on Stellar in one step. Without one, you sell on an exchange, send bitcoin to a second wallet and pay from there.
 
 | Who | What they get |
 |---|---|
@@ -95,6 +99,8 @@ Locking money under the hash of a Lightning payment is an old idea, and a well-t
 <p align="center"><img src="docs/readme/connect-1440.jpg" alt="A tab with a link for another Lightning app, as a code to scan, and what that app has bought" width="92%"></p>
 
 ## How a payment works
+
+<p align="center"><img src="docs/submission/how.svg" alt="One payment in four steps: dollars go into the jar, the contract reads the bill, a provider pays the shop, and the shop's receipt opens the jar" width="100%"></p>
 
 Paying a Lightning invoice gives back the 32-byte secret behind its hash. That secret is the shop's receipt, and here it is also the key of the jar.
 
@@ -131,6 +137,8 @@ No contract has an owner, takes a fee, can be paused or changed. Dollars leave t
 | The Lightning payment fails | The provider gives them back at once |
 | One oracle lies or stops | The [price guard](contracts/price) takes the middle one of three, and only if a second one agrees. Two that have both stopped do not beat the one that is awake |
 | The provider of your tab disappears | You say so to the contract, and one hour later everything comes back |
+
+<p align="center"><img src="docs/submission/refused.svg" alt="Eight thefts, each refused by the contract" width="92%"></p>
 
 **Eight thefts, sent to the ledger.** A wallet never sends a call that cannot work, so [a script](apps/provider/scripts/attacks-testnet.ts) has sent them on purpose. The ledger keeps them as failed transactions.
 
@@ -263,14 +271,14 @@ How it all fits together, and what happens when anything stops half way: [docs/A
 - **The live site is tested too.** Every twelve hours [new accounts](https://github.com/mohamedwael201193/leyden/actions/workflows/live.yml) pay, sell, buy from a tab and try to cheat on the live site. The red runs of 25 and 26 December are real: in six of them this repository was still private, so GitHub did not hand out the contract files that the check compares, and [the others are explained](docs/FOUND.md#on-the-live-site). On 31 December two runs found a real fault: our provider had run out of test bitcoin, and payments failed until that evening. It now refills itself while our demo customer still has some.
 - **The code on Stellar is this code.** GitHub [builds the contracts in public](https://github.com/mohamedwael201193/leyden/releases), and `pnpm verify` compares them byte for byte.
 
-## Where each criterion is answered
+## Where to look
 
-| Criterion | Look at |
+| You want to know | Look at |
 |---|---|
-| **Working product** | [Pay for a coffee](https://leyden-pay.vercel.app/app?start=guest), [live runs](#live-runs), [one command](docs/CHECK.md) |
-| **Innovation** | [What is new here](#what-is-new-here) |
-| **Market fit** | [Who it is for](#who-it-is-for) |
-| **Code quality** | [How it is tested](#how-it-is-tested), [what we got wrong](docs/FOUND.md), [SECURITY.md](SECURITY.md) |
+| Does it run? | [Pay for a coffee](https://leyden-pay.vercel.app/app?start=guest), [live runs](#live-runs), [one command](docs/CHECK.md) |
+| What is new? | [What is new here](#what-is-new-here) |
+| Who needs it? | [Who it is for](#who-it-is-for) |
+| Can I build on it? | [How it is tested](#how-it-is-tested), [what we got wrong](docs/FOUND.md), [SECURITY.md](SECURITY.md) |
 
 MIT. Photographs by Shixart1985 (CC BY 2.0) and Takeaway (CC BY-SA 3.0), from Wikimedia Commons. The words of Benjamin Franklin are from Project Gutenberg. The USDC, Stellar and Bitcoin marks belong to their owners.
 
